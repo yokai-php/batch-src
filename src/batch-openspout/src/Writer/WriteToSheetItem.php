@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Bridge\OpenSpout\Writer;
 
+use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 
@@ -26,7 +27,14 @@ final readonly class WriteToSheetItem
      */
     public static function array(string $sheet, array $item, Style|null $style = null): self
     {
-        return new self($sheet, Row::fromValues($item, $style));
+        // The style is set on each cell: OpenSpout 5 removed row styles,
+        // and Row::fromValues() second argument is the row style with OpenSpout 4 but the row height with OpenSpout 5
+        $cells = \array_map(
+            static fn(bool|\DateInterval|\DateTimeInterface|float|int|string $value) => Cell::fromValue($value, $style),
+            $item,
+        );
+
+        return new self($sheet, new Row($cells));
     }
 
     /**
