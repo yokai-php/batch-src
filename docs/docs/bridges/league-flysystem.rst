@@ -59,3 +59,35 @@ List files parameter accessor
 
 .. seealso::
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
+
+
+Working with files on a remote filesystem
+------------------------------------------------------------
+
+| File readers and writers (JSON Lines, fixed column size, :doc:`OpenSpout </bridges/openspout>`, ...)
+  are working with files on the local filesystem.
+| To work with files on a remote filesystem (S3, SFTP, ...), you can copy these files to the local filesystem
+  before reading them, or move them to the remote filesystem after writing them,
+  using a :doc:`job with children </core-concepts/job-with-children>`.
+
+| The ``{id}`` variable of the ``ReplaceWithVariablesParameterAccessor`` is replaced with the job execution id
+  (shared by all children), so every execution works in its own directory.
+
+**Import files dropped in the inbox of a remote filesystem:**
+
+.. literalinclude:: league-flysystem/remote-import.php
+   :language: php
+
+| Files are first moved to a directory dedicated to the execution on the remote filesystem,
+  so that files arriving during the import are left for the next execution.
+| If a child job fails, the next children are not executed: files are left on the remote filesystem,
+  in the directory of the execution.
+
+**Export a file to the outbox of a remote filesystem:**
+
+.. literalinclude:: league-flysystem/remote-export.php
+   :language: php
+
+.. seealso::
+   | :doc:`When does a job execution hierarchy is created? </core-concepts/job-with-children>`
+   | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
