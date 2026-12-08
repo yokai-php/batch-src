@@ -27,6 +27,14 @@ final class Composer
     }
 
     /**
+     * @return array<string, array<string, string>>
+     */
+    public function extra(): array
+    {
+        return $this->json['extra'] ?? [];
+    }
+
+    /**
      * @return array<string, string>
      */
     public function require(): array
