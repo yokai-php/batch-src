@@ -109,6 +109,17 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             FilesystemJobExecutionStorage::class,
         ];
+        yield 'DSN filesystem without path' => [
+            ['storage' => 'filesystem://'],
+            null,
+            FilesystemJobExecutionStorage::class,
+            function (Definition $definition) {
+                [$serializer, $dir] = $definition->getArguments();
+                self::assertInstanceOf(Reference::class, $serializer);
+                self::assertSame(JsonJobExecutionSerializer::class, (string)$serializer);
+                self::assertSame('%kernel.project_dir%/var/batch', $dir);
+            },
+        ];
         yield 'DSN dbal' => [
             ['storage' => 'dbal://default'],
             null,
@@ -120,6 +131,25 @@ final class YokaiBatchExtensionTest extends TestCase
                 self::assertInstanceOf(Reference::class, $loggerFactory);
                 self::assertSame(JobExecutionLoggerFactoryInterface::class, (string)$loggerFactory);
                 self::assertSame(['connection' => 'default', 'table' => null], $options);
+            },
+        ];
+        yield 'DSN dbal with explicit null table' => [
+            ['storage' => 'dbal://default?table=null'],
+            null,
+            DoctrineDBALJobExecutionStorage::class,
+            function (Definition $definition) {
+                self::assertSame(['connection' => 'default', 'table' => null], $definition->getArgument(2));
+            },
+        ];
+        yield 'DSN dbal with custom table' => [
+            ['storage' => 'dbal://default?table=acme_job_executions'],
+            null,
+            DoctrineDBALJobExecutionStorage::class,
+            function (Definition $definition) {
+                self::assertSame(
+                    ['connection' => 'default', 'table' => 'acme_job_executions'],
+                    $definition->getArgument(2),
+                );
             },
         ];
         yield 'DSN service' => [
@@ -465,6 +495,10 @@ final class YokaiBatchExtensionTest extends TestCase
 
     public static function errors(): \Generator
     {
+        yield 'Templating : Unknown shortcut' => [
+            ['ui' => ['enabled' => true, 'templating' => 'unknown']],
+            new \InvalidArgumentException('Unknown templating shortcut "unknown".'),
+        ];
         yield 'Templating : Not configured' => [
             ['ui' => ['enabled' => true, 'templating' => []]],
             new \InvalidArgumentException('You must either configure "service" or "prefix".'),

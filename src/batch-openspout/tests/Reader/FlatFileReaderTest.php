@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Bridge\OpenSpout\Reader;
 
 use Generator;
+use OpenSpout\Common\Exception\UnsupportedTypeException;
 use OpenSpout\Reader\CSV\Options as CSVOptions;
 use OpenSpout\Reader\ODS\Options as ODSOptions;
 use OpenSpout\Reader\XLSX\Options as XLSXOptions;
@@ -216,6 +217,17 @@ final class FlatFileReaderTest extends TestCase
             ['headers' => ['firstName', 'lastName'], 'row' => ['Jane', 'Doe', 'too much data']],
             $jobExecution->getWarnings()[0]->getContext(),
         );
+    }
+
+    public function testUnsupportedType(): void
+    {
+        $this->expectException(UnsupportedTypeException::class);
+        $this->expectExceptionMessage('No readers supporting the given type: txt');
+
+        $reader = new FlatFileReader(new StaticValueParameterAccessor(__DIR__ . '/fixtures/sample.txt'));
+        $reader->setJobExecution(JobExecution::createRoot('123456789', 'parent'));
+
+        \iterator_to_array($reader->read());
     }
 
     #[DataProvider('wrongOptions')]

@@ -7,6 +7,7 @@ namespace Yokai\Batch\Tests\Bridge\OpenSpout\Writer;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\CellAlignment;
 use OpenSpout\Common\Entity\Style\Color;
+use OpenSpout\Common\Exception\UnsupportedTypeException;
 use OpenSpout\Writer\CSV\Options as CSVOptions;
 use OpenSpout\Writer\ODS\Options as ODSOptions;
 use OpenSpout\Writer\XLSX\Options as XLSXOptions;
@@ -186,6 +187,17 @@ CSV;
 
         $file = '/path/to/a/dir/that/do/not/exists/and/not/creatable/file.' . $type;
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($file));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+
+        $writer->initialize();
+    }
+
+    public function testUnsupportedType(): void
+    {
+        $this->expectException(UnsupportedTypeException::class);
+        $this->expectExceptionMessage('No writers supporting the given type: txt');
+
+        $writer = new FlatFileWriter(new StaticValueParameterAccessor(self::WRITE_DIR . '/unsupported-type.txt'));
         $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
 
         $writer->initialize();
