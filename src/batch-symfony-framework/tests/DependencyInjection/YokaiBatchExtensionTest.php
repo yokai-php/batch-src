@@ -60,7 +60,7 @@ final class YokaiBatchExtensionTest extends TestCase
         self::assertSame($storage, $jobExecutionStorageService->getClass());
 
         if ($assert !== null) {
-            $assert($container->findDefinition($storage));
+            $assert($jobExecutionStorageService);
         }
     }
 
@@ -113,6 +113,14 @@ final class YokaiBatchExtensionTest extends TestCase
             ['storage' => 'dbal://default'],
             null,
             DoctrineDBALJobExecutionStorage::class,
+            function (Definition $definition) {
+                [$doctrine, $loggerFactory, $options] = $definition->getArguments();
+                self::assertInstanceOf(Reference::class, $doctrine);
+                self::assertSame('doctrine', (string)$doctrine);
+                self::assertInstanceOf(Reference::class, $loggerFactory);
+                self::assertSame(JobExecutionLoggerFactoryInterface::class, (string)$loggerFactory);
+                self::assertSame(['connection' => 'default', 'table' => null], $options);
+            },
         ];
         yield 'DSN service' => [
             ['storage' => 'service://service?id=' . NullJobExecutionStorage::class],
