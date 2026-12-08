@@ -46,3 +46,16 @@ Delete files job
 .. seealso::
    | :doc:`What is an job? </core-concepts/job>`
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
+
+
+List files parameter accessor
+------------------------------------------------------------
+
+| This parameter accessor will list the files of a directory on a filesystem.
+| It can be provided to any component expecting a list of files, like the jobs above.
+
+.. literalinclude:: league-flysystem/list-files-parameter-accessor.php
+   :language: php
+
+.. seealso::
+   | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`

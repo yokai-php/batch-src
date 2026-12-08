@@ -56,6 +56,11 @@ What types of parameter accessors exists?
 
 **Parameter accessors from bridges:**
 
+* From ``league/flysystem`` bridge:
+
+  * `ListFilesParameterAccessor <https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Job/Parameters/ListFilesParameterAccessor.php>`__:
+    list the files of a directory on a filesystem.
+
 * From ``symfony/framework-bundle`` bridge:
 
   * `ContainerParameterAccessor <https://github.com/yokai-php/batch-symfony-framework/blob/1.x/src/ContainerParameterAccessor.php>`__:
