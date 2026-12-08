@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Bridge\OpenSpout\Writer;
 
+use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 
@@ -26,19 +27,14 @@ final readonly class WriteToSheetItem
      */
     public static function array(string $sheet, array $item, Style|null $style = null): self
     {
-        if ($style === null) {
-            return new self($sheet, Row::fromValues($item));
-        }
+        // The style is set on each cell: OpenSpout 5 removed row styles,
+        // and Row::fromValues() second argument is the row style with OpenSpout 4 but the row height with OpenSpout 5
+        $cells = \array_map(
+            static fn(bool|\DateInterval|\DateTimeInterface|float|int|string $value) => Cell::fromValue($value, $style),
+            $item,
+        );
 
-        // OpenSpout 5 removed row styles: the style is applied to each cell instead
-        // @phpstan-ignore function.alreadyNarrowedType (method was added in openspout/openspout 5.0, and we support ^4.0)
-        if (\method_exists(Row::class, 'fromValuesWithStyle')) {
-            return new self($sheet, Row::fromValuesWithStyle($item, $style));
-        }
-
-        // OpenSpout 4: the second argument of Row::fromValues() is the row style
-        // @phpstan-ignore argument.type (in openspout/openspout 5.0, the second argument became the row height)
-        return new self($sheet, Row::fromValues($item, $style));
+        return new self($sheet, new Row($cells));
     }
 
     /**
