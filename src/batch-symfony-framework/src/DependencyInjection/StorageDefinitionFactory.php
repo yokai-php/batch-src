@@ -8,6 +8,7 @@ use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\LogicException;
 use Symfony\Component\DependencyInjection\Reference;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
+use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 
@@ -55,6 +56,7 @@ final class StorageDefinitionFactory
 
         return new Definition(DoctrineDBALJobExecutionStorage::class, [
             new Reference('doctrine'),
+            new Reference(JobExecutionLoggerFactoryInterface::class),
             [
                 'connection' => $connection,
                 'table' => $table,

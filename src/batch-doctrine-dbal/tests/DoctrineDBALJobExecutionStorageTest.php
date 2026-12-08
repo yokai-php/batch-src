@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Bridge\Doctrine\DBAL;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\Configuration;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Schema\Sequence;
 use Doctrine\DBAL\Schema\Table;
+use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\DBAL\Types\Types;
 use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -23,6 +27,7 @@ use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
 use Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait;
+use Yokai\Batch\Tests\Bridge\Doctrine\DBAL\Dummy\SingleConnectionRegistry;
 use Yokai\Batch\Warning;
 
 final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
@@ -102,6 +107,38 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $this->createStorage()->setup();
         self::assertTrue($schemaManager->tablesExist(['user']));
         self::assertTrue($schemaManager->tablesExist(['yokai_batch_job_execution']));
+    }
+
+    public function testSetupSchemaAssetsFilter(): void
+    {
+        $configuration = new class extends Configuration {
+            /**
+             * @var list<callable>
+             */
+            public array $filters = [];
+
+            public function setSchemaAssetsFilter(callable $schemaAssetsFilter): void
+            {
+                $this->filters[] = $schemaAssetsFilter;
+                parent::setSchemaAssetsFilter($schemaAssetsFilter);
+            }
+        };
+        $this->connection = DriverManager::getConnection(
+            (new DsnParser())->parse(\getenv('DATABASE_URL')),
+            $configuration,
+        );
+        $this->doctrine = new SingleConnectionRegistry($this->connection);
+
+        $this->createStorage()->setup();
+
+        // the filter used during setup, the original filter is restored afterward
+        self::assertCount(2, $configuration->filters);
+        $filter = $configuration->filters[0];
+        self::assertTrue($filter('yokai_batch_job_execution'));
+        self::assertFalse($filter('user'));
+        // SQLite has no sequence, but some platforms (PostgreSQL, Oracle) call the filter with sequence objects
+        self::assertTrue($filter(new Sequence('yokai_batch_job_execution')));
+        self::assertFalse($filter(new Sequence('user_id_seq')));
     }
 
     public function testStoreInsert(): void

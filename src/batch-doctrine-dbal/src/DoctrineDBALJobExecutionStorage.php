@@ -220,7 +220,8 @@ final class DoctrineDBALJobExecutionStorage implements
                 new PrimaryKeyConstraint(null, [new UnqualifiedName(Identifier::unquoted('id'))], false),
             );
         } else {
-            $table->setPrimaryKey(['id']); // @codeCoverageIgnore deprecated method, untested in latest versions
+            // deprecated method, untested in latest versions
+            $table->setPrimaryKey(['id']); // @codeCoverageIgnore
         }
         $table->addIndex(['job_name']);
         $table->addIndex(['status']);
@@ -412,6 +413,7 @@ final class DoctrineDBALJobExecutionStorage implements
             return $asset->getObjectName()->toString();
         }
 
-        return $asset->getName(); // @codeCoverageIgnore deprecated method, untested in latest versions
+        // deprecated method, untested in latest versions
+        return $asset->getName(); // @codeCoverageIgnore
     }
 }
