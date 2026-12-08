@@ -32,3 +32,17 @@ Move files job
 .. seealso::
    | :doc:`What is an job? </core-concepts/job>`
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
+
+
+Delete files job
+------------------------------------------------------------
+
+| This job will delete one or multiple files from a filesystem.
+| It must be provided with a ``JobParameterAccessorInterface`` which will be used to fetch the list of files to delete.
+
+.. literalinclude:: league-flysystem/delete-files-job.php
+   :language: php
+
+.. seealso::
+   | :doc:`What is an job? </core-concepts/job>`
+   | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`

@@ -21,6 +21,7 @@ This package provides:
 
 - a [job](https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Job/CopyFilesJob.php) that copy file(s) from one filesystem to another
 - a [job](https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Job/MoveFilesJob.php) that move file(s) from one filesystem to another
+- a [job](https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Job/DeleteFilesJob.php) that delete file(s) from a filesystem
 - a [scheduler](https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Scheduler/FileFoundScheduler.php) that triggers job when file is found on a filesystem
 
 
