@@ -66,15 +66,17 @@ final class MoveFilesJobTest extends TestCase
         $source->write('source-file.txt', 'SOURCE TO BE MOVED');
         $destination = new Filesystem(new InMemoryFilesystemAdapter());
         $location = new StaticValueParameterAccessor('source-file.txt');
-        $transformDestination = fn() => 'destination-file.txt';
+        $transformDestination = function (string $path, JobExecution $execution): string {
+            return $execution->getId() . '-destination-file.txt';
+        };
 
         self::assertFalse(
             $destination->has('source-file.txt'),
             'file-1.txt does not exists yet on destination filesystem',
         );
         self::assertFalse(
-            $destination->has('destination-file.txt'),
-            'destination-file.txt does not exists yet on destination filesystem',
+            $destination->has('123456-destination-file.txt'),
+            '123456-destination-file.txt does not exists yet on destination filesystem',
         );
 
         $job = new MoveFilesJob($location, $source, $destination, $transformDestination);
@@ -86,10 +88,10 @@ final class MoveFilesJobTest extends TestCase
             'source-file.txt still not exists on destination filesystem',
         );
         self::assertTrue(
-            $destination->has('destination-file.txt'),
-            'destination-file.txt now exists on destination filesystem',
+            $destination->has('123456-destination-file.txt'),
+            '123456-destination-file.txt now exists on destination filesystem',
         );
-        self::assertSame('SOURCE TO BE MOVED', $destination->read('destination-file.txt'));
+        self::assertSame('SOURCE TO BE MOVED', $destination->read('123456-destination-file.txt'));
     }
 
     public function testCannotReadSource(): void

@@ -25,6 +25,11 @@ final class MoveFilesJob implements JobInterface
         private readonly JobParameterAccessorInterface $location,
         private readonly FilesystemOperator $source,
         private readonly FilesystemWriter $destination,
+        /**
+         * Transform the location of each file on the destination filesystem.
+         *
+         * @var (Closure(string, JobExecution): string)|null
+         */
         private readonly Closure|null $transformLocation = null,
     ) {
     }
@@ -45,7 +50,7 @@ final class MoveFilesJob implements JobInterface
             if (!\is_string($sourceLocation)) {
                 throw UnexpectedValueException::type('string', $sourceLocation);
             }
-            $destinationLocation = $transformLocation($sourceLocation);
+            $destinationLocation = $transformLocation($sourceLocation, $jobExecution);
             if (!\is_string($destinationLocation)) {
                 throw UnexpectedValueException::type('string', $destinationLocation);
             }
