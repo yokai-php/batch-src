@@ -136,6 +136,35 @@ final class PackagesTest extends TestCase
         );
     }
 
+    /**
+     * Packages must require other yokai packages in the version of the branch they live on,
+     * which is declared by the "branch-alias" of the monorepo root (ex: "1.x-dev" => "^1.0.0").
+     */
+    #[DataProvider('packages')]
+    public function testPackagesRequireCurrentYokaiVersion(Package $package): void
+    {
+        $aliases = Packages::getRootComposer()->extra()['branch-alias'] ?? [];
+        self::assertCount(1, $aliases, 'Root composer.json must declare exactly one branch-alias.');
+        \preg_match('/^(\d+)(?:\.(\d+))?\.x-dev$/', \reset($aliases), $matches);
+        self::assertNotEmpty($matches, 'Root branch-alias must look like "1.x-dev" or "0.9.x-dev".');
+        $expectedVersion = '^' . $matches[1] . '.' . ($matches[2] ?? '0') . '.0';
+
+        $expected = [];
+        $actual = [];
+        foreach ($package->composer->require() as $require => $version) {
+            if (\str_starts_with($require, 'yokai/')) {
+                $expected[$require] = $expectedVersion;
+                $actual[$require] = $version;
+            }
+        }
+
+        self::assertSame(
+            $expected,
+            $actual,
+            "{$package->name} must require yokai/* packages in version {$expectedVersion}.",
+        );
+    }
+
     public static function packages(): iterable
     {
         /** @var Package $package */
