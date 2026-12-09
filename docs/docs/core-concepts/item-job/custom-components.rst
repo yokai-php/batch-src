@@ -34,7 +34,8 @@ This means the job execution, the job parameters and the summary are available i
 
 .. warning::
    ``flush()`` is only called when the item job reaches its end.
-   If an exception stops the job, it is not called: do not rely on it to release resources that must be released at all costs.
+   If an exception stops the job, :doc:`as described here </core-concepts/item-job/error-handling>`,
+   it is not called: do not rely on it to release a resource that must always be released.
 
 How do I write a component that decorates another one?
 ------------------------------------------------------------
@@ -113,4 +114,5 @@ The ``write`` counter of the summary counts the expanded items, and ``processed`
 
 .. seealso::
    | :doc:`What is an item job? </core-concepts/item-job>`
+   | :doc:`How does an item job handle errors? </core-concepts/item-job/error-handling>`
    | :doc:`\*Aware interfaces </core-concepts/aware-interfaces>`
