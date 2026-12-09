@@ -34,6 +34,7 @@ The item job allows you to split your logic into 3 different components:
    item-job/item-reader
    item-job/item-processor
    item-job/item-writer
+   item-job/custom-components
 
 .. literalinclude:: item-job/item-job.php
    :language: php
