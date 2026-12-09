@@ -96,7 +96,7 @@ You can have only one storage for your ``JobExecution``, and you have several op
         # Or with yokai/batch-doctrine-dbal (& doctrine/dbal)
         # dbal: ~
         # Or with a service of yours
-        # service: ~
+        # service: App\Batch\MyCustomStorage # the id of your storage service
 
 .. note::
    | The default storage is ``filesystem``, because it only requires a writeable filesystem.
@@ -147,7 +147,7 @@ You can configure what your id will be like:
 * ``symfony.ulid``: a `UlidJobExecutionIdGenerator <https://github.com/yokai-php/batch-symfony-uid/blob/1.x/src/Factory/UlidJobExecutionIdGenerator.php>`__
 
 .. note::
-   | The default storage is ``uniqid``, because it only requires the function with the same name that is a PHP standard.
+   | The default id generator is ``uniqid``, because it only requires the function with the same name that is a PHP standard.
 
 .. code-block:: yaml
 

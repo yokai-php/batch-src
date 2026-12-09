@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use League\Flysystem\FilesystemReader;
+use League\Flysystem\FilesystemOperator;
 use League\Flysystem\FilesystemWriter;
 use Yokai\Batch\Bridge\League\Flysystem\Job\MoveFilesJob;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 
-/** @var FilesystemReader $sourceFilesystem */
+/** @var FilesystemOperator $sourceFilesystem */
 /** @var FilesystemWriter $destinationFilesystem */
 
 new MoveFilesJob(

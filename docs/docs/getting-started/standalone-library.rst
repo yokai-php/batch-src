@@ -65,6 +65,7 @@ The JobLauncher will have to be provided with all the jobs you create in your ap
 
     <?php
 
+    use Yokai\Batch\Job\JobExecutor;
     use Yokai\Batch\Job\JobInterface;
     use Yokai\Batch\JobExecution;
     use Yokai\Batch\Launcher\SimpleJobLauncher;
@@ -104,6 +105,7 @@ The JobLauncher will have to be provided with all the jobs you create in your ap
     <?php
 
     use Yokai\Batch\Factory\JobExecutionFactory;
+    use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
     use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
     use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
     use Yokai\Batch\Job\JobExecutionAccessor;
@@ -129,7 +131,11 @@ The JobLauncher will have to be provided with all the jobs you create in your ap
     $jobExecutionStorage = new FilesystemJobExecutionStorage(new JsonJobExecutionSerializer(), '/dir/where/jobs/are/stored');
     $launcher = new SimpleJobLauncher(
         new JobExecutionAccessor(
-            new JobExecutionFactory(new UniqidJobExecutionIdGenerator(), new NullJobExecutionParametersBuilder()),
+            new JobExecutionFactory(
+                new UniqidJobExecutionIdGenerator(),
+                new NullJobExecutionParametersBuilder(),
+                new InMemoryJobExecutionLoggerFactory(),
+            ),
             $jobExecutionStorage
         ),
         new JobExecutor(

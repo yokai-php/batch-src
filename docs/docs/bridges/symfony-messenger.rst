@@ -61,7 +61,7 @@ and will not want to run all jobs on the same transport.
 
     # config/packages/yokai_batch.yaml
     yokai_batch:
-      launchers:
+      launcher:
         messenger:
           routing:
             export_job_name: async_with_low_priority

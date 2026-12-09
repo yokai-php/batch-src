@@ -5,7 +5,7 @@ Job with children
 | Whenever you built a ``Job``, you will ask yourself: "Am I doing this somewhere else?".
 | If the answer is "yes", you should be tempted to reuse the job entirely.
 
-This is where ``JobWithChildren`` special job can be used.
+This is where ``JobWithChildJobs`` special job can be used.
 
 .. literalinclude:: job-with-children/example.php
    :language: php
@@ -23,12 +23,12 @@ This is where ``JobWithChildren`` special job can be used.
 The hierarchy of JobExecution
 ------------------------------------------------------------
 
-Whenever you use the ``JobWithChildren``, you will have to dive into ``JobExecution`` hierarchy.
+Whenever you use the ``JobWithChildJobs``, you will have to dive into ``JobExecution`` hierarchy.
 
 | When a job is started using the ``JobLauncherInterface``, a "root" ``JobExecution`` is created.
 | This object have an id, logs, and parameters.
 
-| But when a job is started in the ``JobWithChildren``, a "child" ``JobExecution`` is attached to the "root".
+| But when a job is started in the ``JobWithChildJobs``, a "child" ``JobExecution`` is attached to the "root".
 | This "child" object behave the same as the root, but:
 
 * It does not have id on its own (it copy the id on the "root")
@@ -37,7 +37,7 @@ Whenever you use the ``JobWithChildren``, you will have to dive into ``JobExecut
 
 .. note::
    | The "child" ``JobExecution`` is not always attached to the "root", it can be attached to another "child".
-   | This occurs when you are nesting ``JobWithChildren``.
+   | This occurs when you are nesting ``JobWithChildJobs``.
 
 .. seealso::
    | :doc:`What is a job execution? </core-concepts/job-execution>`

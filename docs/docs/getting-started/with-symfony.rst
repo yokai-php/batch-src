@@ -79,9 +79,12 @@ Registering the job as a service
     # config/services.yaml
     services:
       _defaults:
-        _instanceof:
-          Yokai\Batch\Job\JobInterface:
-            tags: ['yokai_batch.job']
+        autowire: true
+        autoconfigure: true
+
+      _instanceof:
+        Yokai\Batch\Job\JobInterface:
+          tags: ['yokai_batch.job']
 
 .. note::
 
@@ -99,7 +102,7 @@ Then the job will be triggered with its name:
 
     <?php
 
-    namespace App\Job;
+    namespace App\Controller;
 
     use App\Job\ImportJob;
     use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -112,7 +115,9 @@ Then the job will be triggered with its name:
         {
             $jobExecution = $jobLauncher->launch(ImportJob::getJobName());
             // now you can look for information in JobExecution
-            // or if execution is asynchronous, redirect user to a UI where he will watch it 🍿
+            // or if execution is asynchronous, redirect user to a UI where they will watch it 🍿
+
+            return new Response('Import launched.');
         }
     }
 

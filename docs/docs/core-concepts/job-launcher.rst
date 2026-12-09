@@ -24,6 +24,7 @@ What is the simplest way to launch a job?
     <?php
 
     use Yokai\Batch\Factory\JobExecutionFactory;
+    use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
     use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
     use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
     use Yokai\Batch\Job\JobExecutionAccessor;
@@ -49,7 +50,11 @@ What is the simplest way to launch a job?
 
     $launcher = new SimpleJobLauncher(
         new JobExecutionAccessor(
-            new JobExecutionFactory(new UniqidJobExecutionIdGenerator(), new NullJobExecutionParametersBuilder()),
+            new JobExecutionFactory(
+                new UniqidJobExecutionIdGenerator(),
+                new NullJobExecutionParametersBuilder(),
+                new InMemoryJobExecutionLoggerFactory(),
+            ),
             $jobExecutionStorage,
         ),
         new JobExecutor(new JobRegistry($jobs), $jobExecutionStorage, null),

@@ -57,7 +57,7 @@ The item job allows you to split your logic into 3 different component:
 
     class ItemProcessor implements ItemProcessorInterface
     {
-        public function process($item)
+        public function process(mixed $item): mixed
         {
             return intval($item);
         }
