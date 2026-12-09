@@ -68,6 +68,7 @@ Explore some of the things that could be built with **Yokai Batch**:
    core-concepts/job-execution
    core-concepts/job-execution-storage
    core-concepts/job-execution-logger
+   core-concepts/events
    core-concepts/job-with-children
    core-concepts/job-parameter-accessor
    core-concepts/aware-interfaces
