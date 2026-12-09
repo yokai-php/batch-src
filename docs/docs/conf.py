@@ -53,6 +53,17 @@ html_theme_options = {
     'language_selector': True,
 }
 
+# "Edit on GitHub" links, to the monorepo where the documentation is edited.
+# The git branch is provided by Read the Docs, see
+# https://docs.readthedocs.com/platform/stable/reference/environment-variables.html
+html_context = {
+    'display_github': True,
+    'github_user': 'yokai-php',
+    'github_repo': 'batch-src',
+    'github_version': os.environ.get('READTHEDOCS_GIT_IDENTIFIER', '1.x'),
+    'conf_py_path': '/docs/docs/',
+}
+
 # -- Options for EPUB output
 
 epub_show_urls = 'footnote'
