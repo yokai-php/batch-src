@@ -30,7 +30,7 @@ What types of job exist?
 * `JobWithChildJobs <https://github.com/yokai-php/batch/tree/1.x/src/Job/JobWithChildJobs.php>`__: a job that
   trigger other jobs (:doc:`documentation </core-concepts/job-with-children>`).
 * `TriggerScheduledJobsJob <https://github.com/yokai-php/batch/tree/1.x/src/Trigger/TriggerScheduledJobsJob.php>`__:
-  a job that trigger other jobs when schedule is due (todo documentation).
+  a job that trigger other jobs when schedule is due (:doc:`documentation </core-concepts/scheduling>`).
 
 **Jobs from bridges:**
 
