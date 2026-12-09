@@ -60,7 +60,7 @@ We will provide these parameters when we launch the job.
 Read more about them in :doc:`/core-concepts/job-parameter-accessor`.
 
 The first argument is the batch size.
-With 2, the writer receives items two by one, and the job execution is stored after each batch.
+With 2, the writer receives the items 2 at a time, and the job execution is stored after each batch.
 
 The last argument is a :doc:`job execution storage </core-concepts/job-execution-storage>`.
 We will create it right away, as we will need it to read the result.

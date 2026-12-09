@@ -31,7 +31,7 @@ final class ProductProcessor implements ItemProcessorInterface
             throw SkipItemException::justSkip($item);
         }
 
-        // A negative price is suspicious: skip the product and leave a warning.
+        // A price that is not positive is suspicious: skip the product and leave a warning.
         if ((float)$item['price'] <= 0) {
             throw SkipItemException::withWarning($item, \sprintf('Product %s has an invalid price.', $item['sku']));
         }
