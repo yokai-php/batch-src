@@ -34,10 +34,31 @@ The item job allows you to split your logic into 3 different components:
    item-job/item-reader
    item-job/item-processor
    item-job/item-writer
+   item-job/error-handling
+   item-job/custom-components
 
 .. literalinclude:: item-job/item-job.php
    :language: php
 
+How many items are written at once?
+------------------------------------------------------------
+
+The first argument of the ``ItemJob`` is the batch size.
+Processed items are written by the item writer in batches of this size,
+and the last batch contains what remains.
+The job execution is stored after each batch.
+
+In the example above, the 3 items are written in two batches: the first two, then the last one.
+
+What happens when something goes wrong?
+------------------------------------------------------------
+
+An item processor can skip an item, and any other exception stops the job.
+The :doc:`item job errors page </core-concepts/item-job/error-handling>` explains
+what is left on the job execution in each case, and what the summary contains.
+
 .. seealso::
    | :doc:`What is a job? </core-concepts/job>`
    | :doc:`What is a job launcher? </core-concepts/job-launcher>`
+   | :doc:`How does an item job handle errors? </core-concepts/item-job/error-handling>`
+   | :doc:`How do I write my own item job components? </core-concepts/item-job/custom-components>`

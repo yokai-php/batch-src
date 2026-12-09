@@ -69,5 +69,13 @@ In the library, you will find that:
 
 You can add this interface to any class, but you are responsible for the context propagation.
 
+If you write a component that decorates another one, extend
+`AbstractElementDecorator <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/AbstractElementDecorator.php>`__
+or use
+`ElementConfiguratorTrait <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ElementConfiguratorTrait.php>`__:
+they propagate the context for you.
+See :doc:`how to write a component that decorates another one </core-concepts/item-job/custom-components>`.
+
 .. seealso::
    | :doc:`What is an item reader? </core-concepts/item-job/item-reader>`
+   | :doc:`How do I write my own item job components? </core-concepts/item-job/custom-components>`

@@ -43,5 +43,20 @@ What types of item processors exist?
 * `TestDebugProcessor <https://github.com/yokai-php/batch/blob/1.x/src/Test/Job/Item/Processor/TestDebugProcessor.php>`__:
   dummy item processor that you can use in your unit tests.
 
+How do I skip an item, or write many items for one?
+------------------------------------------------------------
+
+An item processor can throw a
+`SkipItemException <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Exception/SkipItemException.php>`__
+to leave an item out of the writing.
+See :doc:`how an item job handles errors </core-concepts/item-job/error-handling>`.
+
+It can also return an
+`ExpandProcessedItem <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ExpandProcessedItem.php>`__
+to write many items for the one it received.
+See :ref:`how to write many items for one item read <expand-processed-item>`.
+
 .. seealso::
    | :doc:`What is an item job? </core-concepts/item-job>`
+   | :doc:`How does an item job handle errors? </core-concepts/item-job/error-handling>`
+   | :doc:`How do I write my own item job components? </core-concepts/item-job/custom-components>`
