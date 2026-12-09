@@ -64,6 +64,7 @@ Explore some of the things that could be built with **Yokai Batch**:
 
    core-concepts/job
    core-concepts/job-launcher
+   core-concepts/scheduling
    core-concepts/item-job
    core-concepts/job-execution
    core-concepts/job-execution-storage
