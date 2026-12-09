@@ -9,8 +9,8 @@ use Yokai\Batch\Trigger\Scheduler\CallbackScheduler;
 
 $scheduler = new CallbackScheduler([
     // [condition, job name, job parameters, job execution id]
-    [fn() => (int)\date('N') === 1, 'weekly-report', [], null],
-    [fn() => $countPendingOrders() >= 100, 'process-orders', ['limit' => 100], null],
+    [fn() => (int)\date('N') === 1, 'weekly-report', [], 'weekly-report-' . \date('o-W')],
+    [fn() => $countPendingOrders() >= 100, 'process-orders', ['limit' => 100], null], // no id: processing the orders makes the condition false
     [
         // the condition receives the job execution of the job that triggers the other ones
         fn(JobExecution $trigger) => $trigger->getStartTime()?->format('H') === '03',
