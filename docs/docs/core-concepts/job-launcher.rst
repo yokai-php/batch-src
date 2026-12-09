@@ -19,48 +19,8 @@ Architecture
 What is the simplest way to launch a job?
 ------------------------------------------------------------
 
-.. code-block:: php
-
-    <?php
-
-    use Yokai\Batch\Factory\JobExecutionFactory;
-    use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
-    use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
-    use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
-    use Yokai\Batch\Job\JobExecutionAccessor;
-    use Yokai\Batch\Job\JobExecutor;
-    use Yokai\Batch\Job\JobInterface;
-    use Yokai\Batch\JobExecution;
-    use Yokai\Batch\Launcher\SimpleJobLauncher;
-    use Yokai\Batch\Registry\JobContainer;
-    use Yokai\Batch\Registry\JobRegistry;
-    use Yokai\Batch\Storage\NullJobExecutionStorage;
-
-    // you can instead use any psr/container implementation
-    // @see https://packagist.org/providers/psr/container-implementation
-    $jobs = new JobContainer([
-        'your.job.name' => new class implements JobInterface {
-            public function execute(JobExecution $jobExecution): void
-            {
-                // your business logic
-            }
-        },
-    ]);
-    $jobExecutionStorage = new NullJobExecutionStorage();
-
-    $launcher = new SimpleJobLauncher(
-        new JobExecutionAccessor(
-            new JobExecutionFactory(
-                new UniqidJobExecutionIdGenerator(),
-                new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
-            ),
-            $jobExecutionStorage,
-        ),
-        new JobExecutor(new JobRegistry($jobs), $jobExecutionStorage, null),
-    );
-
-    $execution = $launcher->launch('your.job.name', ['job' => ['configuration']]);
+.. literalinclude:: job-launcher/simple-job-launcher.php
+   :language: php
 
 What types of launchers exist?
 ------------------------------------------------------------

@@ -5,28 +5,8 @@ When a job (or a component within a job) can be working with a parameterized val
 `JobParameterAccessorInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Parameters/JobParameterAccessorInterface.php>`__
 instance to retrieve that value.
 
-.. code-block:: php
-
-    <?php
-
-    use Yokai\Batch\Job\JobInterface;
-    use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
-    use Yokai\Batch\JobExecution;
-
-    class FooJob implements JobInterface
-    {
-        public function __construct(
-            private JobParameterAccessorInterface $path,
-        ) {
-        }
-
-        public function execute(JobExecution $jobExecution): void
-        {
-            /** @var string $path */
-            $path = $this->path->get($jobExecution);
-            // do something with $path
-        }
-    }
+.. literalinclude:: job-parameter-accessor/job-with-parameter.php
+   :language: php
 
 What types of parameter accessors exist?
 ------------------------------------------------------------

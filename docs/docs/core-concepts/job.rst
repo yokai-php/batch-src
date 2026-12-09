@@ -12,20 +12,8 @@ business logic required for what you wish to achieve.
 How to create a job?
 ------------------------------------------------------------
 
-.. code-block:: php
-
-    <?php
-
-    use Yokai\Batch\JobExecution;
-    use Yokai\Batch\Job\JobInterface;
-
-    class DoStuffJob implements JobInterface
-    {
-        public function execute(JobExecution $jobExecution): void
-        {
-            // your stuff here
-        }
-    }
+.. literalinclude:: job/do-stuff-job.php
+   :language: php
 
 The only requirement is implementing
 `JobInterface <https://github.com/yokai-php/batch/tree/1.x/src/Job/JobInterface.php>`__.

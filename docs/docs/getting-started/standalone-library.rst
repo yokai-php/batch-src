@@ -100,51 +100,7 @@ The JobLauncher will have to be provided with all the jobs you create in your ap
 But now, what if the job fails, or what if you wish to analyze what the job produced.
 You need to be able to store JobExecution, so you can fetch it afterwards.
 
-.. code-block:: php
-
-    <?php
-
-    use Yokai\Batch\Factory\JobExecutionFactory;
-    use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
-    use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
-    use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
-    use Yokai\Batch\Job\JobExecutionAccessor;
-    use Yokai\Batch\Job\JobExecutor;
-    use Yokai\Batch\Job\JobInterface;
-    use Yokai\Batch\JobExecution;
-    use Yokai\Batch\Launcher\SimpleJobLauncher;
-    use Yokai\Batch\Registry\JobContainer;
-    use Yokai\Batch\Registry\JobRegistry;
-    use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
-    use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
-
-    $container = new JobContainer([
-        'import' => new class implements JobInterface {
-            public function execute(JobExecution $jobExecution): void
-            {
-                $fileToImport = $jobExecution->getParameter('path');
-                // your import logic here
-            }
-        },
-    ]);
-
-    $jobExecutionStorage = new FilesystemJobExecutionStorage(new JsonJobExecutionSerializer(), '/dir/where/jobs/are/stored');
-    $launcher = new SimpleJobLauncher(
-        new JobExecutionAccessor(
-            new JobExecutionFactory(
-                new UniqidJobExecutionIdGenerator(),
-                new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
-            ),
-            $jobExecutionStorage
-        ),
-        new JobExecutor(
-            new JobRegistry($container),
-            $jobExecutionStorage,
-            null // or an instance of \Psr\EventDispatcher\EventDispatcherInterface
-        )
-    );
-
-    $importExecution = $launcher->launch('import', ['path' => '/path/to/file/to/import']);
+.. literalinclude:: standalone-library/job-launcher-with-storage.php
+   :language: php
 
 There you go, you have a fully functional stack to start working with the library.

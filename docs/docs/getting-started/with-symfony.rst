@@ -31,29 +31,8 @@ Creating a job in a Symfony project
 Creating the job class
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: php
-
-    <?php
-
-    namespace App\Job;
-
-    use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
-    use Yokai\Batch\Job\JobInterface;
-    use Yokai\Batch\JobExecution;
-
-    final class ImportJob implements JobInterface, JobWithStaticNameInterface
-    {
-        public static function getJobName(): string
-        {
-            return 'import';
-        }
-
-        public function execute(JobExecution $jobExecution): void
-        {
-            $fileToImport = $jobExecution->getParameter('path');
-            // your import logic here
-        }
-    }
+.. literalinclude:: with-symfony/import-job.php
+   :language: php
 
 .. hint::
    When registering jobs with dedicated class, you can use the
@@ -98,28 +77,8 @@ Launching a job in a Symfony project
 
 Then the job will be triggered with its name:
 
-.. code-block:: php
-
-    <?php
-
-    namespace App\Controller;
-
-    use App\Job\ImportJob;
-    use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-    use Symfony\Component\HttpFoundation\Response;
-    use Yokai\Batch\Launcher\JobLauncherInterface;
-
-    final class ImportController extends AbstractController
-    {
-        public function __invoke(JobLauncherInterface $jobLauncher): Response
-        {
-            $jobExecution = $jobLauncher->launch(ImportJob::getJobName());
-            // now you can look for information in JobExecution
-            // or if execution is asynchronous, redirect user to a UI where they will watch it 🍿
-
-            return new Response('Import launched.');
-        }
-    }
+.. literalinclude:: with-symfony/import-controller.php
+   :language: php
 
 .. hint::
    Depending on the bundle configuration, you might be injecting different implementations of ``JobLauncherInterface``.
