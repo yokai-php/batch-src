@@ -28,7 +28,7 @@ instance to retrieve that value.
         }
     }
 
-What types of parameter accessors exists?
+What types of parameter accessors exist?
 ------------------------------------------------------------
 
 **Built-in parameter accessors:**
@@ -63,5 +63,5 @@ What types of parameter accessors exists?
 
 .. seealso::
    | :doc:`What is a job? </core-concepts/job>`
-   | :doc:`When does a job execution hierarchy is created? </core-concepts/job-with-children>`
+   | :doc:`When is a job execution hierarchy created? </core-concepts/job-with-children>`
    | :doc:`What is a job execution? </core-concepts/job-execution>`

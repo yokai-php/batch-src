@@ -25,14 +25,14 @@ Examples:
     bin/console yokai:batch:run export '{"toFile":"/path/to/file.xml"}'
 
 .. seealso::
-   | :doc:`What is an job? </core-concepts/job>`
+   | :doc:`What is a job? </core-concepts/job>`
 
 
 Launch job with an asynchronous command
 ------------------------------------------------------------
 
 The `RunCommandJobLauncher <https://github.com/yokai-php/batch-symfony-console/blob/1.x/src/RunCommandJobLauncher.php>`__
-execute jobs via an asynchronous symfony command.
+executes jobs via an asynchronous Symfony command.
 
 The command called is ``yokai:batch:run``, and the command will actually execute the job.
 

@@ -29,7 +29,7 @@ final class JobVoter extends Voter
             return false;
         }
 
-        // everybody can see the list of executions
+        // every authenticated user can see the list of executions
         if (!$subject instanceof JobExecution) {
             return $attribute === 'ROLE_JOB_LIST';
         }

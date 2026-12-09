@@ -6,7 +6,7 @@ The item writer is used by the item job to load every processed item.
 It can be any class implementing
 `ItemWriterInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemWriterInterface.php>`__.
 
-What types of item writers exists?
+What types of item writers exist?
 ------------------------------------------------------------
 
 **Built-in item writers:** 
@@ -20,9 +20,9 @@ What types of item writers exists?
 * `DispatchEventsWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/DispatchEventsWriter.php>`__:
   will dispatch events before and after writing.
 * `LaunchJobForEachItemWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/LaunchJobForEachItemWriter.php>`__:
-  launch another job for each items.
+  launch another job for each item.
 * `LaunchJobForItemsBatchWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/LaunchJobForItemsBatchWriter.php>`__:
-  launch another job for each item batches.
+  launch another job for each batch of items.
 * `NullWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/NullWriter.php>`__:
   do not write items.
 * `RoutingWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/RoutingWriter.php>`__:

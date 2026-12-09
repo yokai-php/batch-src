@@ -16,7 +16,7 @@ Copy files job
    :language: php
 
 .. seealso::
-   | :doc:`What is an job? </core-concepts/job>`
+   | :doc:`What is a job? </core-concepts/job>`
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
 
 
@@ -30,5 +30,5 @@ Move files job
    :language: php
 
 .. seealso::
-   | :doc:`What is an job? </core-concepts/job>`
+   | :doc:`What is a job? </core-concepts/job>`
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`

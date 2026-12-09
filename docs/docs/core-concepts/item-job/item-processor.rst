@@ -6,7 +6,7 @@ The item processor is used by the item job to transform every read item.
 It can be any class implementing
 `ItemProcessorInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemProcessorInterface.php>`__.
 
-What types of item processors exists?
+What types of item processors exist?
 ------------------------------------------------------------
 
 **Built-in item processors:**
@@ -14,9 +14,9 @@ What types of item processors exists?
 * `ArrayMapProcessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Processor/ArrayMapProcessor.php>`__:
   apply a callback to each element of array items.
 * `CallbackProcessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Processor/CallbackProcessor.php>`__:
-  use a callback to transform each items.
+  use a callback to transform each item.
 * `ChainProcessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Processor/ChainProcessor.php>`__:
-  chain transformation of multiple item processor, one after the other.
+  chain transformation of multiple item processors, one after the other.
 * `FilterUniqueProcessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Processor/FilterUniqueProcessor.php>`__:
   assign an identifier to each item, and skip already encountered items.
 * `NullProcessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Processor/NullProcessor.php>`__:

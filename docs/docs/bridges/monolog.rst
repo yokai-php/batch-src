@@ -19,7 +19,7 @@ Store job execution logs in files
    Otherwise, logs of executions which ran elsewhere are read as empty.
 
 .. note::
-   | A job execution which logs were stored by another logger (the in-memory one, for instance)
+   | A job execution whose logs were stored by another logger (the in-memory one, for instance)
      is restored with an in-memory logger, so its logs remain readable.
    | This happens with job executions stored before switching to this factory.
 

@@ -9,7 +9,7 @@ This bridge provides library configuration, and services registering in a Symfon
 Configure the Job launcher(s)
 ------------------------------------------------------------
 
-You can use many different job launcher in your application,
+You can use many different job launchers in your application,
 you will be able to register these using configuration:
 
 .. code-block:: yaml
@@ -26,7 +26,7 @@ you will be able to register these using configuration:
    If you do not configure anything here, you will be using the
    `SimpleJobLauncher <https://github.com/yokai-php/batch/blob/1.x/src/Launcher/SimpleJobLauncher.php>`__.
 
-| The ``default`` job launcher, must reference a launcher name, defined in the ``launchers`` list.
+| The ``default`` job launcher must reference a launcher name, defined in the ``launchers`` list.
 | The ``default`` job launcher will be the autowired instance of job launcher when you ask for one.
 | All ``launchers`` will be registered as a service, and an autowire named alias will be configured for it.
 | Use the ``#[Target]`` attribute with ``{name}JobLauncher`` to inject one of them
@@ -36,7 +36,7 @@ you will be able to register these using configuration:
 .. literalinclude:: symfony-framework/job-launcher-usage.php
    :language: php
 
-All ``launchers`` are configured using a DSN, every scheme has it’s own associated factory:
+All ``launchers`` are configured using a DSN, every scheme has its own associated factory:
 
 * ``simple://simple``: a `SimpleJobLauncher <https://github.com/yokai-php/batch/blob/1.x/src/Launcher/SimpleJobLauncher.php>`__, no configuration allowed
 * ``messenger://messenger``: a `DispatchMessageJobLauncher <https://github.com/yokai-php/batch-symfony-messenger/blob/1.x/src/DispatchMessageJobLauncher.php>`__, no configuration allowed
@@ -68,10 +68,10 @@ All ``launchers`` are configured using a DSN, every scheme has it’s own associ
 
 .. note::
    It is not required to configure every single job in the ``routing``.
-   The ``default`` will be the fallback for all jobs you did not not configured in the ``routing``.
+   The ``default`` will be the fallback for all jobs you did not configure in the ``routing``.
 
 .. note::
-   If you configure ``config.launcher.routing``, it will replace your configured default from autowiring perspective.
+   If you configure ``yokai_batch.launcher.routing``, it will replace your configured default from autowiring perspective.
 
 .. seealso::
    | :doc:`What is a job launcher? </core-concepts/job-launcher>`
@@ -101,7 +101,7 @@ You can have only one storage for your ``JobExecution``, and you have several op
 .. note::
    | The default storage is ``filesystem``, because it only requires a writeable filesystem.
    | But if you already have ``doctrine/dbal`` in your project, it is highly recommended to use it instead.
-   | Because querying ``JobExecution`` in a filesystem might be slow, specially if you are planing to add UIs on top.
+   | Because querying ``JobExecution`` in a filesystem might be slow, especially if you are planning to add UIs on top.
 
 You can also configure the storage using a DSN string, which is especially useful
 to switch storage per environment via an environment variable:
@@ -237,7 +237,7 @@ If none of the built-in types fit your needs, you can point to your own service:
 User interface to visualize ``JobExecution``
 ------------------------------------------------------------
 
-The package is shipped with few routes that will allow you and your users, to watch for ``JobExecution``.
+The package is shipped with a few routes that will allow you and your users, to watch for ``JobExecution``.
 
 .. image:: /_static/images/symfony/ui/bootstrap4-list.png
 .. image:: /_static/images/symfony/ui/bootstrap4-details.png
@@ -390,7 +390,7 @@ Integration with SonataAdminBundle
 | If you are on a
   `SonataAdmin <https://symfony.com/bundles/SonataAdminBundle/current/index.html>`__
   project.
-| The bundle got you covered with a dedicated templating services
+| The bundle got you covered with dedicated templating services
   and templates.
 
 .. image:: /_static/images/symfony/ui/sonata-list.png
@@ -416,7 +416,7 @@ Customizing templates
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 | You can override templates like
-  `described it Symfony’s documentation <https://symfony.com/doc/current/bundles/override.html>`__.
+  `described in Symfony’s documentation <https://symfony.com/doc/current/bundles/override.html>`__.
 | Examples:
 
 * ``templates/bundles/YokaiBatchBundle/bootstrap4/list.html.twig``
@@ -445,4 +445,4 @@ Logger service that log in ``JobExecution``
    :language: php
 
 .. seealso::
-   | :doc:`What is the job execution? </core-concepts/job-execution>`
+   | :doc:`What is a job execution? </core-concepts/job-execution>`

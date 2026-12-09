@@ -23,14 +23,14 @@ How to create a job?
     {
         public function execute(JobExecution $jobExecution): void
         {
-            // you stuff here
+            // your stuff here
         }
     }
 
 The only requirement is implementing
-`JobInterface <https://github.com/yokai-php/batch/tree/1.x/src/Job/JobInterface.php>`__,
+`JobInterface <https://github.com/yokai-php/batch/tree/1.x/src/Job/JobInterface.php>`__.
 
-What types of job exists?
+What types of job exist?
 ------------------------------------------------------------
 
 **Built-in jobs:**

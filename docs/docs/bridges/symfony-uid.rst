@@ -10,7 +10,7 @@ This bridge provides ways to generate ``JobExecution`` ids.
 Random based UUIDs ``JobExecution`` ids
 ------------------------------------------------------------
 
-Use ``RandomBasedUuidJobExecutionIdGenerator`` for time based UUIDs ``JobExecution`` ids.
+Use ``RandomBasedUuidJobExecutionIdGenerator`` for random based UUIDs ``JobExecution`` ids.
 
 .. literalinclude:: symfony-uid/random-based-uuid-job-execution-id-generator.php
    :language: php

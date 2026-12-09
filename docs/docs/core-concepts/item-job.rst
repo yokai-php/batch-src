@@ -1,11 +1,11 @@
 Item Job
 ============================================================
 
-What is an item?
+What is an item job?
 ------------------------------------------------------------
 
-The library allows you to declare and execute jobs, but wait why do we
-named it batch then? There you are, the ``ItemJob`` is where batch
+The library allows you to declare and execute jobs, but wait why did we
+name it batch then? There you are, the ``ItemJob`` is where batch
 processing actually starts.
 
 This is just a job that has been prepared to batch handle items.
@@ -22,7 +22,7 @@ Architecture
 How to create an item job?
 ------------------------------------------------------------
 
-The item job allows you to split your logic into 3 different component:
+The item job allows you to split your logic into 3 different components:
 
 * an :doc:`item reader </core-concepts/item-job/item-reader>`: stands for **Extract** in ETL
 * an :doc:`item processor </core-concepts/item-job/item-processor>`: stands for **Transform** in ETL

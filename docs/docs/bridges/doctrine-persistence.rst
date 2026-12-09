@@ -1,7 +1,7 @@
 Bridge with ``doctrine/persistence``
 ============================================================
 
-Refer to the  `official documentation <https://www.doctrine-project.org/projects/persistence.html>`__ on Doctrine's website.
+Refer to the `official documentation <https://www.doctrine-project.org/projects/persistence.html>`__ on Doctrine's website.
 
 | This bridge provides SQL database querying mechanisms, whenever you need to read/write from it.
 | Along with utility classes for memory management in jobs execution.
@@ -10,8 +10,8 @@ Refer to the  `official documentation <https://www.doctrine-project.org/projects
 Object item writer
 ------------------------------------------------------------
 
-| The writer will persist every items on the appropriate ``ObjectManager``.
-| It expect that items are objects.
+| The writer will persist every item on the appropriate ``ObjectManager``.
+| It expects that items are objects.
 | Objects can belong to different ``ObjectManager`` instances, only the encountered ones will be flushed.
 
 ``ObjectManager->flush()`` is called every time the ``ItemJob`` reaches the batch size.
@@ -44,7 +44,7 @@ Imagine that in an ``ItemJob`` you need to find objects from a database.
 
 | The first time, the query will hit the database, and the object identity
   will be remembered in the registry.
-| Everytime after that, the registry will call
+| Every time after that, the registry will call
   ``Doctrine\Persistence\ObjectManager::find`` instead.
 | If the object is still in Doctrine’s memory, it will be returned directly.
 | Otherwise, the query will be the fastest possible because it will use the object identity.

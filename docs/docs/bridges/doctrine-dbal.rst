@@ -50,7 +50,7 @@ Read from a cursored SQL query
    | :doc:`What is an item reader? </core-concepts/item-job/item-reader>`
 
 
-Write items using inserts in a SQL table
+Write items using inserts in an SQL table
 ------------------------------------------------------------
 
 | The writer will insert each item into the same SQL table.
@@ -63,7 +63,7 @@ Write items using inserts in a SQL table
    | :doc:`What is an item writer? </core-concepts/item-job/item-writer>`
 
 
-Write items using upsert in a SQL table
+Write items using upsert in an SQL table
 ------------------------------------------------------------
 
 | The writer will insert or update each item in an SQL table, with the item determining the behavior.

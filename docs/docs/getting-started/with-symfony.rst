@@ -13,7 +13,7 @@ Installation
 
     | ``yokai/batch`` and ``yokai/batch-symfony-framework`` are the only packages required.
     | But there are many bridge packages you can install if you want to unlock more components.
-    | Have a look to dedicated documentation: :doc:`bridges </bridges>`.
+    | Have a look at the dedicated documentation: :doc:`bridges </bridges>`.
 
 .. code-block:: php
 
@@ -71,7 +71,7 @@ Registering the job as a service
 | We will be using Symfony's dependency injection system for that.
 
 | As Symfony supports registering all classes in ``src/`` as a service, we
-  can leverage this behaviour to register all jobs in ``src/``.
+  can leverage this behavior to register all jobs in ``src/``.
 | We will add a tag to every found class in ``src/`` that implements ``Yokai\Batch\Job\JobInterface``:
 
 .. code-block:: yaml
@@ -89,8 +89,8 @@ Registering the job as a service
 .. note::
 
     | In a Symfony project, we will prefer using one class per job, because service discovery is so easy to use.
-    | But also because it will be very far easier to configure your job using PHP than any other format.
-    | For example, there are components that requires a ``Closure``, in their constructors.
+    | But also because it will be far easier to configure your job using PHP than any other format.
+    | For example, there are components that require a ``Closure``, in their constructors.
     | But keep in mind you can register your jobs with any other format of your choice.
 
 Launching a job in a Symfony project
@@ -122,5 +122,5 @@ Then the job will be triggered with its name:
     }
 
 .. hint::
-   | Depending on the bundle configuration, you might be injecting different implementation of ``JobLauncherInterface``.
-   | Have a look to completed documentation: :doc:`/bridges/symfony-framework`.
+   | Depending on the bundle configuration, you might be injecting different implementations of ``JobLauncherInterface``.
+   | Have a look at the complete documentation: :doc:`/bridges/symfony-framework`.

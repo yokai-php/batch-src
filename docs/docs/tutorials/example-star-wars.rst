@@ -14,7 +14,7 @@ What are we trying to do?
 ------------------------------------------------------------
 
 | We have been provided with `data from the StarWars universe <https://www.kaggle.com/jsphyg/star-wars>`__.
-| Our job is to import these data in a relational database.
+| Our job is to import this data in a relational database.
 
 We will import the following data:
 
@@ -59,10 +59,10 @@ An import for each entity
 .. literalinclude:: star-wars/job-character.php
    :language: php
 
-Factorise common logic
+Factorize common logic
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-All three imports behavior the same way:
+All three imports behave the same way:
 
 * read data from a CSV file
 * convert data to an entity
@@ -70,10 +70,10 @@ All three imports behavior the same way:
 * save entity to the database
 
 | The thing is, most of the time, in your application, you will have similar jobs.
-| **Yokai Batch** offers many reusable components, but you should also try to organise your code jobs.
+| **Yokai Batch** offers many reusable components, but you should also try to organize your job code.
 
 | We chose the easiest way here: introducing an abstract class for all our jobs.
-| We could have been creating a ``JobFactory``, but it's matter of taste.
+| We could have created a ``JobFactory``, but it's a matter of taste.
 
 .. literalinclude:: star-wars/job-abstract.php
    :language: php
@@ -84,7 +84,7 @@ A job for the whole import
 | So far, we created one job per entity to import.
 | It is very convenient, because we can leverage the power of ``ItemJob``.
 
-| But having to trigger the three jobs on a specific order for the import to work is boring.
+| But having to trigger the three jobs in a specific order for the import to work is boring.
 | What if we introduce a job to trigger these three jobs in a row?
 
 .. literalinclude:: star-wars/job-parent.php
