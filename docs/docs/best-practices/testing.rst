@@ -109,7 +109,7 @@ to the reader it decorates.
 
 .. note::
    Use them with the item job as above.
-   Their ``configure()`` method is only an internal shortcut, outside of what is supported.
+   Their ``configure()`` method is marked ``@internal``: do not call it in your tests.
    The ``initialize()`` method of a debug component also resets what it remembers:
    the assertions only concern the last execution.
 
