@@ -67,3 +67,5 @@ What types of item writers exist?
 
 .. seealso::
    | :doc:`What is an item job? </core-concepts/item-job>`
+   | :doc:`How do I write my own item job components? </core-concepts/item-job/custom-components>`
+   | :doc:`How does an item job handle errors? </core-concepts/item-job/error-handling>`

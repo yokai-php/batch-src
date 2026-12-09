@@ -15,5 +15,15 @@ The exception is caught by ``ItemJob``, causing the item to be skipped.
 .. literalinclude:: symfony-validator/skip-invalid-item.php
    :language: php
 
+The skip cause is a
+`SkipItemOnViolations <https://github.com/yokai-php/batch-symfony-validator/blob/1.x/src/SkipItemOnViolations.php>`__.
+When the item job reports it:
+
+* the ``invalid`` counter of the summary is incremented, in addition to the ``skipped`` one;
+* a warning ``Violations were detected by validator.`` is added to the job execution.
+  Its context contains ``itemIndex``, ``item``, and ``violations``: one line per violation,
+  with the property path, the message and the invalid value.
+
 .. seealso::
    | :doc:`What is an item processor? </core-concepts/item-job/item-processor>`
+   | :doc:`How does an item job handle errors? </core-concepts/item-job/error-handling>`
