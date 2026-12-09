@@ -378,8 +378,25 @@ Every security attribute the bundle is using is configurable:
             traces: ROLE_JOB_TRACES # defaults to IS_AUTHENTICATED
             logs: ROLE_JOB_LOGS # defaults to IS_AUTHENTICATED
 
-Optionally, you can register a voter for these attributes.
+Optionally, you can configure attributes of your own and register a voter for them.
 This is especially useful if you need different access control rules per ``JobExecution``.
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      ui:
+        security:
+          attributes:
+            list: JOB_LIST
+            view: JOB_VIEW
+            traces: JOB_TRACES
+            logs: JOB_LOGS
+
+.. warning::
+   Do not prefix these attributes with ``ROLE_``.
+   Symfony's role voter also votes on such attributes, and with the default ``affirmative`` strategy,
+   any user who has the role is granted access, whatever your voter decides.
 
 .. literalinclude:: symfony-framework/ui-voter.php
    :language: php
