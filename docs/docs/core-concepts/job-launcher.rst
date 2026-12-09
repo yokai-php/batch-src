@@ -4,11 +4,11 @@ Job Launcher
 What is a job launcher?
 ------------------------------------------------------------
 
-The job launcher is responsible for executing/scheduling every jobs.
+The job launcher is responsible for executing/scheduling every job.
 
-| Yeah, executing OR scheduling. There is multiple implementation of a job launcher across bridges.
-| Job’s execution might be asynchronous, and thus, when you ask the job launcher to “launch” a job,
-  you have to check the ``JobExecution`` status that it had returned to know if the job is already executed.
+Yeah, executing OR scheduling. There are multiple implementations of the job launcher across bridges.
+Job’s execution might be asynchronous, and thus, when you ask the job launcher to “launch” a job,
+you have to check the ``JobExecution`` status that it returned to know if the job is already executed.
 
 Architecture
 ------------------------------------------------------------
@@ -19,45 +19,10 @@ Architecture
 What is the simplest way to launch a job?
 ------------------------------------------------------------
 
-.. code-block:: php
+.. literalinclude:: job-launcher/simple-job-launcher.php
+   :language: php
 
-    <?php
-
-    use Yokai\Batch\Factory\JobExecutionFactory;
-    use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
-    use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
-    use Yokai\Batch\Job\JobExecutionAccessor;
-    use Yokai\Batch\Job\JobExecutor;
-    use Yokai\Batch\Job\JobInterface;
-    use Yokai\Batch\JobExecution;
-    use Yokai\Batch\Launcher\SimpleJobLauncher;
-    use Yokai\Batch\Registry\JobContainer;
-    use Yokai\Batch\Registry\JobRegistry;
-    use Yokai\Batch\Storage\NullJobExecutionStorage;
-
-    // you can instead use any psr/container implementation
-    // @see https://packagist.org/providers/psr/container-implementation
-    $jobs = new JobContainer([
-        'your.job.name' => new class implements JobInterface {
-            public function execute(JobExecution $jobExecution): void
-            {
-                // your business logic
-            }
-        },
-    ]);
-    $jobExecutionStorage = new NullJobExecutionStorage();
-
-    $launcher = new SimpleJobLauncher(
-        new JobExecutionAccessor(
-            new JobExecutionFactory(new UniqidJobExecutionIdGenerator(), new NullJobExecutionParametersBuilder()),
-            $jobExecutionStorage,
-        ),
-        new JobExecutor(new JobRegistry($jobs), $jobExecutionStorage, null),
-    );
-
-    $execution = $launcher->launch('your.job.name', ['job' => ['configuration']]);
-
-What types of launcher exists?
+What types of launchers exist?
 ------------------------------------------------------------
 
 **Built-in launchers:**

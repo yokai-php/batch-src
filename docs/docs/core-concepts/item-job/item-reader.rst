@@ -1,12 +1,12 @@
 What is an item reader?
 ============================================================
 
-The item reader is used by the item job to extract item from a source.
+The item reader is used by the item job to extract items from a source.
 
 It can be any class implementing
 `ItemReaderInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemReaderInterface.php>`__.
 
-What types of item readers exists?
+What types of item readers exist?
 ------------------------------------------------------------
 
 **Built-in item readers:**
@@ -20,9 +20,9 @@ What types of item readers exists?
 * `IndexWithReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/IndexWithReader.php>`__:
   decorates another reader by changing index of each item.
 * `ParameterAccessorReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/ParameterAccessorReader.php>`__:
-  read from an inmemory value located at some configurable place.
+  read from an in-memory value located at some configurable place.
 * `SequenceReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/SequenceReader.php>`__:
-  read from multiple item reader, one after the other.
+  read from multiple item readers, one after the other.
 * `StaticIterableReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/StaticIterableReader.php>`__:
   read from an iterable you provide during construction.
 * `CallbackReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/CallbackReader.php>`__:

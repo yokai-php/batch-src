@@ -32,7 +32,7 @@ Item writer
 ------------------------------------------------------------
 
 The `FlatFileWriter <https://github.com/yokai-php/batch-openspout/blob/1.x/src/Writer/FlatFileWriter.php>`__ is a writer
-that will write to CSV/ODS/XLSX file and each item will written its own line.
+that will write to CSV/ODS/XLSX file and each item will be written on its own line.
 
 .. literalinclude:: openspout/flat-file-writer-xlsx.php
    :language: php

@@ -1,7 +1,7 @@
 Bridge with ``symfony/console``
 ============================================================
 
-Refer to the `official documentation <https://symfony.com/doc/current/messenger.html>`__ on Symfony's website.
+Refer to the `official documentation <https://symfony.com/doc/current/console.html>`__ on Symfony's website.
 
 This bridge provides ways to interact with the library within a CLI command.
 
@@ -25,14 +25,14 @@ Examples:
     bin/console yokai:batch:run export '{"toFile":"/path/to/file.xml"}'
 
 .. seealso::
-   | :doc:`What is an job? </core-concepts/job>`
+   | :doc:`What is a job? </core-concepts/job>`
 
 
 Launch job with an asynchronous command
 ------------------------------------------------------------
 
 The `RunCommandJobLauncher <https://github.com/yokai-php/batch-symfony-console/blob/1.x/src/RunCommandJobLauncher.php>`__
-execute jobs via an asynchronous symfony command.
+executes jobs via an asynchronous Symfony command.
 
 The command called is ``yokai:batch:run``, and the command will actually execute the job.
 

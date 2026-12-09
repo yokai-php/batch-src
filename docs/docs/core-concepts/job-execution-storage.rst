@@ -4,20 +4,20 @@ Job execution storage
 What is a job execution storage?
 ------------------------------------------------------------
 
-Whenever a job is launched, whether is starts immediately or not, an
+Whenever a job is launched, whether it starts immediately or not, an
 execution is stored for it.
 
-The execution are stored to allow you to keep an eye on what is
+The executions are stored to allow you to keep an eye on what is
 happening.
 
-This persistence is on the responsibility of the job execution storage.
+This persistence is the responsibility of the job execution storage.
 
 How do I store my Job Execution?
 ------------------------------------------------------------
 
 You should never be forced to store ``JobExecution`` yourself.
 
-This is the role of the :doc:`JobLauncher</core-concepts/job-launcher>` job to store it whenever
+This is the role of the :doc:`JobLauncher </core-concepts/job-launcher>` to store it whenever
 it is required (usually at the beginning and the end of the job
 execution).
 
@@ -31,16 +31,16 @@ execution using job name and execution id.
 
 Depending on which storage you decided to use, you may also be able to:
 
-* list of all executions for particular job, if your storage implements
-  `ListableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/ListableJobExecutionStorageInterface.php>`__:
+* list all executions for a particular job, if your storage implements
+  `ListableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/ListableJobExecutionStorageInterface.php>`__;
 * filter list of executions matching criteria you provided, if your storage implements
-  `QueryableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/QueryableJobExecutionStorageInterface.php>`__:
+  `QueryableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/QueryableJobExecutionStorageInterface.php>`__.
 
 .. warning::
    Sometimes the storage may implement these interfaces,
-   but due to the way executions are stored, it might not be recommended heavily rely on these extra methods.
+   but due to the way executions are stored, it might not be recommended to rely heavily on these extra methods.
 
-What types of storages exists?
+What types of storages exist?
 ------------------------------------------------------------
 
 **Built-in storages:**

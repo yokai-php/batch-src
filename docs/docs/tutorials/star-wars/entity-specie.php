@@ -27,5 +27,5 @@ class Specie
     public ?string $language;
 
     #[ORM\ManyToOne(targetEntity: Planet::class)]
-    public Planet $homeWorld;
+    public ?Planet $homeWorld;
 }

@@ -4,7 +4,7 @@ Yokai Batch: Batch processing with PHP
 👀 Overview
 ------------------------------------------------------------
 
-**Yokai Batch** is batch processing job library written with PHP, with zero dependencies.
+**Yokai Batch** is a batch processing job library written with PHP, with no dependency other than PSR interfaces.
 
 Key Features
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -30,7 +30,7 @@ Get familiar with the core concepts:
 
 * :doc:`/core-concepts/job`: Contains the business logic of your tasks.
 * :doc:`/core-concepts/job-launcher`: Your application entrypoint to execute a job.
-* :doc:`/core-concepts/item-job`: A type a job that is optimized for batch processing.
+* :doc:`/core-concepts/item-job`: A type of job that is optimized for batch processing.
 
 📖 Tutorials and Examples
 ------------------------------------------------------------

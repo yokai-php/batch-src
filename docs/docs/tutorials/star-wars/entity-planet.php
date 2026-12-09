@@ -29,6 +29,7 @@ class Planet
     #[ORM\Column(type: 'integer', nullable: true)]
     public ?int $population;
 
+    /** @var array<int, string> */
     #[ORM\Column(type: 'json')]
     #[Assert\NotNull]
     public array $terrain;

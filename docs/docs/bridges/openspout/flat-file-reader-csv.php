@@ -8,8 +8,8 @@ use Yokai\Batch\Bridge\OpenSpout\Reader\HeaderStrategy;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 
 // Read .csv file
-// The CSV delimiter and enclosure has been changed from default (respectively ',' & '"')
-// Each lines will be read as simple array
+// The CSV delimiter and enclosure have been changed from default (respectively ',' & '"')
+// Each line will be read as simple array
 $options = new CSVOptions(FIELD_DELIMITER: ';', FIELD_ENCLOSURE: '|');
 // With openspout/openspout 4.x, options are configured with properties:
 // $options = new CSVOptions();

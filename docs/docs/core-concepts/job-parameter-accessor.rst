@@ -5,30 +5,10 @@ When a job (or a component within a job) can be working with a parameterized val
 `JobParameterAccessorInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Parameters/JobParameterAccessorInterface.php>`__
 instance to retrieve that value.
 
-.. code-block:: php
+.. literalinclude:: job-parameter-accessor/job-with-parameter.php
+   :language: php
 
-    <?php
-
-    use Yokai\Batch\Job\JobInterface;
-    use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
-    use Yokai\Batch\JobExecution;
-
-    class FooJob implements JobInterface
-    {
-        public function __construct(
-            private JobParameterAccessorInterface $path,
-        ) {
-        }
-
-        public function execute(JobExecution $jobExecution): void
-        {
-            /** @var string $path */
-            $path = $this->path->get($jobExecution);
-            // do something with $path
-        }
-    }
-
-What types of parameter accessors exists?
+What types of parameter accessors exist?
 ------------------------------------------------------------
 
 **Built-in parameter accessors:**
@@ -63,5 +43,5 @@ What types of parameter accessors exists?
 
 .. seealso::
    | :doc:`What is a job? </core-concepts/job>`
-   | :doc:`When does a job execution hierarchy is created? </core-concepts/job-with-children>`
+   | :doc:`When is a job execution hierarchy created? </core-concepts/job-with-children>`
    | :doc:`What is a job execution? </core-concepts/job-execution>`

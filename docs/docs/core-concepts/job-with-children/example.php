@@ -20,14 +20,14 @@ $container = new JobContainer([
     'export' => new class implements JobInterface {
         public function execute(JobExecution $jobExecution): void
         {
-            $exportSince = new DateTimeImmutable($jobExecution->getParameter('since'));
+            $exportSince = new DateTimeImmutable($jobExecution->getRootExecution()->getParameter('since'));
             // your export logic here
         }
     },
     'upload' => new class implements JobInterface {
         public function execute(JobExecution $jobExecution): void
         {
-            $pathToUploadExportedFile = $jobExecution->getParameter('path');
+            $pathToUploadExportedFile = $jobExecution->getRootExecution()->getParameter('path');
             // your upload logic here
         }
     },

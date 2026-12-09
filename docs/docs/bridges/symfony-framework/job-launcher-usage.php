@@ -17,4 +17,11 @@ final class YourAppCode
         private JobLauncherInterface $messengerJobLauncher, // will inject the "messenger" job launcher
     ) {
     }
+
+    public function launch(): void
+    {
+        $this->jobLauncher->launch('import');
+        $this->simpleJobLauncher->launch('import');
+        $this->messengerJobLauncher->launch('import');
+    }
 }

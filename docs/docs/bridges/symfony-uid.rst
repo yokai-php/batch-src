@@ -1,8 +1,8 @@
 Bridge with ``symfony/uid``
 ============================================================
 
-| The UID component provides utilities to work with unique identifiers (UIDs) such as UUIDs and ULIDs.
-| Refer to the `official documentation <https://symfony.com/doc/current/components/uid.html>`__ on Symfony's website.
+The UID component provides utilities to work with unique identifiers (UIDs) such as UUIDs and ULIDs.
+Refer to the `official documentation <https://symfony.com/doc/current/components/uid.html>`__ on Symfony's website.
 
 This bridge provides ways to generate ``JobExecution`` ids.
 
@@ -10,7 +10,7 @@ This bridge provides ways to generate ``JobExecution`` ids.
 Random based UUIDs ``JobExecution`` ids
 ------------------------------------------------------------
 
-Use ``RandomBasedUuidJobExecutionIdGenerator`` for time based UUIDs ``JobExecution`` ids.
+Use ``RandomBasedUuidJobExecutionIdGenerator`` for random based UUIDs ``JobExecution`` ids.
 
 .. literalinclude:: symfony-uid/random-based-uuid-job-execution-id-generator.php
    :language: php

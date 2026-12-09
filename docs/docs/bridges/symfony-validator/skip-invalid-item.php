@@ -9,6 +9,6 @@ use Yokai\Batch\Bridge\Symfony\Validator\SkipInvalidItemProcessor;
 
 new SkipInvalidItemProcessor(
     validator: $validator,
-    contraints: null, // optionally the constraint(s) to validate against
+    constraints: null, // optionally the constraint(s) to validate against
     groups: null, // optionally the validation groups to validate
 );

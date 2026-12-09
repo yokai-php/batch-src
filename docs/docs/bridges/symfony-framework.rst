@@ -9,7 +9,7 @@ This bridge provides library configuration, and services registering in a Symfon
 Configure the Job launcher(s)
 ------------------------------------------------------------
 
-You can use many different job launcher in your application,
+You can use many different job launchers in your application,
 you will be able to register these using configuration:
 
 .. code-block:: yaml
@@ -26,17 +26,17 @@ you will be able to register these using configuration:
    If you do not configure anything here, you will be using the
    `SimpleJobLauncher <https://github.com/yokai-php/batch/blob/1.x/src/Launcher/SimpleJobLauncher.php>`__.
 
-| The ``default`` job launcher, must reference a launcher name, defined in the ``launchers`` list.
-| The ``default`` job launcher will be the autowired instance of job launcher when you ask for one.
-| All ``launchers`` will be registered as a service, and an autowire named alias will be configured for it.
-| Use the ``#[Target]`` attribute with ``{name}JobLauncher`` to inject one of them
-  (relying on the argument name only is deprecated since Symfony 8.1).
-| For instance, in the example below, you will be able to register all these launchers like this:
+The ``default`` job launcher must reference a launcher name, defined in the ``launchers`` list.
+The ``default`` job launcher will be the autowired instance of job launcher when you ask for one.
+All ``launchers`` will be registered as a service, and an autowire named alias will be configured for it.
+Use the ``#[Target]`` attribute with ``{name}JobLauncher`` to inject one of them
+(relying on the argument name only is deprecated since Symfony 8.1).
+For instance, in the example below, you will be able to register all these launchers like this:
 
 .. literalinclude:: symfony-framework/job-launcher-usage.php
    :language: php
 
-All ``launchers`` are configured using a DSN, every scheme has it’s own associated factory:
+All ``launchers`` are configured using a DSN, every scheme has its own associated factory:
 
 * ``simple://simple``: a `SimpleJobLauncher <https://github.com/yokai-php/batch/blob/1.x/src/Launcher/SimpleJobLauncher.php>`__, no configuration allowed
 * ``messenger://messenger``: a `DispatchMessageJobLauncher <https://github.com/yokai-php/batch-symfony-messenger/blob/1.x/src/DispatchMessageJobLauncher.php>`__, no configuration allowed
@@ -49,9 +49,9 @@ All ``launchers`` are configured using a DSN, every scheme has it’s own associ
   * ``service``: the id of the service to use (required, an exception will be thrown otherwise)
 
 
-| You might define multiple job launchers, and will want to configure the relation between job and launcher.
-| For instance, you might prefer running some jobs with an async job launcher, but not all.
-| You can configure this routing like the following:
+You might define multiple job launchers, and will want to configure the relation between job and launcher.
+For instance, you might prefer running some jobs with an async job launcher, but not all.
+You can configure this routing like the following:
 
 .. code-block:: yaml
 
@@ -68,10 +68,10 @@ All ``launchers`` are configured using a DSN, every scheme has it’s own associ
 
 .. note::
    It is not required to configure every single job in the ``routing``.
-   The ``default`` will be the fallback for all jobs you did not not configured in the ``routing``.
+   The ``default`` will be the fallback for all jobs you did not configure in the ``routing``.
 
 .. note::
-   If you configure ``config.launcher.routing``, it will replace your configured default from autowiring perspective.
+   If you configure ``yokai_batch.launcher.routing``, it will replace your configured default from autowiring perspective.
 
 .. seealso::
    | :doc:`What is a job launcher? </core-concepts/job-launcher>`
@@ -96,12 +96,12 @@ You can have only one storage for your ``JobExecution``, and you have several op
         # Or with yokai/batch-doctrine-dbal (& doctrine/dbal)
         # dbal: ~
         # Or with a service of yours
-        # service: ~
+        # service: App\Batch\MyCustomStorage # the id of your storage service
 
 .. note::
-   | The default storage is ``filesystem``, because it only requires a writeable filesystem.
-   | But if you already have ``doctrine/dbal`` in your project, it is highly recommended to use it instead.
-   | Because querying ``JobExecution`` in a filesystem might be slow, specially if you are planing to add UIs on top.
+   The default storage is ``filesystem``, because it only requires a writeable filesystem.
+   But if you already have ``doctrine/dbal`` in your project, it is highly recommended to use it instead.
+   Because querying ``JobExecution`` in a filesystem might be slow, especially if you are planning to add UIs on top.
 
 You can also configure the storage using a DSN string, which is especially useful
 to switch storage per environment via an environment variable:
@@ -147,7 +147,7 @@ You can configure what your id will be like:
 * ``symfony.ulid``: a `UlidJobExecutionIdGenerator <https://github.com/yokai-php/batch-symfony-uid/blob/1.x/src/Factory/UlidJobExecutionIdGenerator.php>`__
 
 .. note::
-   | The default storage is ``uniqid``, because it only requires the function with the same name that is a PHP standard.
+   The default id generator is ``uniqid``, because it only requires the function with the same name that is a PHP standard.
 
 .. code-block:: yaml
 
@@ -162,9 +162,9 @@ You can configure what your id will be like:
 Configure job execution log storage
 ------------------------------------------------------------
 
-| By default, job execution logs are kept in memory during the execution,
-  and stored with the job execution by the job execution storage.
-| You can configure a different strategy using the ``logging`` key:
+By default, job execution logs are kept in memory during the execution,
+and stored with the job execution by the job execution storage.
+You can configure a different strategy using the ``logging`` key:
 
 .. code-block:: yaml
 
@@ -237,7 +237,7 @@ If none of the built-in types fit your needs, you can point to your own service:
 User interface to visualize ``JobExecution``
 ------------------------------------------------------------
 
-The package is shipped with few routes that will allow you and your users, to watch for ``JobExecution``.
+The package is shipped with a few routes that will allow you and your users, to watch for ``JobExecution``.
 
 .. image:: /_static/images/symfony/ui/bootstrap4-list.png
 .. image:: /_static/images/symfony/ui/bootstrap4-details.png
@@ -273,11 +273,11 @@ You will also need to import bundle routes:
 Templating
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-| The templating service is used by the
-  `JobController <https://github.com/yokai-php/batch-symfony-framework/blob/1.x/src/UserInterface/Controller/JobController.php>`__
-  to render its templates.
-| It’s a wrapper around `Twig <https://twig.symfony.com/>`__, for you to control templates used,
-  and variables passed.
+The templating service is used by the
+`JobController <https://github.com/yokai-php/batch-symfony-framework/blob/1.x/src/UserInterface/Controller/JobController.php>`__
+to render its templates.
+It’s a wrapper around `Twig <https://twig.symfony.com/>`__, for you to control templates used,
+and variables passed.
 
 By default
 
@@ -378,8 +378,25 @@ Every security attribute the bundle is using is configurable:
             traces: ROLE_JOB_TRACES # defaults to IS_AUTHENTICATED
             logs: ROLE_JOB_LOGS # defaults to IS_AUTHENTICATED
 
-| Optionally, you can register a voter for these attributes.
-| This is especially useful if you need different access control rules per ``JobExecution``.
+Optionally, you can configure attributes of your own and register a voter for them.
+This is especially useful if you need different access control rules per ``JobExecution``.
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      ui:
+        security:
+          attributes:
+            list: JOB_LIST
+            view: JOB_VIEW
+            traces: JOB_TRACES
+            logs: JOB_LOGS
+
+.. warning::
+   Do not prefix these attributes with ``ROLE_``.
+   Symfony's role voter also votes on such attributes, and with the default ``affirmative`` strategy,
+   any user who has the role is granted access, whatever your voter decides.
 
 .. literalinclude:: symfony-framework/ui-voter.php
    :language: php
@@ -387,11 +404,11 @@ Every security attribute the bundle is using is configurable:
 Integration with SonataAdminBundle
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-| If you are on a
-  `SonataAdmin <https://symfony.com/bundles/SonataAdminBundle/current/index.html>`__
-  project.
-| The bundle got you covered with a dedicated templating services
-  and templates.
+If you are on a
+`SonataAdmin <https://symfony.com/bundles/SonataAdminBundle/current/index.html>`__
+project.
+The bundle got you covered with dedicated templating services
+and templates.
 
 .. image:: /_static/images/symfony/ui/sonata-list.png
 .. image:: /_static/images/symfony/ui/sonata-details.png
@@ -415,9 +432,9 @@ Integration with SonataAdminBundle
 Customizing templates
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-| You can override templates like
-  `described it Symfony’s documentation <https://symfony.com/doc/current/bundles/override.html>`__.
-| Examples:
+You can override templates like
+`described in Symfony’s documentation <https://symfony.com/doc/current/bundles/override.html>`__.
+Examples:
 
 * ``templates/bundles/YokaiBatchBundle/bootstrap4/list.html.twig``
 * ``templates/bundles/YokaiBatchBundle/bootstrap4/show/_parameters.html.twig``
@@ -436,13 +453,13 @@ But you can also register job name dedicated templates if you need some specific
 Logger service that log in ``JobExecution``
 ------------------------------------------------------------
 
-| The batch logger will log inside the JobExecution.
-| In a Symfony project, you can use that with the symfony autowiring
-  by adding the ``#[Target('yokaiBatchLogger')]`` attribute to your argument
-  (relying on the argument name only is deprecated since Symfony 8.1).
+The batch logger will log inside the JobExecution.
+In a Symfony project, you can use that with the symfony autowiring
+by adding the ``#[Target('yokaiBatchLogger')]`` attribute to your argument
+(relying on the argument name only is deprecated since Symfony 8.1).
 
 .. literalinclude:: symfony-framework/logger-usage.php
    :language: php
 
 .. seealso::
-   | :doc:`What is the job execution? </core-concepts/job-execution>`
+   | :doc:`What is a job execution? </core-concepts/job-execution>`

@@ -15,8 +15,8 @@ final class YourService
     ) {
     }
 
-    public function method()
+    public function method(): void
     {
-        $this->yokaiBatchLogger->error(...);
+        $this->yokaiBatchLogger->error('Something went wrong', ['context' => 'value']);
     }
 }

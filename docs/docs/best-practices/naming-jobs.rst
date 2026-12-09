@@ -12,7 +12,7 @@ A name is a simple ``string``, with the only requirement that every job must hav
 Decide on a convention
 ------------------------------------------------------------
 
-There is no specific recommandation, you can use whichever notation you prefer, such as:
+There is no specific recommendation, you can use whichever notation you prefer, such as:
 
 * ``ImportUser``
 * ``import_user``
@@ -25,10 +25,10 @@ However, we strongly recommend that you choose a convention and adhere to it con
 In a Symfony project
 ------------------------------------------------------------
 
-| Because of the way the framework works, ``Jobs`` must be registered as services.
-| All services tagged with ``yokai_batch.job`` are collected in a ``CompilerPass``, and provided to the ``JobRegistry``.
+Because of the way the framework works, ``Jobs`` must be registered as services.
+All services tagged with ``yokai_batch.job`` are collected in a ``CompilerPass``, and provided to the ``JobRegistry``.
 
-You can manually tag all your jobs and specify the job name withing the tag:
+You can manually tag all your jobs and specify the job name within the tag:
 
 .. literalinclude:: naming-jobs/symfony-manual-tag.php
    :language: php

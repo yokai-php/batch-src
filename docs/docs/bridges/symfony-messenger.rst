@@ -3,8 +3,8 @@ Bridge with ``symfony/messenger``
 
 Refer to the `official documentation <https://symfony.com/doc/current/messenger.html>`__ on Symfony's website.
 
-| This bridge provides a way launch job using message bus.
-| Along with ways to interact with messenger inside jobs.
+This bridge provides a way to launch jobs using the message bus.
+Along with ways to interact with messenger inside jobs.
 
 
 Launch Job through Messenger dispatcher
@@ -29,7 +29,7 @@ You first need to configure an async transport, like explained
 Then you will have to route the message to this async transport you created, like explained
 `in Symfony’s doc <https://symfony.com/doc/current/messenger.html#routing-messages-to-a-transport>`__.
 
-You will end with something like:
+You will end up with something like:
 
 .. code-block:: yaml
 
@@ -50,18 +50,18 @@ You will end with something like:
 How to configure different transport for your jobs?
 ------------------------------------------------------------
 
-On some projects, you will end with different messenger transports,
+On some projects, you will end up with different messenger transports,
 and will not want to run all jobs on the same transport.
 
-| Because we are using the same message class for all jobs, there is no way to configure this in Symfony.
-| Instead, you will have to configure a job name to transport routing, in our side of the configuration.
-| It is very likely to the messenger routing configuration, but you will use the job name instead of the message class.
+Because we are using the same message class for all jobs, there is no way to configure this in Symfony.
+Instead, you will have to configure a job name to transport routing, on our side of the configuration.
+It is very similar to the messenger routing configuration, but you will use the job name instead of the message class.
 
 .. code-block:: yaml
 
     # config/packages/yokai_batch.yaml
     yokai_batch:
-      launchers:
+      launcher:
         messenger:
           routing:
             export_job_name: async_with_low_priority
@@ -75,8 +75,8 @@ and will not want to run all jobs on the same transport.
 Dispatch item with messenger writer
 ------------------------------------------------------------
 
-| This item writer will dispatches each item through Symfony's messenger bus.
-| Items must be objects that messenger can handle.
+This item writer will dispatch each item through Symfony's messenger bus.
+Items must be objects that messenger can handle.
 
 .. literalinclude:: symfony-messenger/dispatch-each-item-as-message-writer.php
    :language: php

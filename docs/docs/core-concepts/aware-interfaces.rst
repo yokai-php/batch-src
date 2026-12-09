@@ -1,11 +1,11 @@
 \*Aware interfaces
 ============================================================
 
-| When a job execution starts,
-  a `JobExecution <https://github.com/yokai-php/batch/blob/1.x/src/JobExecution.php>`__ is created for it.
-| This object contains information about the current execution.
+When a job execution starts,
+a `JobExecution <https://github.com/yokai-php/batch/blob/1.x/src/JobExecution.php>`__ is created for it.
+This object contains information about the current execution.
 
-You will often want to access this object or one of its child to :
+You will often want to access this object or one of its children to:
 
 * access provided user parameters in your components
 * leave some information on the job execution: logs, summary, warning...
@@ -44,7 +44,8 @@ The `SummaryAwareInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/
 will allow you to gain access to the `Summary <https://github.com/yokai-php/batch/blob/1.x/src/Summary.php>`__ of the current execution.
 
 .. note::
-   This interface is covered by    `SummaryAwareTrait <https://github.com/yokai-php/batch/blob/1.x/src/Job/SummaryAwareTrait.php>`__
+   This interface is covered by
+   `SummaryAwareTrait <https://github.com/yokai-php/batch/blob/1.x/src/Job/SummaryAwareTrait.php>`__
    for a default implementation that is most of the time sufficient.
 
 How does that work exactly?
@@ -52,7 +53,7 @@ How does that work exactly?
 
 There is no magic involved here, every component is responsible for propagating the context through these interfaces.
 
-In the library, you will find that :
+In the library, you will find that:
 
 * `ItemJob <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemJob.php>`__ is propagating context to
   `ItemReaderInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemReaderInterface.php>`__,
