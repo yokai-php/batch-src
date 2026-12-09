@@ -17,7 +17,8 @@ final class ImportJob implements JobInterface, JobWithStaticNameInterface
 
     public function execute(JobExecution $jobExecution): void
     {
-        $fileToImport = $jobExecution->getParameter('path');
+        // an exception is thrown if the "path" parameter was not given at launch
+        $fileToImport =$jobExecution->getParameter('path');
         // your import logic here
     }
 }
