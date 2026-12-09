@@ -43,8 +43,7 @@ Depending on which storage you decided to use, you may also be able to:
 How can I query the stored Job Executions?
 ------------------------------------------------------------
 
-A storage implementing
-`QueryableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/QueryableJobExecutionStorageInterface.php>`__
+A storage implementing ``QueryableJobExecutionStorageInterface``
 accepts a `Query <https://github.com/yokai-php/batch/tree/1.x/src/Storage/Query.php>`__
 in its ``query`` method, and returns the matching executions.
 Do not create a ``Query`` yourself, build it with the
