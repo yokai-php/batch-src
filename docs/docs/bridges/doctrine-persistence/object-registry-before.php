@@ -8,6 +8,9 @@ use Yokai\Batch\Job\Item\ItemProcessorInterface;
 
 final class DenormalizeProductProcessor implements ItemProcessorInterface
 {
+    /**
+     * @param ObjectRepository<Product> $repository
+     */
     public function __construct(
         private ObjectRepository $repository,
     ) {

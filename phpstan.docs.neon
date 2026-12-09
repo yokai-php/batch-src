@@ -1,0 +1,12 @@
+parameters:
+  level: 8
+  treatPhpDocTypesAsCertain: false
+  paths:
+    - docs/docs/
+  bootstrapFiles:
+    - vendor/autoload.php
+  ignoreErrors:
+    # Examples reference classes of the application using the library
+    -
+      identifier: class.notFound
+      message: '#App\\Entity\\(Family|Product|User)\b#'

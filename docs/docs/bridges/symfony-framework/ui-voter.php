@@ -9,6 +9,9 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Yokai\Batch\JobExecution;
 
+/**
+ * @extends Voter<string, JobExecution|null>
+ */
 final class JobVoter extends Voter
 {
     protected function supports(string $attribute, mixed $subject): bool
