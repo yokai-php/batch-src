@@ -32,3 +32,62 @@ It must be provided with a ``JobParameterAccessorInterface`` which will be used 
 .. seealso::
    | :doc:`What is a job? </core-concepts/job>`
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
+
+
+Delete files job
+------------------------------------------------------------
+
+| This job will delete one or multiple files from a filesystem.
+| It must be provided with a ``JobParameterAccessorInterface`` which will be used to fetch the list of files to delete.
+
+.. literalinclude:: league-flysystem/delete-files-job.php
+   :language: php
+
+.. seealso::
+   | :doc:`What is an job? </core-concepts/job>`
+   | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
+
+
+List files parameter accessor
+------------------------------------------------------------
+
+| This parameter accessor will list the files of a directory on a filesystem.
+| It can be provided to any component expecting a list of files, like the jobs above.
+
+.. literalinclude:: league-flysystem/list-files-parameter-accessor.php
+   :language: php
+
+.. seealso::
+   | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
+
+
+Working with files on a remote filesystem
+------------------------------------------------------------
+
+| File readers and writers (JSON Lines, fixed column size, :doc:`OpenSpout </bridges/openspout>`, ...)
+  are working with files on the local filesystem.
+| To work with files on a remote filesystem (S3, SFTP, ...), you can copy these files to the local filesystem
+  before reading them, or move them to the remote filesystem after writing them,
+  using a :doc:`job with children </core-concepts/job-with-children>`.
+
+| The ``{id}`` variable of the ``ReplaceWithVariablesParameterAccessor`` is replaced with the job execution id
+  (shared by all children), so every execution works in its own directory.
+
+**Import files dropped in the inbox of a remote filesystem:**
+
+.. literalinclude:: league-flysystem/remote-import.php
+   :language: php
+
+| Files are first moved to a directory dedicated to the execution on the remote filesystem,
+  so that files arriving during the import are left for the next execution.
+| If a child job fails, the next children are not executed: files are left on the remote filesystem,
+  in the directory of the execution.
+
+**Export a file to the outbox of a remote filesystem:**
+
+.. literalinclude:: league-flysystem/remote-export.php
+   :language: php
+
+.. seealso::
+   | :doc:`When does a job execution hierarchy is created? </core-concepts/job-with-children>`
+   | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`

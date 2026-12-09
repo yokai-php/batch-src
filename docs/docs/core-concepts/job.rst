@@ -38,6 +38,8 @@ What types of job exist?
 
   * `CopyFilesJob <https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Job/CopyFilesJob.php>`__:
     copy files from one filesystem to another.
+  * `DeleteFilesJob <https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Job/DeleteFilesJob.php>`__:
+    delete files from a filesystem.
   * `MoveFilesJob <https://github.com/yokai-php/batch-league-flysystem/blob/1.x/src/Job/MoveFilesJob.php>`__:
     move files from one filesystem to another.
 

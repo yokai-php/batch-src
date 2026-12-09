@@ -14,5 +14,5 @@ new CopyFilesJob(
     location: new StaticValueParameterAccessor('users.jsonl'),
     source: $sourceFilesystem,
     destination: $destinationFilesystem,
-    transformLocation: null, // a closure you can use to transform file name on destination filesystem
+    transformLocation: null, // a closure(string $location, JobExecution $execution): string to transform file name on destination filesystem
 );
