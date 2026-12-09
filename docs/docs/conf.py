@@ -1,13 +1,17 @@
 # Configuration file for the Sphinx documentation builder.
 
+import os
+
 # -- Project information
 
 project = 'Yokai Batch'
 copyright = '2019, Yann Eugoné'
 author = 'Yann Eugoné'
 
-release = '1.0.0'
-version = '1.0.0'
+# Read the Docs provides the name of the version being built (0.x, 1.x...), see
+# https://docs.readthedocs.com/platform/stable/reference/environment-variables.html
+version = os.environ.get('READTHEDOCS_VERSION_NAME', 'dev')
+release = version
 
 # -- General configuration
 
@@ -36,6 +40,18 @@ html_css_files = [
 # -- Options for HTML output
 
 html_theme = 'sphinx_rtd_theme'
+
+# Canonical URL, provided by Read the Docs, see
+# https://docs.readthedocs.com/platform/stable/intro/sphinx.html
+html_baseurl = os.environ.get('READTHEDOCS_CANONICAL_URL', '/')
+
+# Version and language selectors rely on Read the Docs Addons, see
+# https://sphinx-rtd-theme.readthedocs.io/en/stable/configuring.html
+html_theme_options = {
+    'flyout_display': 'hidden',
+    'version_selector': True,
+    'language_selector': True,
+}
 
 # -- Options for EPUB output
 
