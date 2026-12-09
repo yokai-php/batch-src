@@ -3,8 +3,8 @@ Bridge with ``symfony/messenger``
 
 Refer to the `official documentation <https://symfony.com/doc/current/messenger.html>`__ on Symfony's website.
 
-| This bridge provides a way to launch jobs using the message bus.
-| Along with ways to interact with messenger inside jobs.
+This bridge provides a way to launch jobs using the message bus.
+Along with ways to interact with messenger inside jobs.
 
 
 Launch Job through Messenger dispatcher
@@ -53,9 +53,9 @@ How to configure different transport for your jobs?
 On some projects, you will end up with different messenger transports,
 and will not want to run all jobs on the same transport.
 
-| Because we are using the same message class for all jobs, there is no way to configure this in Symfony.
-| Instead, you will have to configure a job name to transport routing, on our side of the configuration.
-| It is very similar to the messenger routing configuration, but you will use the job name instead of the message class.
+Because we are using the same message class for all jobs, there is no way to configure this in Symfony.
+Instead, you will have to configure a job name to transport routing, on our side of the configuration.
+It is very similar to the messenger routing configuration, but you will use the job name instead of the message class.
 
 .. code-block:: yaml
 
@@ -75,8 +75,8 @@ and will not want to run all jobs on the same transport.
 Dispatch item with messenger writer
 ------------------------------------------------------------
 
-| This item writer will dispatch each item through Symfony's messenger bus.
-| Items must be objects that messenger can handle.
+This item writer will dispatch each item through Symfony's messenger bus.
+Items must be objects that messenger can handle.
 
 .. literalinclude:: symfony-messenger/dispatch-each-item-as-message-writer.php
    :language: php

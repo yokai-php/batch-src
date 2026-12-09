@@ -1,8 +1,8 @@
 Example: Before/After showcase
 ============================================================
 
-| This documentation will help you understand the difference between classic code you could write.
-| Versus code that was written using ``yokai/batch`` library.
+This documentation will help you understand the difference between classic code you could write.
+Versus code that was written using ``yokai/batch`` library.
 
 
 What are we trying to do?
@@ -17,7 +17,7 @@ We have a ``jsonl`` file, containing data that we want, and we must import it in
     {"code":"headphones","attributes":["description","headphone_connectivity","name","picture","power_requirements","price","release_date","sku","snr","thd","weight"],"attribute_as_label":"name","attribute_as_image":"picture","labels":{"en_US":"Headphones","fr_FR":"Casques audio","de_DE":"Kopfh\u00f6rer"}}
 
 .. note::
-   | This file is obviously much larger than these 3 lines, you might have thousands of lines to process.
+   This file is obviously much larger than these 3 lines, you might have thousands of lines to process.
 
 
 Before: Without Yokai Batch
@@ -29,24 +29,24 @@ The easiest way to do this is to create the one script you have already written 
    :language: php
 
 .. warning::
-   | There are many little things you have to think about when doing batch processing.
-   | And there are chances that you have these little things scattered in your application.
-   | As your team grows, it will become more important to avoid duplicating things like this.
-   | Because it is likely that someone will forget one of those little things, code will start acting funny.
+   There are many little things you have to think about when doing batch processing.
+   And there are chances that you have these little things scattered in your application.
+   As your team grows, it will become more important to avoid duplicating things like this.
+   Because it is likely that someone will forget one of those little things, code will start acting funny.
 
 
 After: With Yokai Batch
 ------------------------------------------------------------
 
-| Now, using ``yokai/batch``, we will be able to factorize most of this code to show only the business part :
+Now, using ``yokai/batch``, we will be able to factorize most of this code to show only the business part :
 
 .. literalinclude:: before-after/after.php
    :language: php
 
 .. note::
-   | Most of the classes of that snippet are from ``Yokai\Batch`` namespace, you will reuse a lot of those along the way.
-   | After all, batch processing is almost always the same, the only things that change are:
+   Most of the classes of that snippet are from ``Yokai\Batch`` namespace, you will reuse a lot of those along the way.
+   After all, batch processing is almost always the same, the only things that change are:
 
-     * the data source you are reading from
-     * some transformations you are performing on that source
-     * the data source you are writing to
+   * the data source you are reading from
+   * some transformations you are performing on that source
+   * the data source you are writing to

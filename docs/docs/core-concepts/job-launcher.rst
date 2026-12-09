@@ -6,9 +6,9 @@ What is a job launcher?
 
 The job launcher is responsible for executing/scheduling every job.
 
-| Yeah, executing OR scheduling. There are multiple implementations of the job launcher across bridges.
-| Job’s execution might be asynchronous, and thus, when you ask the job launcher to “launch” a job,
-  you have to check the ``JobExecution`` status that it returned to know if the job is already executed.
+Yeah, executing OR scheduling. There are multiple implementations of the job launcher across bridges.
+Job’s execution might be asynchronous, and thus, when you ask the job launcher to “launch” a job,
+you have to check the ``JobExecution`` status that it returned to know if the job is already executed.
 
 Architecture
 ------------------------------------------------------------

@@ -3,8 +3,8 @@ Getting started as a standalone library
 
 .. note::
 
-    | If you already have a running app, you might consider a different *getting started* guide,
-      based on the framework your application is working on:
+    If you already have a running app, you might consider a different *getting started* guide,
+    based on the framework your application is working on:
 
     * :doc:`/getting-started/with-symfony`
 
@@ -17,9 +17,9 @@ Installation
 
 .. note::
 
-    | ``yokai/batch`` is the only package required.
-    | But there are many bridge packages you can install if you want to unlock more components.
-    | Have a look at the dedicated documentation: :doc:`bridges </bridges>`.
+    ``yokai/batch`` is the only package required.
+    But there are many bridge packages you can install if you want to unlock more components.
+    Have a look at the dedicated documentation: :doc:`bridges </bridges>`.
 
 Step by step example
 ------------------------------------------------------------
@@ -36,8 +36,8 @@ As a developer, from your application, you want to launch a job.
 
     $launcher->launch('import', ['path' => '/path/to/file/to/import']);
 
-| This job will be executed by the ``JobLauncher``, and at some point in the call graph, your code will run.
-| This logic has to be implemented in a ``Job``.
+This job will be executed by the ``JobLauncher``, and at some point in the call graph, your code will run.
+This logic has to be implemented in a ``Job``.
 
 .. code-block:: php
 
@@ -94,11 +94,11 @@ The JobLauncher will have to be provided with all the jobs you create in your ap
 
 .. note::
 
-    | ``JobContainer`` is an implementation of a `PSR11 container <https://www.php-fig.org/psr/psr-11/>`__.
-    | You can use it if you want, but you can replace it with any implementation from your application.
+    ``JobContainer`` is an implementation of a `PSR11 container <https://www.php-fig.org/psr/psr-11/>`__.
+    You can use it if you want, but you can replace it with any implementation from your application.
 
-| But now, what if the job fails, or what if you wish to analyze what the job produced.
-| You need to be able to store JobExecution, so you can fetch it afterwards.
+But now, what if the job fails, or what if you wish to analyze what the job produced.
+You need to be able to store JobExecution, so you can fetch it afterwards.
 
 .. code-block:: php
 

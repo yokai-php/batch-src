@@ -3,8 +3,8 @@ Bridge with ``doctrine/dbal``
 
 Refer to the `official documentation <https://www.doctrine-project.org/projects/dbal.html>`__ on Doctrine's website.
 
-| This bridge provides SQL database querying mechanisms, whenever you need to read/write from it.
-| Along with the ability to store your ``JobExecution`` in an SQL database.
+This bridge provides SQL database querying mechanisms, whenever you need to read/write from it.
+Along with the ability to store your ``JobExecution`` in an SQL database.
 
 
 Store JobExecution objects in an SQL database
@@ -20,9 +20,9 @@ Store JobExecution objects in an SQL database
 Read from a paginated SQL query
 ------------------------------------------------------------
 
-| The reader will yield each row fetched by an SQL query, one at a time, as an associative array.
-| The provided SQL query MUST include {limit} and {offset} placeholders to function correctly.
-| The limit and offset will be used to execute the query as many times as needed.
+The reader will yield each row fetched by an SQL query, one at a time, as an associative array.
+The provided SQL query MUST include {limit} and {offset} placeholders to function correctly.
+The limit and offset will be used to execute the query as many times as needed.
 
 .. literalinclude:: doctrine-dbal/offset-reader.php
    :language: php
@@ -39,9 +39,9 @@ Read from a paginated SQL query
 Read from a cursored SQL query
 ------------------------------------------------------------
 
-| The reader will yield each row fetched by an SQL query, one at a time, as an associative array.
-| The provided SQL query MUST include {after} and {limit} placeholders to function correctly.
-| The after and limit will be used to execute the query as many times as needed.
+The reader will yield each row fetched by an SQL query, one at a time, as an associative array.
+The provided SQL query MUST include {after} and {limit} placeholders to function correctly.
+The after and limit will be used to execute the query as many times as needed.
 
 .. literalinclude:: doctrine-dbal/cursor-reader.php
    :language: php
@@ -53,8 +53,8 @@ Read from a cursored SQL query
 Write items using inserts in an SQL table
 ------------------------------------------------------------
 
-| The writer will insert each item into the same SQL table.
-| It expects that items are associative arrays.
+The writer will insert each item into the same SQL table.
+It expects that items are associative arrays.
 
 .. literalinclude:: doctrine-dbal/insert-writer.php
    :language: php
@@ -66,14 +66,14 @@ Write items using inserts in an SQL table
 Write items using upsert in an SQL table
 ------------------------------------------------------------
 
-| The writer will insert or update each item in an SQL table, with the item determining the behavior.
-| It expects that items are DoctrineDBALUpsert objects.
+The writer will insert or update each item in an SQL table, with the item determining the behavior.
+It expects that items are DoctrineDBALUpsert objects.
 
 .. literalinclude:: doctrine-dbal/upsert-writer.php
    :language: php
 
-| Typically, this writer requires an ItemProcessorInterface to transform items into DoctrineDBALUpsert objects.
-| These objects should contain:
+Typically, this writer requires an ItemProcessorInterface to transform items into DoctrineDBALUpsert objects.
+These objects should contain:
 
 * The table where the record should be inserted or updated
 * All the data to insert or update

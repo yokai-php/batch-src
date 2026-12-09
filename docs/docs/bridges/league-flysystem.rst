@@ -9,8 +9,8 @@ This bridge provides multiple filesystem manipulations to read/write files from 
 Copy files job
 ------------------------------------------------------------
 
-| This job will copy one or multiple files from a filesystem to another.
-| It must be provided with a ``JobParameterAccessorInterface`` which will be used to fetch the list of files to copy.
+This job will copy one or multiple files from a filesystem to another.
+It must be provided with a ``JobParameterAccessorInterface`` which will be used to fetch the list of files to copy.
 
 .. literalinclude:: league-flysystem/copy-files-job.php
    :language: php
@@ -23,8 +23,8 @@ Copy files job
 Move files job
 ------------------------------------------------------------
 
-| This job will move one or multiple files from a filesystem to another.
-| It must be provided with a ``JobParameterAccessorInterface`` which will be used to fetch the list of files to move.
+This job will move one or multiple files from a filesystem to another.
+It must be provided with a ``JobParameterAccessorInterface`` which will be used to fetch the list of files to move.
 
 .. literalinclude:: league-flysystem/move-files-job.php
    :language: php

@@ -1,9 +1,9 @@
 \*Aware interfaces
 ============================================================
 
-| When a job execution starts,
-  a `JobExecution <https://github.com/yokai-php/batch/blob/1.x/src/JobExecution.php>`__ is created for it.
-| This object contains information about the current execution.
+When a job execution starts,
+a `JobExecution <https://github.com/yokai-php/batch/blob/1.x/src/JobExecution.php>`__ is created for it.
+This object contains information about the current execution.
 
 You will often want to access this object or one of its children to:
 
