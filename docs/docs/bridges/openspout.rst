@@ -43,6 +43,49 @@ that will write to CSV/ODS/XLSX file and each item will be written on its own li
 .. literalinclude:: openspout/flat-file-writer-ods.php
    :language: php
 
+How do I write items to different sheets?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Wrap the item in a
+`WriteToSheetItem <https://github.com/yokai-php/batch-openspout/blob/1.x/src/Writer/WriteToSheetItem.php>`__,
+usually from your :doc:`item processor </core-concepts/item-job/item-processor>`.
+It holds the name of the sheet, and the row to write to it.
+There are two static constructors:
+
+* ``WriteToSheetItem::array($sheet, $values, $style)``: the row is built from a list of values,
+  the optional style is applied to each cell;
+* ``WriteToSheetItem::row($sheet, $row)``: you provide the OpenSpout ``Row``.
+
+.. literalinclude:: openspout/flat-file-writer-sheets.php
+   :language: php
+
+Items that are not a ``WriteToSheetItem`` are written to the default sheet.
+You can mix both in the same job.
+
+How are the sheets created?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* The file always starts with one sheet, the default sheet.
+  It is named after the ``defaultSheet`` argument of the writer, or keeps the name given by OpenSpout.
+* When an item targets a sheet that does not exist, it is added at the end of the file, with that name.
+  So the sheets are ordered as the default one first, then in order of the first item written to each.
+  This is true even if the default sheet remains empty.
+* The sheet is searched by its exact name, so ``Shoes`` and ``shoes`` are two different sheets.
+
+What about the header line?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The ``headers`` of the writer are written once, before the first item, in the default sheet.
+The sheets added by a ``WriteToSheetItem`` have no header line.
+If you need one, send it as the first item of each sheet.
+
+Which formats support sheets?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Sheets are available for XLSX and ODS files.
+A CSV file has no sheet: the sheet of every ``WriteToSheetItem`` is ignored,
+and all the rows are written one after the other in the same file.
+
 
 .. seealso::
    | :doc:`What is an item writer? </core-concepts/item-job/item-writer>`
