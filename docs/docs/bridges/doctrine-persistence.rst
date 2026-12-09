@@ -3,7 +3,7 @@ Bridge with ``doctrine/persistence``
 
 Refer to the `official documentation <https://www.doctrine-project.org/projects/persistence.html>`__ on Doctrine's website.
 
-This bridge provides SQL database querying mechanisms, whenever you need to read/write from it.
+This bridge provides a way to write items with any Doctrine ``ObjectManager``, whatever the underlying storage.
 Along with utility classes for memory management in jobs execution.
 
 
