@@ -15,7 +15,7 @@ use Yokai\Batch\JobExecution;
  *
  * Example :
  *
- *     new CallbackScheduler([
+ *     new TimeScheduler([
  *         [new DateTimeImmutable('yesterday'), 'job.name'],
  *         [new DateTimeImmutable('yesterday'), 'job.name', ['with' => 'parameters']],
  *         [new DateTimeImmutable('yesterday'), 'job.name', [], 'job_id'],
