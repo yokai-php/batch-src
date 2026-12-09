@@ -13,7 +13,7 @@ Installation
 
     | ``yokai/batch`` and ``yokai/batch-symfony-framework`` are the only packages required.
     | But there are many bridge packages you can install if you want to unlock more components.
-    | Have a look to dedicated documentation: :doc:`</bridges>`.
+    | Have a look to dedicated documentation: :doc:`bridges </bridges>`.
 
 .. code-block:: php
 

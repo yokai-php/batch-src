@@ -15,6 +15,7 @@ Here is the complete list of what to expect:
    Monolog </bridges/monolog>
    OpenSpout </bridges/openspout>
    Symfony Console </bridges/symfony-console>
+   Symfony Framework </bridges/symfony-framework>
    Symfony Messenger </bridges/symfony-messenger>
    Symfony Serializer </bridges/symfony-serializer>
    Symfony Validator </bridges/symfony-validator>

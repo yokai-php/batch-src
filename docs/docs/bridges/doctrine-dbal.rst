@@ -10,7 +10,7 @@ Refer to the `official documentation <https://www.doctrine-project.org/projects/
 Store JobExecution objects in an SQL database
 ------------------------------------------------------------
 
-.. literalinclude:: doctrine-dbal/job-execution-storage.php.php
+.. literalinclude:: doctrine-dbal/job-execution-storage.php
    :language: php
 
 .. seealso::
@@ -28,7 +28,7 @@ Read from a paginated SQL query
    :language: php
 
 .. warning::
-   Due to the nature of SQL offset <https://hackernoon.com/dont-offset-your-sql-querys-performance>__,
+   Due to the nature of `SQL offset <https://hackernoon.com/dont-offset-your-sql-querys-performance>`__,
    if the total result set is very large, consider using a cursor-based query instead.
 
 

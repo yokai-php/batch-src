@@ -28,6 +28,13 @@ The item job allows you to split your logic into 3 different component:
 * an :doc:`item processor </core-concepts/item-job/item-processor>`: stands for **Transform** in ETL
 * an :doc:`item writer </core-concepts/item-job/item-writer>`: stands for **Load** in ETL
 
+.. toctree::
+   :hidden:
+
+   item-job/item-reader
+   item-job/item-processor
+   item-job/item-writer
+
 .. code-block:: php
 
     <?php

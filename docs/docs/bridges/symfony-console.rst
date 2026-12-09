@@ -1,7 +1,7 @@
 Bridge with ``symfony/console``
 ============================================================
 
-Refer to the `official documentation <https://symfony.com/doc/current/messenger.html>`__ on Symfony's website.
+Refer to the `official documentation <https://symfony.com/doc/current/console.html>`__ on Symfony's website.
 
 This bridge provides ways to interact with the library within a CLI command.
 

@@ -19,7 +19,7 @@ Installation
 
     | ``yokai/batch`` is the only package required.
     | But there are many bridge packages you can install if you want to unlock more components.
-    | Have a look to dedicated documentation: :doc:`</bridges>`.
+    | Have a look to dedicated documentation: :doc:`bridges </bridges>`.
 
 Step by step example
 ------------------------------------------------------------
