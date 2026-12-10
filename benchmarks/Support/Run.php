@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Yokai\Batch\Sources\Benchmarks\Support;
+
+use RuntimeException;
+use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
+use Yokai\Batch\Job\JobExecutor;
+use Yokai\Batch\Job\JobInterface;
+use Yokai\Batch\JobExecution;
+use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Storage\JobExecutionStorageInterface;
+
+final class Run
+{
+    /**
+     * Executes a job as the library launchers do, and fails the benchmark if the job does not complete:
+     * a benchmark that measures a failed job measures nothing.
+     */
+    public static function job(
+        JobInterface $job,
+        JobExecutionStorageInterface $storage,
+        JobExecutionLoggerFactoryInterface $loggerFactory,
+    ): void {
+        // PHPBench disables the garbage collector while measuring: jobs run with it in real life
+        \gc_enable();
+
+        $id = \bin2hex(\random_bytes(8));
+        $execution = JobExecution::createRoot($id, 'benchmark', logger: $loggerFactory->create($id));
+        (new JobExecutor(JobRegistry::fromJobArray(['benchmark' => $job]), $storage, null))->execute($execution);
+
+        if ($execution->getStatus() !== BatchStatus::Completed) {
+            $failures = [];
+            foreach ($execution->getAllFailures() as $failure) {
+                $failures[] = $failure->getMessage();
+            }
+
+            throw new RuntimeException(\sprintf(
+                'The job ended %s: %s',
+                $execution->getStatus()->name,
+                \implode(' / ', $failures),
+            ));
+        }
+    }
+}

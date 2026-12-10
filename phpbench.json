@@ -1,0 +1,25 @@
+{
+    "$schema": "./vendor/phpbench/phpbench/phpbench.schema.json",
+    "runner.bootstrap": "vendor/autoload.php",
+    "runner.path": "benchmarks",
+    "runner.file_pattern": "*Bench.php",
+    "runner.php_config": {
+        "memory_limit": "-1"
+    },
+    "storage.xml_storage_path": ".phpbench",
+    "report.generators": {
+        "memory": {
+            "generator": "expression",
+            "cols": {
+                "benchmark": null,
+                "subject": null,
+                "set": null,
+                "its": null,
+                "mem_peak": null,
+                "mem_final": "first(result_mem_final) as memory ~ if(first(has_baseline) = true, \" \" ~ percent_diff(first(baseline_mem_final), first(result_mem_final)), \"\")",
+                "mode": null,
+                "rstdev": null
+            }
+        }
+    }
+}
