@@ -18,7 +18,7 @@ What types of item writers exist?
 * `ConditionalWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/ConditionalWriter.php>`__:
   will only write items that are matching your conditions.
 * `DispatchEventsWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/DispatchEventsWriter.php>`__:
-  will dispatch events before and after writing.
+  will dispatch events before and after writing (see :doc:`/core-concepts/events`).
 * `LaunchJobForEachItemWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/LaunchJobForEachItemWriter.php>`__:
   launch another job for each item.
 * `LaunchJobForItemsBatchWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/LaunchJobForItemsBatchWriter.php>`__:

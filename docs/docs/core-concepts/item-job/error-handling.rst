@@ -130,6 +130,7 @@ Before choosing the status, the ``JobExecutor`` dispatches an
 to the event dispatcher you gave it (if any).
 The status is ``Failed`` unless a listener calls ``setStatus()`` on the event.
 The failure is added to the job execution in all cases.
+The other events of a job execution are listed in :doc:`/core-concepts/events`.
 
 .. literalinclude:: error-handling/exception-listener.php
    :language: php
