@@ -114,3 +114,4 @@ Explore some of the things that could be built with **Yokai Batch**:
    :caption: Reference
 
    reference/faq
+   reference/upgrading
