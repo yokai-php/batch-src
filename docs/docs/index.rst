@@ -87,7 +87,7 @@ Explore some of the things that could be built with **Yokai Batch**:
    :caption: Best Practices
 
    best-practices/naming-jobs
-   best-practices/performance
+   best-practices/testing
 
 .. toctree::
    :maxdepth: 2
