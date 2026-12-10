@@ -40,6 +40,89 @@ Depending on which storage you decided to use, you may also be able to:
    Sometimes the storage may implement these interfaces,
    but due to the way executions are stored, it might not be recommended to rely heavily on these extra methods.
 
+How can I query the stored Job Executions?
+------------------------------------------------------------
+
+A storage implementing ``QueryableJobExecutionStorageInterface``
+accepts a `Query <https://github.com/yokai-php/batch/tree/1.x/src/Storage/Query.php>`__
+in its ``query`` method, and returns the matching executions.
+Do not create a ``Query`` yourself, build it with the
+`QueryBuilder <https://github.com/yokai-php/batch/tree/1.x/src/Storage/QueryBuilder.php>`__.
+
+Every method of the builder returns the builder, and is optional.
+A builder without any filter matches every execution.
+
+.. literalinclude:: job-execution-storage/failed-executions.php
+   :language: php
+
+Which filters are available?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Filters are combined with a logical AND.
+When a filter receives many values, an execution has to match one of them.
+
+``jobs(array $names)``
+   Executions of one of these job names.
+
+``ids(array $ids)``
+   Executions having one of these ids.
+
+``statuses(array $statuses)``
+   Executions having one of these ``BatchStatus`` (``Pending``, ``Running``, ``Stopped``, ``Completed``,
+   ``Abandoned`` or ``Failed``).
+
+``startTime(?DateTimeInterface $from, ?DateTimeInterface $to)``
+   Executions started in this time frame, boundaries included.
+   Each boundary is optional.
+   An execution that has not started yet never matches.
+
+``endTime(?DateTimeInterface $from, ?DateTimeInterface $to)``
+   Same as ``startTime()``, for the end of the execution.
+   An execution that has not ended yet never matches.
+
+Passing ``null`` for both boundaries of ``startTime()`` or ``endTime()`` removes the filter.
+A ``$from`` after ``$to`` throws an exception.
+
+How do I sort and paginate the result?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``sort()`` accepts one of the cases of the
+`SortDirection <https://github.com/yokai-php/batch/tree/1.x/src/Storage/SortDirection.php>`__ enum:
+``StartAsc``, ``StartDesc``, ``EndAsc`` or ``EndDesc``.
+Without it, the order of the result is not defined.
+
+``limit(int $limit, int $offset)`` selects a page of the result.
+The limit must be at least 1, and the offset at least 0.
+
+.. warning::
+   Without calling ``limit()``, a query returns at most **10** executions, starting at the first one.
+
+What else can I do with a query?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The storage has two more methods, that take the same ``Query``:
+
+* ``count()`` returns the number of matching executions.
+  The limit and the offset are ignored, so you can use it to compute the number of pages.
+* ``purge()`` removes every matching execution, whatever the limit and the offset.
+
+What if my storage cannot be queried?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+There is no fallback: a storage that does not implement ``QueryableJobExecutionStorageInterface``
+has no ``query`` method.
+Check it with ``instanceof``, as in the example above, when you depend on the generic
+``JobExecutionStorageInterface``.
+
+The ``NullJobExecutionStorage`` is the only built-in storage that cannot be queried:
+it does not even implement ``ListableJobExecutionStorageInterface``, and its ``retrieve`` method throws.
+The other ones are all queryable: ``FilesystemJobExecutionStorage``, ``DoctrineDBALJobExecutionStorage``
+and ``InMemoryJobExecutionStorage``.
+
+.. note::
+   The filesystem storage reads every file, then filters and sorts in memory.
+   The DBAL storage lets the database do it, and is the one to use when you have many executions.
+
 What types of storages exist?
 ------------------------------------------------------------
 
