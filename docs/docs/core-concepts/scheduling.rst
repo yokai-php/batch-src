@@ -6,6 +6,9 @@ To launch jobs according to a calendar, or when a condition is met,
 you use a job that launches the other ones: the
 `TriggerScheduledJobsJob <https://github.com/yokai-php/batch/blob/1.x/src/Trigger/TriggerScheduledJobsJob.php>`__.
 
+If your project uses ``symfony/messenger``, a calendar can also be handled by
+:ref:`symfony/scheduler <scheduling-symfony-scheduler>`.
+
 How does it work?
 ------------------------------------------------------------
 
@@ -77,14 +80,66 @@ For instance, using a crontab and the ``yokai:batch:run`` command of the
 
     * * * * * cd /path/to/project && php bin/console yokai:batch:run trigger-scheduled-jobs
 
-You can use any other tool that is able to run a command, or a ``JobLauncherInterface`` periodically.
-The library does not provide any integration with ``symfony/scheduler``.
+You can use any other tool that is able to run a command, or a ``JobLauncherInterface`` periodically,
+such as :ref:`symfony/scheduler <scheduling-symfony-scheduler>`.
 
 .. note::
    The command runs the trigger in its own process, but the scheduled jobs are launched
    by the job launcher you provided to the trigger.
    With a ``SimpleJobLauncher``, they run in the process of the command.
    With a ``RunCommandJobLauncher`` or a ``DispatchMessageJobLauncher``, they are only queued.
+
+.. _scheduling-symfony-scheduler:
+
+How do I use ``symfony/scheduler``?
+------------------------------------------------------------
+
+`symfony/scheduler <https://symfony.com/doc/current/scheduler.html>`__ is built on top of ``symfony/messenger``:
+it dispatches the messages you register, at the dates you ask for.
+The :doc:`symfony/messenger bridge </bridges/symfony-messenger>` already provides the message that launches a job,
+the ``LaunchJobMessage``, and the handler that answers it.
+So the only thing to write is a schedule that dispatches this message.
+There is no code specific to ``symfony/scheduler`` in the library.
+
+Each message makes the job run with its own job execution,
+exactly as if you launched it with a :doc:`job launcher </core-concepts/job-launcher>`.
+
+To launch a job according to the calendar
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Register a ``RecurringMessage`` that dispatches a ``LaunchJobMessage`` for each job:
+
+.. literalinclude:: scheduling/symfony-scheduler-cron.php
+   :language: php
+
+Then run a worker that consumes the transport of the schedule.
+The transport is named after the schedule, here ``scheduler_batch``:
+
+.. code-block:: text
+
+    php bin/console messenger:consume scheduler_batch
+
+The jobs are executed by the handler of the message, in the process of the worker, unless you routed
+the ``LaunchJobMessage`` to another transport, as explained in the
+:doc:`symfony/messenger bridge </bridges/symfony-messenger>`.
+
+To launch a job when a condition is met
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The triggers of ``symfony/scheduler`` only compute dates: they cannot tell whether a condition is met.
+This is why a file, a flag or a database row cannot be watched by a custom trigger:
+a trigger returning ``null`` is never asked again.
+For conditions, keep the schedulers of this page, and let ``symfony/scheduler`` launch
+the ``TriggerScheduledJobsJob`` regularly:
+
+.. literalinclude:: scheduling/symfony-scheduler-trigger.php
+   :language: php
+
+.. note::
+   The ``symfony/scheduler`` and the schedulers of this page are two different things that share a name.
+   The first one decides *when*, the second ones decide *what is due*.
+   Use the first alone for a calendar, the second ones (launched by whatever you prefer) for conditions,
+   and a crontab if your project does not use ``symfony/messenger``.
 
 What schedulers are provided?
 ------------------------------------------------------------

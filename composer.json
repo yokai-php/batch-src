@@ -50,7 +50,8 @@
     "symfony/twig-bundle": "^7.4|^8.0",
     "symfony/yaml": "^7.4|^8.0",
     "symplify/easy-coding-standard": "^13.0",
-    "symfony/http-client": "^7.4|^8.0"
+    "symfony/http-client": "^7.4|^8.0",
+    "symfony/scheduler": "^7.4|^8.0"
   },
   "replace": {
     "yokai/batch": "self.version",
