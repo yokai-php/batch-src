@@ -61,6 +61,19 @@ List files parameter accessor
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
 
 
+File found scheduler
+------------------------------------------------------------
+
+| This scheduler launches a job when a file exists on a filesystem.
+| It is used with the job that triggers scheduled jobs, which must be launched regularly.
+
+.. literalinclude:: ../core-concepts/scheduling/file-found-scheduler.php
+   :language: php
+
+.. seealso::
+   | :doc:`How do I launch jobs on a schedule or on a condition? </core-concepts/scheduling>`
+
+
 Working with files on a remote filesystem
 ------------------------------------------------------------
 
