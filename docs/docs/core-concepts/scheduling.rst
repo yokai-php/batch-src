@@ -135,6 +135,19 @@ the ``TriggerScheduledJobsJob`` regularly:
 .. literalinclude:: scheduling/symfony-scheduler-trigger.php
    :language: php
 
+Why not plug the schedulers of this page directly in the schedule of ``symfony/scheduler``?
+It is possible to write the glue (a message provider that asks a scheduler what is due, and returns no message when nothing is),
+but the library does not provide it, because the trigger job already does it better:
+
+* A scheduler needs the job execution of the trigger.
+  Outside of the trigger job, there is none, so it would have to be a throwaway one.
+* The failures and the logs of a scheduler are written on the job execution of the trigger,
+  for instance when the ``FileFoundScheduler`` cannot tell whether the file exists.
+  Written on a throwaway job execution, they would be lost.
+* Each evaluation of the conditions is a job execution, in the
+  :doc:`job execution storage </core-concepts/job-execution-storage>`:
+  you can see when the conditions were evaluated, and what was launched.
+
 .. note::
    The ``symfony/scheduler`` and the schedulers of this page are two different things that share a name.
    The first one decides *when*, the second ones decide *what is due*.
