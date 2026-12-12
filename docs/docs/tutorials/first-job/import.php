@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -56,9 +57,10 @@ final class ProductProcessor implements ItemProcessorInterface
 }
 
 $directory = \sys_get_temp_dir() . '/yokai-batch-first-job';
+$clock = new SystemClock();
 
 $executionStorage = new FilesystemJobExecutionStorage(
-    new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory()),
+    new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory($clock)),
     $directory . '/executions',
 );
 
@@ -75,7 +77,8 @@ $launcher = new SimpleJobLauncher(
         new JobExecutionFactory(
             new UniqidJobExecutionIdGenerator(),
             new NullJobExecutionParametersBuilder(),
-            new InMemoryJobExecutionLoggerFactory(),
+            new InMemoryJobExecutionLoggerFactory($clock),
+            $clock,
         ),
         $executionStorage,
     ),
@@ -83,6 +86,7 @@ $launcher = new SimpleJobLauncher(
         new JobRegistry(new JobContainer(['import-products' => $importProducts])),
         $executionStorage,
         null,
+        $clock,
     ),
 );
 

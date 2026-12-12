@@ -16,6 +16,7 @@ use Yokai\Batch\Bridge\OpenSpout\Reader\HeaderStrategy;
 use Yokai\Batch\Bridge\OpenSpout\Reader\SheetFilter;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\OpenSpout\OpenSpoutCompat;
 
 final class FlatFileReaderTest extends TestCase
@@ -28,7 +29,7 @@ final class FlatFileReaderTest extends TestCase
         callable|null $headers,
         array $expected,
     ): void {
-        $jobExecution = JobExecution::createRoot('123456789', 'parent');
+        $jobExecution = JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger());
         $reader = new FlatFileReader(
             new StaticValueParameterAccessor($file),
             $options,
@@ -189,7 +190,7 @@ final class FlatFileReaderTest extends TestCase
     public function testReadWrongLineSize(): void
     {
         $file = __DIR__ . '/fixtures/wrong-line-size.csv';
-        $jobExecution = JobExecution::createRoot('123456789', 'parent');
+        $jobExecution = JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger());
         $reader = new FlatFileReader(
             new StaticValueParameterAccessor($file),
             null,
@@ -225,7 +226,7 @@ final class FlatFileReaderTest extends TestCase
         $this->expectExceptionMessage('No readers supporting the given type: txt');
 
         $reader = new FlatFileReader(new StaticValueParameterAccessor(__DIR__ . '/fixtures/sample.txt'));
-        $reader->setJobExecution(JobExecution::createRoot('123456789', 'parent'));
+        $reader->setJobExecution(JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger()));
 
         \iterator_to_array($reader->read());
     }
@@ -235,7 +236,7 @@ final class FlatFileReaderTest extends TestCase
     {
         $this->expectException(\TypeError::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'parent');
+        $jobExecution = JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger());
         $reader = new FlatFileReader(new StaticValueParameterAccessor($file), $options);
         $reader->setJobExecution($jobExecution);
 

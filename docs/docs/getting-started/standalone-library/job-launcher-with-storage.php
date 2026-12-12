@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -26,7 +27,8 @@ $container = new JobContainer([
     },
 ]);
 
-$loggerFactory = new InMemoryJobExecutionLoggerFactory();
+$clock = new SystemClock(); // or any implementation of \Psr\Clock\ClockInterface
+$loggerFactory = new InMemoryJobExecutionLoggerFactory($clock);
 $jobExecutionStorage = new FilesystemJobExecutionStorage(
     new JsonJobExecutionSerializer($loggerFactory),
     '/dir/where/jobs/are/stored',
@@ -37,13 +39,15 @@ $launcher = new SimpleJobLauncher(
             new UniqidJobExecutionIdGenerator(),
             new NullJobExecutionParametersBuilder(),
             $loggerFactory,
+            $clock,
         ),
         $jobExecutionStorage
     ),
     new JobExecutor(
         new JobRegistry($container),
         $jobExecutionStorage,
-        null // or an instance of \Psr\EventDispatcher\EventDispatcherInterface
+        null, // or an instance of \Psr\EventDispatcher\EventDispatcherInterface
+        $clock,
     )
 );
 

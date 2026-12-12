@@ -20,6 +20,7 @@ use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\OpenSpout\OpenSpoutCompat;
 
 final class FlatFileWriterTest extends TestCase
@@ -39,7 +40,7 @@ final class FlatFileWriterTest extends TestCase
         self::assertFileDoesNotExist($file);
 
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($file), $options, $defaultSheet, $headers);
-        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
 
         $writer->initialize();
         $writer->write($itemsToWrite);
@@ -161,7 +162,7 @@ CSV;
 
         $file = self::WRITE_DIR . '/invalid-item.' . $type;
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($file));
-        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
 
         $writer->initialize();
         $writer->write([true]); // writer accept collection of array or \OpenSpout\Common\Entity\Row
@@ -174,7 +175,7 @@ CSV;
 
         $file = self::WRITE_DIR . '/invalid-cell-value.' . $type;
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($file));
-        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
 
         $writer->initialize();
         $writer->write([['valid', ['invalid']]]);
@@ -187,7 +188,7 @@ CSV;
 
         $file = '/path/to/a/dir/that/do/not/exists/and/not/creatable/file.' . $type;
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($file));
-        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
 
         $writer->initialize();
     }
@@ -198,7 +199,7 @@ CSV;
         $this->expectExceptionMessage('No writers supporting the given type: txt');
 
         $writer = new FlatFileWriter(new StaticValueParameterAccessor(self::WRITE_DIR . '/unsupported-type.txt'));
-        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
 
         $writer->initialize();
     }
@@ -237,7 +238,7 @@ CSV;
         self::assertFileDoesNotExist($file);
 
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($file), null, $defaultSheet);
-        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
 
         $writer->initialize();
         $writer->write([
@@ -280,7 +281,7 @@ CSV;
         $this->expectException(\TypeError::class);
 
         $file = self::WRITE_DIR . '/should-initialize-before-flush.' . $type;
-        $jobExecution = JobExecution::createRoot('123456789', 'parent');
+        $jobExecution = JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger());
         $reader = new FlatFileWriter(new StaticValueParameterAccessor($file), $options);
         $reader->setJobExecution($jobExecution);
         $reader->initialize();

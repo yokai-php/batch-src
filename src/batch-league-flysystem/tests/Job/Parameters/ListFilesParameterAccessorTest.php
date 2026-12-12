@@ -15,6 +15,7 @@ use Yokai\Batch\Exception\CannotAccessParameterException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotListMemoryAdapter;
 
 final class ListFilesParameterAccessorTest extends TestCase
@@ -37,7 +38,10 @@ final class ListFilesParameterAccessorTest extends TestCase
             $filter,
         );
 
-        self::assertSame($expected, $accessor->get(JobExecution::createRoot('123456', 'phpunit')));
+        self::assertSame(
+            $expected,
+            $accessor->get(JobExecution::createRoot('123456', 'phpunit', new NullJobExecutionLogger()))
+        );
     }
 
     public static function list(): \Generator
@@ -89,7 +93,7 @@ final class ListFilesParameterAccessorTest extends TestCase
             new Filesystem(new CannotListMemoryAdapter(new UnableToListContents())),
             new StaticValueParameterAccessor('inbox'),
         );
-        $accessor->get(JobExecution::createRoot('123456', 'phpunit'));
+        $accessor->get(JobExecution::createRoot('123456', 'phpunit', new NullJobExecutionLogger()));
     }
 
     public function testWrongLocationType(): void
@@ -101,6 +105,6 @@ final class ListFilesParameterAccessorTest extends TestCase
             new Filesystem(new InMemoryFilesystemAdapter()),
             new StaticValueParameterAccessor(null),
         );
-        $accessor->get(JobExecution::createRoot('123456', 'phpunit'));
+        $accessor->get(JobExecution::createRoot('123456', 'phpunit', new NullJobExecutionLogger()));
     }
 }

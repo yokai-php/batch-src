@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests\Bridge\Monolog;
 
+use DateTimeImmutable;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Processor\PsrLogMessageProcessor;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -11,8 +12,10 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLogger;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
+use Yokai\Batch\Test\Clock\FrozenClock;
 
 final class StreamJobExecutionLoggerFactoryTest extends TestCase
 {
@@ -31,14 +34,14 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCreateReturnsStreamJobExecutionLogger(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir);
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
 
         self::assertInstanceOf(StreamJobExecutionLogger::class, $factory->create('exec-1'));
     }
 
     public function testCreateUsesJobExecutionIdAsRelativeReference(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir);
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
 
         $logger = $factory->create('exec-abc');
 
@@ -47,7 +50,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCreateGeneratesDistinctReferencePerExecutionId(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir);
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
 
         $first = $factory->create('exec-1');
         $second = $factory->create('exec-2');
@@ -57,7 +60,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCreatedLoggerIsInitiallyEmpty(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir);
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
 
         $logger = $factory->create('exec-empty');
 
@@ -67,7 +70,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testRestoreReturnsLoggerWithGivenReference(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir);
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
 
         $logger = $factory->restore('existing.log');
 
@@ -76,7 +79,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testRestoreReadsExistingFileContent(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir);
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
 
         \file_put_contents($this->tmpDir . '/existing.log', "line one\nline two\n");
 
@@ -86,10 +89,27 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         self::assertStringContainsString('line two', $logger->getLogsContent());
     }
 
+    public function testClockIsPassedToLoggers(): void
+    {
+        $factory = new StreamJobExecutionLoggerFactory(
+            $this->tmpDir,
+            new FrozenClock(new DateTimeImmutable('2026-12-12 13:14:15')),
+        );
+
+        $logger = $factory->create('exec-clock');
+        $logger->info('stream log');
+        self::assertStringStartsWith('[2026-12-12T13:14:15', $logger->getLogsContent());
+
+        $logger = $factory->restore('');
+        $logger->info('in memory log');
+        self::assertStringStartsWith('[2026-12-12 13:14:15]', $logger->getLogsContent());
+    }
+
     public function testProcessorIsPassedToLogger(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
             $this->tmpDir,
+            new SystemClock(),
             [new PsrLogMessageProcessor()],
         );
 
@@ -103,6 +123,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         $factory = new StreamJobExecutionLoggerFactory(
             $this->tmpDir,
+            new SystemClock(),
             [],
             new JsonFormatter(),
         );
@@ -120,6 +141,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         $factory = new StreamJobExecutionLoggerFactory(
             $this->tmpDir,
+            new SystemClock(),
             subDirectories: 2,
             charsPerDirectory: 2,
         );
@@ -134,6 +156,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         $factory = new StreamJobExecutionLoggerFactory(
             $this->tmpDir,
+            new SystemClock(),
             subDirectories: 2,
             charsPerDirectory: 2,
         );
@@ -149,6 +172,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         $factory = new StreamJobExecutionLoggerFactory(
             $this->tmpDir,
+            new SystemClock(),
             subDirectories: 2,
             charsPerDirectory: 2,
         );
@@ -166,6 +190,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         $factory = new StreamJobExecutionLoggerFactory(
             $this->tmpDir,
+            new SystemClock(),
             subDirectories: 2,
             charsPerDirectory: 2,
         );
@@ -179,7 +204,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCharsPerDirectoryDefaultsToTwo(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, subDirectories: 3);
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock(), subDirectories: 3);
 
         self::assertSame(
             '44/69/e7/60996f72-4f54-4184-9268-35ffdecf0de6.log',
@@ -194,6 +219,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
         new StreamJobExecutionLoggerFactory(
             $this->tmpDir,
+            new SystemClock(),
             subDirectories: $subDirectories,
             charsPerDirectory: $charsPerDirectory,
         );
@@ -211,7 +237,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         // A job execution stored by the in-memory logger before anything was logged,
         // for instance a pending execution waiting in a message queue when switching to this factory.
-        $logger = (new StreamJobExecutionLoggerFactory($this->tmpDir))->restore('');
+        $logger = (new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock()))->restore('');
 
         self::assertInstanceOf(InMemoryJobExecutionLogger::class, $logger);
 
@@ -225,7 +251,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         // A job execution which logs were stored by the in-memory logger before switching to this factory.
         $logs = "[2026-11-25T10:00:00+00:00] INFO: Job started []\n[2026-11-25T10:00:01+00:00] INFO: Job ended []\n";
 
-        $logger = (new StreamJobExecutionLoggerFactory($this->tmpDir))->restore($logs);
+        $logger = (new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock()))->restore($logs);
 
         self::assertInstanceOf(InMemoryJobExecutionLogger::class, $logger);
         self::assertSame($logs, $logger->getLogsContent());

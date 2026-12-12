@@ -6,6 +6,7 @@ namespace Yokai\Batch\Tests\Bridge\Symfony\Framework;
 
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureClockPass;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureLauncherPass;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureStoragePass;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureTemplatingPass;
@@ -29,6 +30,7 @@ final class YokaiBatchBundleTest extends TestCase
         }
         self::assertSame(
             [
+                ConfigureClockPass::class,
                 ConfigureLauncherPass::class,
                 ConfigureStoragePass::class,
                 ConfigureTemplatingPass::class,

@@ -12,6 +12,7 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\Symfony\Messenger\DispatchMessageJobLauncher;
 use Yokai\Batch\Bridge\Symfony\Messenger\LaunchJobMessage;
 use Yokai\Batch\Bridge\Symfony\Messenger\MessengerJobsConfiguration;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -29,7 +30,8 @@ final class DispatchMessageJobLauncherTest extends TestCase
             new JobExecutionFactory(
                 new UniqidJobExecutionIdGenerator(),
                 new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
             ),
             $storage = new InMemoryJobExecutionStorage(),
             $messageBus = new BufferingMessageBus(),
@@ -54,7 +56,8 @@ final class DispatchMessageJobLauncherTest extends TestCase
             new JobExecutionFactory(
                 new SequenceJobExecutionIdGenerator(['123456789']),
                 new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
             ),
             $storage = new InMemoryJobExecutionStorage(),
             $messageBus = new BufferingMessageBus(),
@@ -78,7 +81,8 @@ final class DispatchMessageJobLauncherTest extends TestCase
             new JobExecutionFactory(
                 new UniqidJobExecutionIdGenerator(),
                 new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
             ),
             $storage = new InMemoryJobExecutionStorage(),
             new FailingMessageBus(new TransportException('This is a test')),
@@ -104,7 +108,8 @@ final class DispatchMessageJobLauncherTest extends TestCase
             new JobExecutionFactory(
                 new UniqidJobExecutionIdGenerator(),
                 new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
             ),
             $storage = new InMemoryJobExecutionStorage(),
             $messageBus = new BufferingMessageBus(),

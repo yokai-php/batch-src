@@ -6,6 +6,7 @@ namespace Yokai\Batch\Bridge\Monolog;
 
 use Monolog\Formatter\FormatterInterface;
 use Monolog\Processor\ProcessorInterface;
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
@@ -29,6 +30,7 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
 
     /**
      * @param string                   $directory         Directory where log files are stored.
+     * @param ClockInterface           $clock             Clock giving the date of every log record.
      * @param list<ProcessorInterface> $processors        Monolog processors added to every logger instance.
      * @param FormatterInterface|null  $formatter         Optional Monolog formatter applied to the stream handler.
      * @param int                      $subDirectories    Number of subdirectory levels (0 stores all files flat in the directory).
@@ -36,6 +38,7 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
      */
     public function __construct(
         private string $directory,
+        private ClockInterface $clock,
         private array $processors = [],
         private FormatterInterface|null $formatter = null,
         private int $subDirectories = 0,
@@ -76,7 +79,7 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
         // Anything else was created by another factory, for instance logs stored by the in-memory logger
         // before the application switched to this one: keep these job executions readable and writable.
         if (!\str_ends_with($logsReference, self::EXTENSION) || \str_contains($logsReference, "\n")) {
-            return new InMemoryJobExecutionLogger($logsReference);
+            return new InMemoryJobExecutionLogger($this->clock, $logsReference);
         }
 
         return $this->buildLogger($logsReference);
@@ -87,6 +90,7 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
         return new StreamJobExecutionLogger(
             absolutePath: $this->directory . \DIRECTORY_SEPARATOR . $reference,
             reference: $reference,
+            clock: $this->clock,
             processors: $this->processors,
             formatter: $this->formatter,
         );

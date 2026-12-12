@@ -17,12 +17,14 @@ use RuntimeException;
 use Throwable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
@@ -36,7 +38,9 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
 
     private function createStorage(array $options = []): DoctrineDBALJobExecutionStorage
     {
-        return new DoctrineDBALJobExecutionStorage($this->doctrine, new InMemoryJobExecutionLoggerFactory(), $options);
+        return new DoctrineDBALJobExecutionStorage($this->doctrine, new InMemoryJobExecutionLoggerFactory(
+            new SystemClock()
+        ), $options);
     }
 
     public function testCreateStandardTable(): void
@@ -146,7 +150,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage = $this->createStorage();
         $storage->setup();
 
-        $export = JobExecution::createRoot('123', 'export', BatchStatus::Running);
+        $export = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Running);
         $export->setStartTime(new DateTimeImmutable('2021-09-23 11:05:00'));
         $export->setLaunchedAt(new DateTimeImmutable('2021-09-23 11:04:55'));
         $export->addChildExecution($extract = JobExecution::createChild($export, 'extract'));
@@ -183,7 +187,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
     {
         $storage = $this->createStorage();
         $storage->setup();
-        $storage->store($execution = JobExecution::createRoot('123', 'export'));
+        $storage->store($execution = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
         $execution->setStatus(BatchStatus::Completed);
         $storage->store($execution);
 
@@ -199,7 +203,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
 
         $storage = $this->createStorage();
         /** not calling {@see DoctrineDBALJobExecutionStorage::setup} will cause table to not exists */
-        $storage->store(JobExecution::createRoot('123', 'export'));
+        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
     }
 
     public function testRemove(): void
@@ -208,7 +212,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
 
         $storage = $this->createStorage();
         $storage->setup();
-        $storage->store($execution = JobExecution::createRoot('123', 'export'));
+        $storage->store($execution = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
         $storage->remove($execution);
 
         $storage->retrieve('export', '123');
@@ -220,15 +224,15 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
 
         $storage = $this->createStorage();
         /** not calling {@see DoctrineDBALJobExecutionStorage::setup} will cause table to not exists */
-        $storage->remove(JobExecution::createRoot('123', 'export'));
+        $storage->remove(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
     }
 
     public function testRetrieve(): void
     {
         $storage = $this->createStorage();
         $storage->setup();
-        $storage->store(JobExecution::createRoot('123', 'export'));
-        $storage->store(JobExecution::createRoot('456', 'import'));
+        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
+        $storage->store(JobExecution::createRoot('456', 'import', new NullJobExecutionLogger()));
 
         $execution123 = $storage->retrieve('export', '123');
         self::assertSame('export', $execution123->getJobName());
@@ -245,7 +249,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
 
         $storage = $this->createStorage();
         $storage->setup();
-        $storage->store(JobExecution::createRoot('123', 'export'));
+        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
 
         $storage->retrieve('export', '456');
     }
@@ -510,19 +514,24 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
     private function loadFixtures(DoctrineDBALJobExecutionStorage $storage): void
     {
         // completed export started at 2019-07-01 13:00 and ended at 2019-07-01 13:30
-        $completedExport = JobExecution::createRoot('123', 'export', BatchStatus::Completed);
+        $completedExport = JobExecution::createRoot(
+            '123',
+            'export',
+            new NullJobExecutionLogger(),
+            BatchStatus::Completed
+        );
         $completedExport->setStartTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2019-07-01T13:00:00+0200'));
         $completedExport->setEndTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2019-07-01T13:30:00+0200'));
         $storage->store($completedExport);
 
         // failed import started at 2019-07-01 17:30 and ended at 2019-07-01 18:30
-        $failedImport = JobExecution::createRoot('456', 'import', BatchStatus::Failed);
+        $failedImport = JobExecution::createRoot('456', 'import', new NullJobExecutionLogger(), BatchStatus::Failed);
         $failedImport->setStartTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2019-07-01T17:30:00+0200'));
         $failedImport->setEndTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2019-07-01T18:30:00+0200'));
         $storage->store($failedImport);
 
         // running import started at 2019-06-30 22:00 and not ended
-        $runningImport = JobExecution::createRoot('789', 'import', BatchStatus::Running);
+        $runningImport = JobExecution::createRoot('789', 'import', new NullJobExecutionLogger(), BatchStatus::Running);
         $runningImport->setStartTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2019-06-30T22:00:00+0200'));
         $runningImport->getLogger()->debug('Importing things');
         $runningImport->getLogger()->info('Thing imported');
@@ -530,7 +539,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage->store($runningImport);
 
         // pending import not started and not ended
-        $pendingImport = JobExecution::createRoot('987', 'import', BatchStatus::Pending);
+        $pendingImport = JobExecution::createRoot('987', 'import', new NullJobExecutionLogger(), BatchStatus::Pending);
         $storage->store($pendingImport);
     }
 }

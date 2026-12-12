@@ -11,6 +11,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\JobSecurity;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class JobSecurityTest extends TestCase
 {
@@ -81,7 +82,7 @@ final class JobSecurityTest extends TestCase
 
     private function test(JobSecurity $security): array
     {
-        $execution = JobExecution::createRoot('64edbf4d9ec24', 'foo');
+        $execution = JobExecution::createRoot('64edbf4d9ec24', 'foo', new NullJobExecutionLogger());
 
         $votes = [
             self::LIST => true,

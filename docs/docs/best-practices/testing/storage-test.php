@@ -8,6 +8,7 @@ use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\ListableJobExecutionStorageInterface;
 use Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 class ArrayJobExecutionStorage implements ListableJobExecutionStorageInterface
 {
@@ -49,7 +50,7 @@ class ArrayJobExecutionStorageTest extends TestCase
     public function testStoreAndRetrieve(): void
     {
         $storage = new ArrayJobExecutionStorage();
-        $storage->store($execution = JobExecution::createRoot('123', 'export'));
+        $storage->store($execution = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
 
         self::assertSame($execution, $storage->retrieve('export', '123'));
     }
@@ -65,15 +66,15 @@ class ArrayJobExecutionStorageTest extends TestCase
     {
         $this->expectException(CannotRemoveJobExecutionException::class);
 
-        (new ArrayJobExecutionStorage())->remove(JobExecution::createRoot('123', 'export'));
+        (new ArrayJobExecutionStorage())->remove(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
     }
 
     public function testList(): void
     {
         $storage = new ArrayJobExecutionStorage();
-        $storage->store(JobExecution::createRoot('123', 'export'));
-        $storage->store(JobExecution::createRoot('456', 'import'));
-        $storage->store(JobExecution::createRoot('789', 'export'));
+        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
+        $storage->store(JobExecution::createRoot('456', 'import', new NullJobExecutionLogger()));
+        $storage->store(JobExecution::createRoot('789', 'export', new NullJobExecutionLogger()));
 
         self::assertExecutions([['export', '123'], ['export', '789']], $storage->list('export'));
         self::assertExecutions([], $storage->list('unknown'));

@@ -19,6 +19,7 @@ use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\Form\AbstractType;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
+use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureClockPass;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Form\JobFilterType;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
@@ -284,6 +285,7 @@ final class YokaiBatchExtension extends Extension
             $container->register(JobExecutionLoggerFactoryInterface::class, StreamJobExecutionLoggerFactory::class)
                 ->setArguments([
                     $config['stream']['directory'],
+                    new Reference(ConfigureClockPass::CLOCK),
                     \array_map(fn(string $id) => new Reference($id), $config['stream']['processors']),
                     $config['stream']['formatter'] !== null ? new Reference($config['stream']['formatter']) : null,
                     $config['stream']['sub_directories'],
@@ -299,6 +301,7 @@ final class YokaiBatchExtension extends Extension
             return;
         }
 
-        $container->register(JobExecutionLoggerFactoryInterface::class, InMemoryJobExecutionLoggerFactory::class);
+        $container->register(JobExecutionLoggerFactoryInterface::class, InMemoryJobExecutionLoggerFactory::class)
+            ->setArguments([new Reference(ConfigureClockPass::CLOCK)]);
     }
 }

@@ -11,6 +11,7 @@ use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Yokai\Batch\Bridge\Symfony\Validator\SkipItemOnViolations;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\Symfony\Validator\Fixtures\EmptyClass;
 use Yokai\Batch\Tests\Bridge\Symfony\Validator\Fixtures\StringableClass;
 
@@ -19,7 +20,7 @@ final class SkipItemOnViolationsTest extends TestCase
     #[DataProvider('provider')]
     public function test(array $violations, array $expectedViolations): void
     {
-        $execution = JobExecution::createRoot('123', 'testing');
+        $execution = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger());
         $cause = new SkipItemOnViolations(new ConstraintViolationList($violations));
         $cause->report($execution, 'itemIndex', 'item');
 

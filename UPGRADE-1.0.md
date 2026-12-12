@@ -8,6 +8,8 @@ All `yokai/batch*` packages must be upgraded together: they now require each oth
 
 PHP, Symfony and Doctrine requirements are the same as in 0.8.
 
+`yokai/batch` now requires `psr/clock` (interfaces only), see [dates come from a PSR-20 clock](#dates-come-from-a-psr-20-clock-breaking).
+
 ## Code changes
 
 ### New field: `JobExecution::$launchedAt`
@@ -126,13 +128,14 @@ This is backwards-compatible for code that only calls PSR-3 methods on the retur
 
 #### Constructor changes — `JobExecutionFactory`
 
-`JobExecutionFactory` now requires a third argument:
+`JobExecutionFactory` now requires a third argument (and a fourth one, the clock):
 
 ```diff
 new JobExecutionFactory(
     $idGenerator,
     $parametersBuilder,
-+    new InMemoryJobExecutionLoggerFactory(), // any implementation of JobExecutionLoggerFactoryInterface
++    new InMemoryJobExecutionLoggerFactory($clock), // any implementation of JobExecutionLoggerFactoryInterface
++    $clock, // see "Dates come from a PSR-20 clock" below
 );
 ```
 
@@ -146,7 +149,7 @@ second argument (before the options array):
 ```diff
 new DoctrineDBALJobExecutionStorage(
     $doctrine,
-+    new InMemoryJobExecutionLoggerFactory(), // any implementation of JobExecutionLoggerFactoryInterface
++    new InMemoryJobExecutionLoggerFactory($clock), // any implementation of JobExecutionLoggerFactoryInterface
     $options,
 );
 ```
@@ -159,7 +162,7 @@ In a Symfony application the bundle wires this automatically.
 
 ```diff
 new JsonJobExecutionSerializer(
-+    new InMemoryJobExecutionLoggerFactory(), // any implementation of JobExecutionLoggerFactoryInterface
++    new InMemoryJobExecutionLoggerFactory($clock), // any implementation of JobExecutionLoggerFactoryInterface
 );
 ```
 
@@ -173,6 +176,113 @@ forward to the current job execution logger during job execution. Replace any re
 
 ---
 
+### Dates come from a PSR-20 clock (BREAKING)
+
+Every date set by the library (launch date, start time, end time, date of the in-memory log lines,
+current time of the `TimeScheduler` and of the `{date}` variable) now comes from a
+[PSR-20](https://www.php-fig.org/psr/psr-20/) `Psr\Clock\ClockInterface`, instead of `new DateTime()`.
+Tests can control these dates, and the library no longer reads the time of the system behind your back.
+
+The core provides two implementations:
+
+| Class | Description |
+|-------|-------------|
+| `Yokai\Batch\Clock\SystemClock` | Current time of the system, in the default timezone of PHP |
+| `Yokai\Batch\Test\Clock\FrozenClock` | For tests: returns the date it was given, until `set()` or `advance()` is called |
+
+Any other PSR-20 implementation works (`symfony/clock` for instance).
+
+**The clock is a required argument**: a forgotten clock is reported by static analysis,
+instead of silently falling back to the system clock.
+
+#### Constructor and method changes
+
+```diff
+ new JobExecutionFactory(
+     $idGenerator,
+     $parametersBuilder,
+     $loggerFactory,
++    $clock,
+ );
+
+ new JobExecutor(
+     $jobRegistry,
+     $jobExecutionStorage,
+     $eventDispatcher,
++    $clock,
+ );
+
+ JobWithChildJobs::withAnonymousChildren(
+     $children,
+     $executionStorage,
++    $clock,
+     $eventDispatcher, // still optional, now the 4th argument
+ );
+
+-new InMemoryJobExecutionLogger($logs);
++new InMemoryJobExecutionLogger($clock, $logs);
+
+-new InMemoryJobExecutionLoggerFactory();
++new InMemoryJobExecutionLoggerFactory($clock);
+
+-new TimeScheduler($config);
++new TimeScheduler($config, $clock);
+
+-new ReplaceWithVariablesParameterAccessor($accessor, $variables);
++new ReplaceWithVariablesParameterAccessor($accessor, $clock, $variables);
+
+-new BufferingJobLauncher($idGenerator);
++new BufferingJobLauncher($idGenerator, $clock);
+
+ // yokai/batch-monolog
+-new StreamJobExecutionLoggerFactory($directory, $processors, $formatter, $subDirectories, $charsPerDirectory);
++new StreamJobExecutionLoggerFactory($directory, $clock, $processors, $formatter, $subDirectories, $charsPerDirectory);
+
+-new StreamJobExecutionLogger($absolutePath, $reference, $processors, $formatter);
++new StreamJobExecutionLogger($absolutePath, $reference, $clock, $processors, $formatter);
+```
+
+With named arguments, only the new `clock:` argument has to be added.
+
+#### `JobExecution::createRoot()` requires a logger
+
+`JobExecution` no longer creates an `InMemoryJobExecutionLogger` when no logger is given, because that logger needs a clock.
+The logger is now required, and is the third argument:
+
+```diff
+-JobExecution::createRoot($id, $jobName, $status, $parameters, $summary, $logger);
++JobExecution::createRoot($id, $jobName, $logger, $status, $parameters, $summary);
+```
+
+`JobExecutionFactory::create()` keeps creating the logger with the logger factory: no change if you use it.
+In tests, `new NullJobExecutionLogger()` is enough when the logs do not matter.
+
+#### `JobExecution::getDuration()` returns `null` until the job execution has ended
+
+It no longer reads the current time for a job execution that has not started or not ended.
+
+```diff
+-public function getDuration(): DateInterval
++public function getDuration(): ?DateInterval
+```
+
+For the duration of a running job execution, ask the clock: `$clock->now()->diff($execution->getStartTime())`.
+
+#### In-memory log dates
+
+The `InMemoryJobExecutionLogger` writes the date of the clock, in the timezone that is the default timezone of PHP
+when the line is written (it used to keep the first default timezone it read, for the whole process).
+
+#### Symfony bundle
+
+The bundle wires the clock automatically: it uses the clock of the application when there is one
+(the `clock` service, or else the `Psr\Clock\ClockInterface` service), and a `SystemClock` otherwise.
+The chosen clock is the `yokai_batch.clock` service, for the components you build yourself
+(a `TimeScheduler` in a job, for instance).
+No configuration change is required.
+
+---
+
 ### New bridge: `yokai/batch-monolog`
 
 A new optional bridge package adds file-based log storage for job executions via
@@ -182,6 +292,8 @@ A new optional bridge package adds file-based log storage for job executions via
 composer require yokai/batch-monolog
 ```
 
+It requires `monolog/monolog` 3.12 or later, the first version that reads the date of log records from a PSR-20 clock.
+
 Each job execution gets its own log file named after its id:
 
 ```php
@@ -189,6 +301,7 @@ use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 
 new StreamJobExecutionLoggerFactory(
     directory: '/var/log/batch',
+    clock: $clock, // any implementation of Psr\Clock\ClockInterface
 );
 ```
 
@@ -197,6 +310,7 @@ For large workloads, files can be spread across nested subdirectories, named aft
 ```php
 new StreamJobExecutionLoggerFactory(
     directory: '/var/log/batch',
+    clock: $clock,
     subDirectories: 2,
     charsPerDirectory: 2,
     // a job "60996f72" is stored at /var/log/batch/38/06/60996f72.log

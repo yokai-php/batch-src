@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureClockPass;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
@@ -31,6 +32,7 @@ return static function (ContainerConfigurator $container): void {
                 service(JobExecutionIdGeneratorInterface::class),
                 service(JobExecutionParametersBuilderInterface::class),
                 service(JobExecutionLoggerFactoryInterface::class),
+                service(ConfigureClockPass::CLOCK),
             ])
 
         ->set(JobExecutionAccessor::class)
@@ -44,6 +46,7 @@ return static function (ContainerConfigurator $container): void {
                 service(JobRegistry::class),
                 service(JobExecutionStorageInterface::class),
                 service(EventDispatcherInterface::class)->nullOnInvalid(),
+                service(ConfigureClockPass::CLOCK),
             ])
 
         ->set(JobExecutionParametersBuilderInterface::class, ChainJobExecutionParametersBuilder::class)

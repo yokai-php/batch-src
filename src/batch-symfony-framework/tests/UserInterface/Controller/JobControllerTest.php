@@ -44,11 +44,13 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\TwigExtension;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Summary;
@@ -63,7 +65,7 @@ final class JobControllerTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         self::$storage = new FilesystemJobExecutionStorage(
-            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory()),
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
             self::STORAGE_DIR,
         );
     }
@@ -233,6 +235,7 @@ final class JobControllerTest extends TestCase
                     $exportExecution = JobExecution::createRoot(
                         '64edbe399b58e',
                         'export',
+                        new NullJobExecutionLogger(),
                         BatchStatus::Completed,
                         new JobParameters(['type' => 'complete']),
                         new Summary(['count' => 156]),
@@ -363,6 +366,7 @@ final class JobControllerTest extends TestCase
                         '64f1f6d5e7e18',
                         'export',
                         logger: new InMemoryJobExecutionLogger(
+                            new SystemClock(),
                             <<<LOG
                             [2021-01-01T10:00:00.000000+01:00] INFO: Lorem ipsum []
                             [2021-01-01T10:30:00.000000+01:00] DEBUG: Dolor sit amet []
@@ -543,6 +547,7 @@ final class JobControllerTest extends TestCase
             $execution = JobExecution::createRoot(
                 $values['id'],
                 $values['jobName'],
+                new NullJobExecutionLogger(),
                 $values['status'],
             );
             if ($execution->getStatus() !== BatchStatus::Pending) {

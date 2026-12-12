@@ -7,6 +7,7 @@ namespace Yokai\Batch\Sources\Tests\Integration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -55,7 +56,8 @@ abstract class JobTestCase extends TestCase
                 new JobExecutionFactory(
                     new UniqidJobExecutionIdGenerator(),
                     new NullJobExecutionParametersBuilder(),
-                    new InMemoryJobExecutionLoggerFactory(),
+                    new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                    new SystemClock(),
                 ),
                 $jobExecutionStorage,
             ),
@@ -76,7 +78,7 @@ abstract class JobTestCase extends TestCase
 
     protected static function createJobExecutor(JobExecutionStorageInterface $storage, array $jobs): JobExecutor
     {
-        return new JobExecutor(JobRegistry::fromJobArray($jobs), $storage, null);
+        return new JobExecutor(JobRegistry::fromJobArray($jobs), $storage, null, new SystemClock());
     }
 
     abstract protected function createJob(JobExecutionStorageInterface $executionStorage): JobInterface;
@@ -123,7 +125,7 @@ abstract class JobTestCase extends TestCase
     private static function storages(): \Iterator
     {
         yield new FilesystemJobExecutionStorage(
-            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory()),
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
             self::STORAGE_DIR,
         );
     }

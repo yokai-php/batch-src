@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job\Parameters;
 
-use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\JobExecution;
 
 /**
@@ -15,6 +15,7 @@ final class ReplaceWithVariablesParameterAccessor implements JobParameterAccesso
 {
     public function __construct(
         private readonly JobParameterAccessorInterface $accessor,
+        private readonly ClockInterface $clock,
         /**
          * @var array<string, string>
          */
@@ -40,7 +41,7 @@ final class ReplaceWithVariablesParameterAccessor implements JobParameterAccesso
         return [
             '{job}' => $execution->getJobName(),
             '{id}' => $execution->getId(),
-            '{date}' => ($execution->getStartTime() ?: new DateTimeImmutable())->format('YmdHis'),
+            '{date}' => ($execution->getStartTime() ?? $this->clock->now())->format('YmdHis'),
             '{seed}' => \uniqid(),
         ];
     }

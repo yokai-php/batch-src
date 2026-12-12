@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Yokai\Batch\Bridge\Symfony\Console\RunJobCommand;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
@@ -40,7 +41,8 @@ final class RunJobCommandTest extends TestCase
             new JobExecutionFactory(
                 new UniqidJobExecutionIdGenerator(),
                 new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
             ),
             new InMemoryJobExecutionStorage(),
         );
@@ -48,6 +50,7 @@ final class RunJobCommandTest extends TestCase
             JobRegistry::fromJobArray([self::JOBNAME => $this->job]),
             new InMemoryJobExecutionStorage(),
             null,
+            new SystemClock(),
         );
     }
 

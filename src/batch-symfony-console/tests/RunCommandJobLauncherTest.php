@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\Symfony\Console\CommandRunnerInterface;
 use Yokai\Batch\Bridge\Symfony\Console\RunCommandJobLauncher;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -32,7 +33,8 @@ final class RunCommandJobLauncherTest extends TestCase
             new JobExecutionFactory(
                 new UniqidJobExecutionIdGenerator(),
                 new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
             ),
             $commandRunner,
             $storage = new InMemoryJobExecutionStorage(),

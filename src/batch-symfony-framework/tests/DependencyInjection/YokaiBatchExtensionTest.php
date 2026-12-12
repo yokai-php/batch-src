@@ -17,6 +17,7 @@ use Symfony\Component\DependencyInjection\Reference;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 use Yokai\Batch\Bridge\Symfony\Console\RunCommandJobLauncher;
+use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureClockPass;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\YokaiBatchExtension;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
@@ -621,6 +622,11 @@ final class YokaiBatchExtensionTest extends TestCase
             [],
             null,
             InMemoryJobExecutionLoggerFactory::class,
+            function (Definition $definition) {
+                [$clock] = $definition->getArguments();
+                self::assertInstanceOf(Reference::class, $clock);
+                self::assertSame(ConfigureClockPass::CLOCK, (string)$clock);
+            },
         ];
         yield 'Memory explicit' => [
             ['logging' => ['type' => 'memory']],
@@ -637,8 +643,10 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             StreamJobExecutionLoggerFactory::class,
             function (Definition $definition) {
-                [$directory, , , $subDirectories, $charsPerDirectory] = $definition->getArguments();
+                [$directory, $clock, , , $subDirectories, $charsPerDirectory] = $definition->getArguments();
                 self::assertSame('%kernel.logs_dir%/batch', $directory);
+                self::assertInstanceOf(Reference::class, $clock);
+                self::assertSame(ConfigureClockPass::CLOCK, (string)$clock);
                 self::assertSame(0, $subDirectories);
                 self::assertSame(2, $charsPerDirectory);
             },
@@ -657,7 +665,7 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             StreamJobExecutionLoggerFactory::class,
             function (Definition $definition) {
-                [, , , $subDirectories, $charsPerDirectory] = $definition->getArguments();
+                [, , , , $subDirectories, $charsPerDirectory] = $definition->getArguments();
                 self::assertSame(2, $subDirectories);
                 self::assertSame(3, $charsPerDirectory);
             },
@@ -667,7 +675,7 @@ final class YokaiBatchExtensionTest extends TestCase
             fn(ContainerBuilder $container) => $container->register('my.processor'),
             StreamJobExecutionLoggerFactory::class,
             function (Definition $definition) {
-                [, $processors] = $definition->getArguments();
+                [, , $processors] = $definition->getArguments();
                 self::assertCount(1, $processors);
                 self::assertInstanceOf(Reference::class, $processors[0]);
                 self::assertSame('my.processor', (string)$processors[0]);
@@ -678,7 +686,7 @@ final class YokaiBatchExtensionTest extends TestCase
             fn(ContainerBuilder $container) => $container->register('my.formatter'),
             StreamJobExecutionLoggerFactory::class,
             function (Definition $definition) {
-                [, , $formatter] = $definition->getArguments();
+                [, , , $formatter] = $definition->getArguments();
                 self::assertInstanceOf(Reference::class, $formatter);
                 self::assertSame('my.formatter', (string)$formatter);
             },

@@ -9,6 +9,7 @@ use Monolog\Handler\StreamHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Monolog\Processor\ProcessorInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
 use Yokai\Batch\Logger\JobExecutionLoggerInterface;
@@ -27,12 +28,14 @@ final class StreamJobExecutionLogger extends AbstractLogger implements JobExecut
     /**
      * @param string                   $absolutePath Absolute path to the log file on disk.
      * @param string                   $reference    Relative path stored as the log reference.
+     * @param ClockInterface           $clock        Clock giving the date of every log record.
      * @param list<ProcessorInterface> $processors   Monolog processors applied to every log record.
      * @param FormatterInterface|null  $formatter    Optional Monolog formatter for the stream handler.
      */
     public function __construct(
         private readonly string $absolutePath,
         private readonly string $reference,
+        ClockInterface $clock,
         array $processors = [],
         FormatterInterface|null $formatter = null,
     ) {
@@ -40,7 +43,7 @@ final class StreamJobExecutionLogger extends AbstractLogger implements JobExecut
         if ($formatter !== null) {
             $handler->setFormatter($formatter);
         }
-        $this->logger = new Logger('yokai/batch', [$handler], $processors);
+        $this->logger = new Logger('yokai/batch', [$handler], $processors, clock: $clock);
     }
 
     /**
