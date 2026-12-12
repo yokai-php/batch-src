@@ -62,7 +62,7 @@ final class RunJobCommand extends Command
     private function guessExecutionExitCode(JobExecution $jobExecution): int
     {
         if ($jobExecution->getStatus() === BatchStatus::Completed) {
-            if ($jobExecution->getAllWarnings() === []) {
+            if ($jobExecution->countAllWarnings() === 0) {
                 return self::EXIT_SUCCESS_CODE;
             }
 
@@ -76,13 +76,13 @@ final class RunJobCommand extends Command
     {
         $jobName = $jobExecution->getJobName();
         if ($jobExecution->getStatus() === BatchStatus::Completed) {
-            $warnings = $jobExecution->getAllWarnings();
-            if ($warnings !== []) {
-                foreach ($warnings as $warning) {
+            $count = $jobExecution->countAllWarnings();
+            if ($count > 0) {
+                foreach ($jobExecution->getAllWarnings() as $warning) {
                     $output->writeln(\sprintf('<comment>%s</comment>', $warning), OutputInterface::VERBOSITY_VERBOSE);
                 }
                 $output->writeln(
-                    \sprintf('<comment>%s has been executed with %d warnings.</comment>', $jobName, \count($warnings)),
+                    \sprintf('<comment>%s has been executed with %d warnings.</comment>', $jobName, $count),
                 );
             } else {
                 $output->writeln(\sprintf('<info>%s has been successfully executed.</info>', $jobName));

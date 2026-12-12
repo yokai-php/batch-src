@@ -13,6 +13,8 @@ use Yokai\Batch\Exception\LogicException;
 use Yokai\Batch\Job\Item\Exception\SkipItemOnError;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 
 final class SkipItemOnErrorTest extends TestCase
 {
@@ -38,6 +40,52 @@ final class SkipItemOnErrorTest extends TestCase
             ],
             $execution->getWarnings()[0]->getContext(),
         );
+    }
+
+    public function testTraceIsKeptAsThePolicyDecides(): void
+    {
+        $execution = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger(),
+            warningPolicy: new TieredWarningPolicy(
+                [3 => Detail::Full],
+                [1 => Detail::Full, 2 => Detail::Reduced],
+                reducedTraceLines: 1,
+            ),
+        );
+        $error = self::errorWithTrace();
+        $cause = new SkipItemOnError($error);
+        for ($index = 1; $index <= 4; $index++) {
+            $cause->report($execution, $index, new \ArrayObject());
+        }
+
+        self::assertSame(4, $execution->getSummary()->get('errored'));
+        self::assertSame(4, $execution->countWarnings());
+        $warnings = $execution->getWarnings();
+        self::assertCount(3, $warnings);
+
+        $context = [
+            'item' => \ArrayObject::class,
+            'class' => RuntimeException::class,
+            'message' => 'Error with a trace',
+            'code' => 0,
+        ];
+        self::assertSame(
+            ['itemIndex' => 1] + $context + ['trace' => $error->getTraceAsString()],
+            $warnings[0]->getContext(),
+        );
+        self::assertGreaterThan(1, \substr_count($error->getTraceAsString(), "\n"));
+        self::assertSame(
+            ['itemIndex' => 2] + $context + ['trace' => \strstr($error->getTraceAsString(), "\n", true) . "\n…"],
+            $warnings[1]->getContext(),
+        );
+        self::assertSame(['itemIndex' => 3] + $context, $warnings[2]->getContext());
+    }
+
+    private static function errorWithTrace(): RuntimeException
+    {
+        return (fn() => new RuntimeException('Error with a trace'))();
     }
 
     public static function provider(): \Generator

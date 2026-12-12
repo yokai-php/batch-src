@@ -144,7 +144,7 @@ final class UserInterfaceTest extends WebTestCase
 
                 self::assertStringContainsString('Starting child job {"job":"star-wars.import:planet"}', $content);
                 self::assertStringContainsString(
-                    'Job produced summary {"job":"star-wars.import:planet","read":61,"processed":60,"skipped":1,"invalid":1,"write":60}',
+                    'Job produced summary {"job":"star-wars.import:planet","read":61,"processed":60,"skipped":1,"invalid":1,"warnings":1,"write":60}',
                     $content,
                 );
                 self::assertStringContainsString(

@@ -6,6 +6,7 @@ namespace Yokai\Batch\Job\Item\Exception;
 
 use Throwable;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Warning;
 
 /**
@@ -18,23 +19,33 @@ final readonly class SkipItemOnError implements SkipItemCauseInterface
     ) {
     }
 
+    /**
+     * The trace of the exception is kept as the warning policy decides from the number of items errored so far:
+     * whole, reduced, or not at all.
+     */
     public function report(JobExecution $execution, int|string $index, mixed $item): void
     {
-        $execution->getSummary()->increment('errored');
-        $execution->addWarning(
-            new Warning(
-                'An error occurred.',
-                [],
-                [
-                    'itemIndex' => $index,
-                    'item' => $item,
-                    'class' => $this->error::class,
-                    'message' => $this->error->getMessage(),
-                    'code' => $this->error->getCode(),
-                    'trace' => $this->error->getTraceAsString(),
-                ],
-            ),
-        );
+        $summary = $execution->getSummary();
+        $summary->increment('errored');
+
+        $context = $execution->describeSkippedItem($index, $item) + [
+            'class' => $this->error::class,
+            'message' => $this->error->getMessage(),
+            'code' => $this->error->getCode(),
+        ];
+
+        $policy = $execution->getWarningPolicy();
+        $rank = $summary->get('errored');
+        $trace = match ($policy->traceDetail(\is_int($rank) ? $rank : 1)) {
+            Detail::Full => $this->error->getTraceAsString(),
+            Detail::Reduced => $policy->reduceTrace($this->error->getTraceAsString()),
+            Detail::None => null,
+        };
+        if ($trace !== null) {
+            $context['trace'] = $trace;
+        }
+
+        $execution->addWarning(new Warning('An error occurred.', [], $context));
     }
 
     public function getError(): Throwable

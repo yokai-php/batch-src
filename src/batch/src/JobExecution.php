@@ -13,6 +13,9 @@ use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\Logger\JobExecutionLoggerInterface;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
+use Yokai\Batch\Reporting\WarningPolicyInterface;
 
 /**
  * This object contains all information related to a job execution.
@@ -62,10 +65,16 @@ final class JobExecution
     private array $failures = [];
 
     /**
-     * List of warnings that where registered during the execution.
+     * List of warnings that where registered during the execution, and kept by {@see JobExecution::$warningPolicy}.
+     * The number of warnings registered is in the summary, see {@see JobExecution::countWarnings()}.
      * @var list<Warning>
      */
     private array $warnings = [];
+
+    /**
+     * Decides how much of each warning is kept, see {@see JobExecution::addWarning()}.
+     */
+    private WarningPolicyInterface $warningPolicy;
 
     /**
      * The summary information collected during execution.
@@ -108,6 +117,7 @@ final class JobExecution
         JobParameters|null $parameters,
         Summary|null $summary,
         JobExecutionLoggerInterface $logger,
+        WarningPolicyInterface $warningPolicy,
     ) {
         $this->parentExecution = $parentExecution;
         $this->id = $id;
@@ -116,10 +126,12 @@ final class JobExecution
         $this->parameters = $parameters ?: new JobParameters();
         $this->summary = $summary ?: new Summary();
         $this->logger = $logger;
+        $this->warningPolicy = $warningPolicy;
     }
 
     /**
      * Create a root execution of a job (ie : that has no parent).
+     * The warning policy defaults to {@see TieredWarningPolicy::default()}.
      */
     public static function createRoot(
         string $id,
@@ -128,12 +140,23 @@ final class JobExecution
         BatchStatus|null $status = null,
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
+        WarningPolicyInterface|null $warningPolicy = null,
     ): self {
-        return new self(null, $id, $jobName, $status, $parameters, $summary, $logger);
+        return new self(
+            null,
+            $id,
+            $jobName,
+            $status,
+            $parameters,
+            $summary,
+            $logger,
+            $warningPolicy ?? TieredWarningPolicy::default(),
+        );
     }
 
     /**
      * Create a child execution of a job (ie : that has a parent).
+     * The child execution uses the logger and the warning policy of its parent.
      */
     public static function createChild(
         JobExecution $parent,
@@ -142,7 +165,16 @@ final class JobExecution
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
     ): self {
-        return new self($parent, $parent->getId(), $jobName, $status, $parameters, $summary, $parent->getLogger());
+        return new self(
+            $parent,
+            $parent->getId(),
+            $jobName,
+            $status,
+            $parameters,
+            $summary,
+            $parent->getLogger(),
+            $parent->getWarningPolicy(),
+        );
     }
 
     public function getId(): string
@@ -348,6 +380,8 @@ final class JobExecution
     }
 
     /**
+     * The warnings kept by the warning policy: fewer than {@see JobExecution::countWarnings()} when some were only counted.
+     *
      * @return list<Warning>
      */
     public function getWarnings(): array
@@ -357,17 +391,53 @@ final class JobExecution
 
     /**
      * Add a warning to the execution.
+     *
+     * The warning is counted (see {@see JobExecution::countWarnings()}), then the warning policy decides,
+     * from the rank of the warning, how much of it is kept (see {@see Detail}).
+     * Whatever the detail, no object nor resource of the context is kept: each is replaced by its representation.
      */
     public function addWarning(Warning $warning, bool $log = true): void
     {
-        $this->warnings[] = $warning;
+        $rank = $this->countWarnings() + 1;
+        $this->summary->set('warnings', $rank);
+
+        $kept = match ($this->warningPolicy->warningDetail($rank)) {
+            Detail::Full => $warning->sanitized(),
+            Detail::Reduced => $warning->reduced(),
+            Detail::None => null,
+        };
+        if ($kept !== null) {
+            $this->warnings[] = $kept;
+        }
+
         if ($log) {
-            $this->logger->warning((string)$warning, $warning->getContext());
+            $this->logger->warning((string)$warning, $kept?->getContext() ?? []);
         }
     }
 
     /**
+     * Put back a warning, as it was kept, when the execution is restored from a storage.
+     * Unlike {@see JobExecution::addWarning()}, the warning is not counted, not changed, and not logged.
+     */
+    public function restoreWarning(Warning $warning): void
+    {
+        $this->warnings[] = $warning;
+    }
+
+    /**
+     * Number of warnings added to this execution, including those that were only counted.
+     * This number is kept in the summary, under the "warnings" key.
+     */
+    public function countWarnings(): int
+    {
+        $count = $this->summary->get('warnings');
+
+        return \max(\count($this->warnings), \is_int($count) ? $count : 0);
+    }
+
+    /**
      * Get warnings from this execution and its children (recursively).
+     * Like {@see JobExecution::getWarnings()}, only the warnings that were kept.
      *
      * @return Warning[]
      */
@@ -381,6 +451,53 @@ final class JobExecution
         }
 
         return $all;
+    }
+
+    /**
+     * Number of warnings added to this execution and its children (recursively),
+     * including those that were only counted.
+     */
+    public function countAllWarnings(): int
+    {
+        $count = $this->countWarnings();
+        foreach ($this->getChildExecutions() as $child) {
+            $count += $child->countAllWarnings();
+        }
+
+        return $count;
+    }
+
+    /**
+     * Context of a warning about a skipped item, that is about to be added:
+     * the index of the item ("itemIndex"), and its representation ("item"),
+     * built by the warning policy only when the warning is to be kept.
+     *
+     * @return array{itemIndex: int|string, item?: string|int|float|bool|null}
+     */
+    public function describeSkippedItem(int|string $index, mixed $item): array
+    {
+        if ($this->warningPolicy->warningDetail($this->countWarnings() + 1) === Detail::None) {
+            return ['itemIndex' => $index];
+        }
+
+        return ['itemIndex' => $index, 'item' => $this->warningPolicy->describeItem($item)];
+    }
+
+    public function getWarningPolicy(): WarningPolicyInterface
+    {
+        return $this->warningPolicy;
+    }
+
+    /**
+     * Change the warning policy of this execution, and of its children.
+     * Warnings already added are left as they are.
+     */
+    public function setWarningPolicy(WarningPolicyInterface $warningPolicy): void
+    {
+        $this->warningPolicy = $warningPolicy;
+        foreach ($this->childExecutions as $child) {
+            $child->setWarningPolicy($warningPolicy);
+        }
     }
 
     public function getLogger(): JobExecutionLoggerInterface

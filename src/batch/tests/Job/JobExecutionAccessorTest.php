@@ -12,6 +12,7 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParameters
 use Yokai\Batch\Job\JobExecutionAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
@@ -39,5 +40,28 @@ final class JobExecutionAccessorTest extends TestCase
         self::assertSame($new, $storage->retrieve('test', '123'));
 
         self::assertSame($new, $accessor->get('test', ['_id' => '123']));
+    }
+
+    public function testStoredExecutionUsesTheWarningPolicyOfItsJob(): void
+    {
+        $accessor = new JobExecutionAccessor(
+            new JobExecutionFactory(
+                new SequenceJobExecutionIdGenerator(['123']),
+                new NullJobExecutionParametersBuilder(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
+                $default = new TieredWarningPolicy([], []),
+                ['import' => $import = TieredWarningPolicy::unbounded()],
+            ),
+            new InMemoryJobExecutionStorage(
+                // Stored by an asynchronous launcher, restored with the default warning policy of the library
+                JobExecution::createRoot('abc', 'import', new NullJobExecutionLogger()),
+                JobExecution::createRoot('def', 'export', new NullJobExecutionLogger()),
+            ),
+        );
+
+        self::assertSame($import, $accessor->get('import', ['_id' => 'abc'])->getWarningPolicy());
+        self::assertSame($default, $accessor->get('export', ['_id' => 'def'])->getWarningPolicy());
+        self::assertSame($import, $accessor->get('import', [])->getWarningPolicy());
     }
 }
