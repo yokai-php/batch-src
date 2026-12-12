@@ -73,6 +73,12 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
     {
         $subdir = $this->subdir($jobExecutionId);
         $reference = ($subdir !== '' ? $subdir . '/' : '') . $jobExecutionId . self::EXTENSION;
+        // A reference restore() and delete() would refuse: the file would never be read back nor deleted.
+        if (!$this->isFileReference($reference)) {
+            throw new InvalidArgumentException(
+                \sprintf('Job execution id "%s" cannot be used as a log file name.', $jobExecutionId),
+            );
+        }
 
         return $this->buildLogger($reference);
     }

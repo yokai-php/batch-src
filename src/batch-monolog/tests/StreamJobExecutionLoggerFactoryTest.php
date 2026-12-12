@@ -259,6 +259,36 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         self::assertSame([], \glob($this->tmpDir . '/*'));
     }
 
+    #[DataProvider('invalidJobExecutionIds')]
+    public function testCreateRefusesIdsThatWouldDesignateAnotherFile(string $id, int $subDirectories): void
+    {
+        $factory = new StreamJobExecutionLoggerFactory(
+            $this->tmpDir . '/logs',
+            new SystemClock(),
+            subDirectories: $subDirectories,
+        );
+
+        try {
+            $factory->create($id);
+            self::fail('An exception should have been thrown.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString($id, $exception->getMessage());
+        }
+
+        self::assertSame([], \glob($this->tmpDir . '/*'));
+    }
+
+    public static function invalidJobExecutionIds(): \Generator
+    {
+        yield 'parent directory' => ['../escape', 0];
+        yield 'parent directory in subdirectories' => ['../../../escape', 2];
+        yield 'absolute path' => ['/absolute', 0];
+        yield 'Windows drive' => ['a:b', 0];
+        yield 'parent directory with backslashes' => ['x\\..\\..\\escape', 0];
+        yield 'new line' => ["exec\n1", 0];
+        yield 'null byte' => ["exec\0", 0];
+    }
+
     public function testDeleteRemovesLogFile(): void
     {
         $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
@@ -327,6 +357,8 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         $reference = \str_replace('%tmp%', (string)\realpath($this->tmpDir), $reference);
         // files of the factory are in a subdirectory: "victim.log" is next to it
+        // the subdirectories exist, so that a path going through them would designate "victim.log"
+        \mkdir($this->tmpDir . '/logs/ab', 0755, true);
         \file_put_contents($this->tmpDir . '/victim.log', 'not a log file of the factory');
         $factory = new StreamJobExecutionLoggerFactory($this->tmpDir . '/logs', new SystemClock());
 
@@ -355,7 +387,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         yield 'parent directory with backslashes' => ['ab\\..\\..\\victim.log'];
         yield 'absolute path' => ['%tmp%/victim.log'];
         yield 'absolute Windows path' => ['C:\\victim.log'];
-        yield 'null byte' => ["../victim.log\0.log"];
+        yield 'null byte' => ["victim.log\0.log"];
         yield 'in-memory logs' => ["[2026-11-25T10:00:00+00:00] INFO: Job started []\n../victim.log"];
     }
 }
