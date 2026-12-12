@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Bridge\Doctrine\DBAL;
 
+use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DBALException;
@@ -30,17 +31,22 @@ use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\SetupableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\SortDirection;
+use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 /**
  * This {@see JobExecutionStorageInterface} will store
  * {@see JobExecution} in an SQL database using doctrine/dbal.
+ *
+ * A stop request is kept in the "stop_requested_at" column, that {@see DoctrineDBALJobExecutionStorage::store()}
+ * never writes: the process that runs the job cannot remove a request written meanwhile by another process.
  *
  * @phpstan-import-type RowData from JobExecutionRowNormalizer
  * @phpstan-import-type OverviewRowData from JobExecutionRowNormalizer
  */
 final class DoctrineDBALJobExecutionStorage implements
     QueryableJobExecutionStorageInterface,
-    SetupableJobExecutionStorageInterface
+    SetupableJobExecutionStorageInterface,
+    StoppableJobExecutionStorageInterface
 {
     private const DEFAULT_OPTIONS = [
         'table' => 'yokai_batch_job_execution',
@@ -120,6 +126,35 @@ final class DoctrineDBALJobExecutionStorage implements
             }
         } catch (DBALException $exception) {
             throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
+        }
+    }
+
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): void
+    {
+        try {
+            // Fails if the job execution is not stored
+            $this->fetchStopRequestedAt($jobName, $executionId);
+
+            // A request already recorded is kept
+            $this->connection->update(
+                $this->table,
+                ['stop_requested_at' => $requestedAt],
+                ['job_name' => $jobName, 'id' => $executionId, 'stop_requested_at' => null],
+                ['stop_requested_at' => Types::DATETIME_IMMUTABLE, 'job_name' => Types::STRING, 'id' => Types::STRING],
+            );
+        } catch (RuntimeException|DBALException $exception) {
+            throw new CannotStoreJobExecutionException($jobName, $executionId, $exception);
+        }
+    }
+
+    public function isStopRequested(string $jobName, string $executionId): bool
+    {
+        try {
+            return $this->fetchStopRequestedAt($jobName, $executionId) !== null;
+        } catch (RuntimeException) {
+            return false;
+        } catch (DBALException $exception) {
+            throw RuntimeException::error($exception, 'Cannot read the stop request of a job execution.');
         }
     }
 
@@ -214,6 +249,8 @@ final class DoctrineDBALJobExecutionStorage implements
             ->setNotnull(false);
         $table->addColumn('launched_at', Types::DATETIME_IMMUTABLE)
             ->setNotnull(false);
+        $table->addColumn('stop_requested_at', Types::DATETIME_IMMUTABLE)
+            ->setNotnull(false);
         $table->addColumn('summary', Types::JSON);
         $table->addColumn('failures', Types::JSON);
         $table->addColumn('warnings', Types::JSON);
@@ -296,6 +333,34 @@ final class DoctrineDBALJobExecutionStorage implements
         }
 
         return $row;
+    }
+
+    /**
+     * Only the "stop_requested_at" column of a row: the cheapest read, for a job that is running.
+     *
+     * @throws RuntimeException If there is no row.
+     * @throws DBALException
+     */
+    private function fetchStopRequestedAt(string $jobName, string $id): string|null
+    {
+        $qb = $this->connection->createQueryBuilder();
+        $qb->select('stop_requested_at')
+            ->from($this->table)
+            ->where($qb->expr()->eq('job_name', ':jobName'))
+            ->andWhere($qb->expr()->eq('id', ':id'));
+
+        /** @var list<string|null> $values */
+        $values = $this->connection->executeQuery(
+            $qb->getSQL(),
+            ['jobName' => $jobName, 'id' => $id],
+            ['jobName' => Types::STRING, 'id' => Types::STRING],
+        )->fetchFirstColumn();
+
+        if ($values === []) {
+            throw new RuntimeException(\sprintf('No row found for job %s#%s.', $jobName, $id));
+        }
+
+        return $values[0];
     }
 
     /**
