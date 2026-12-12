@@ -58,7 +58,7 @@ final class ItemJobFailingMidwayTest extends JobTestCase
                     temporarySuffix: '.partial',
                 ),
             ]),
-            $executionStorage,
+            self::ticker($executionStorage),
         );
     }
 

@@ -11,10 +11,12 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Yokai\Batch\Bridge\Doctrine\Persistence\ObjectWriter;
 use Yokai\Batch\Bridge\Symfony\Validator\SkipInvalidItemProcessor;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\ChainProcessor;
 use Yokai\Batch\Job\Item\Reader\Filesystem\JsonLinesReader;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
@@ -40,7 +42,7 @@ final class ImportCommand extends Command
                 new SkipInvalidItemProcessor($this->validator),
             ]),
             writer: new ObjectWriter($this->doctrine),
-            executionStorage: new NullJobExecutionStorage(),
+            ticker: new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         ))->execute(JobExecution::createRoot('1', 'import', new NullJobExecutionLogger()));
 
         return self::SUCCESS;

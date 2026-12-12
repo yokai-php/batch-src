@@ -12,6 +12,7 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\ChainJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\JobExecutionParametersBuilderInterface;
 use Yokai\Batch\Job\JobExecutionAccessor;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
@@ -39,6 +40,12 @@ return static function (ContainerConfigurator $container): void {
             ->args([
                 service(JobExecutionFactory::class),
                 service(JobExecutionStorageInterface::class),
+            ])
+
+        ->set(JobExecutionTicker::class)
+            ->args([
+                service(JobExecutionStorageInterface::class),
+                service(ConfigureClockPass::CLOCK),
             ])
 
         ->set(JobExecutor::class)

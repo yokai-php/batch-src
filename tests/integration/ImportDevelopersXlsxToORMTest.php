@@ -79,7 +79,7 @@ final class ImportDevelopersXlsxToORMTest extends JobTestCase
         );
 
         return new JobWithChildJobs(
-            $executionStorage,
+            self::ticker($executionStorage),
             self::createJobExecutor($executionStorage, [
                 'split' => new SplitDeveloperXlsxJob(
                     $inputFile,
@@ -88,7 +88,7 @@ final class ImportDevelopersXlsxToORMTest extends JobTestCase
                     $outputDeveloperFile,
                 ),
                 'import' => new JobWithChildJobs(
-                    $executionStorage,
+                    self::ticker($executionStorage),
                     self::createJobExecutor($executionStorage, [
                         'import-badge' => new ItemJob(
                             PHP_INT_MAX,
@@ -101,7 +101,7 @@ final class ImportDevelopersXlsxToORMTest extends JobTestCase
                                 return $badge;
                             }),
                             $objectWriter,
-                            $executionStorage,
+                            self::ticker($executionStorage),
                         ),
                         'import-repository' => new ItemJob(
                             PHP_INT_MAX,
@@ -114,7 +114,7 @@ final class ImportDevelopersXlsxToORMTest extends JobTestCase
                                 return $repository;
                             }),
                             $objectWriter,
-                            $executionStorage,
+                            self::ticker($executionStorage),
                         ),
                         'import-developer' => new ItemJob(
                             5,
@@ -138,7 +138,7 @@ final class ImportDevelopersXlsxToORMTest extends JobTestCase
                                 return $developer;
                             }),
                             $objectWriter,
-                            $executionStorage,
+                            self::ticker($executionStorage),
                         ),
                     ]),
                     ['import-badge', 'import-repository', 'import-developer'],

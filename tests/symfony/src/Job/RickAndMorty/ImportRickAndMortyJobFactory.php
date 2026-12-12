@@ -15,8 +15,8 @@ use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\ArrayMapProcessor;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\ChainProcessor;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobInterface;
-use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
 final readonly class ImportRickAndMortyJobFactory
 {
@@ -24,7 +24,7 @@ final readonly class ImportRickAndMortyJobFactory
         private ValidatorInterface $validator,
         private ManagerRegistry $doctrine,
         private ImportRickAndMortyMemory $memory,
-        private JobExecutionStorageInterface $executionStorage,
+        private JobExecutionTicker $ticker,
     ) {
     }
 
@@ -48,7 +48,7 @@ final readonly class ImportRickAndMortyJobFactory
                 new SkipInvalidItemProcessor($this->validator),
             ]),
             new ObjectWriter($this->doctrine),
-            $this->executionStorage,
+            $this->ticker,
         );
     }
 }

@@ -24,8 +24,8 @@ use Yokai\Batch\Job\Item\Writer\Filesystem\JsonLinesWriter;
 use Yokai\Batch\Job\Item\Writer\SummaryWriter;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
-use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
 /**
  * This job will read multiple files (`data/country/*.json`)
@@ -65,7 +65,7 @@ final class CountryJob extends AbstractDecoratedJob implements
     private bool $terminated = false;
 
     public function __construct(
-        JobExecutionStorageInterface $executionStorage,
+        JobExecutionTicker $ticker,
         KernelInterface $kernel,
         #[Target('yokaiBatchLogger')]
         private readonly LoggerInterface $yokaiBatchLogger,
@@ -94,7 +94,7 @@ final class CountryJob extends AbstractDecoratedJob implements
                 new SequenceReader(\array_map($reader, $fragments)),
                 $this,
                 $this,
-                $executionStorage,
+                $ticker,
             ),
         );
     }

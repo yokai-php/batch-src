@@ -15,6 +15,7 @@ use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\Job\Item\Writer\TransformingWriter;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
@@ -102,7 +103,7 @@ final class TransformingWriterTest extends TestCase
                 }),
                 $innerWriter = new InMemoryWriter(),
             ),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         $job->execute(

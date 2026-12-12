@@ -8,6 +8,7 @@ use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -34,6 +35,7 @@ class ImportEmailsJobTest extends TestCase
     {
         $writer = new InMemoryWriter();
         $storage = new InMemoryJobExecutionStorage();
+        $clock = new FrozenClock(new DateTimeImmutable('2026-01-01 10:00:00'));
         $job = new ItemJob(
             2,
             new StaticIterableReader([
@@ -43,13 +45,13 @@ class ImportEmailsJobTest extends TestCase
             ]),
             new RejectInvalidEmailProcessor(),
             $writer,
-            $storage,
+            new JobExecutionTicker($storage, $clock),
         );
         $executor = new JobExecutor(
             JobRegistry::fromJobArray(['import-emails' => $job]),
             $storage,
             null,
-            new FrozenClock(new DateTimeImmutable('2026-01-01 10:00:00')),
+            $clock,
         );
 
         $execution = JobExecution::createRoot('123', 'import-emails', new NullJobExecutionLogger());
@@ -83,6 +85,7 @@ class ImportEmailsJobTest extends TestCase
     public function testUnexpectedErrorFailsTheJob(): void
     {
         $storage = new InMemoryJobExecutionStorage();
+        $clock = new FrozenClock(new DateTimeImmutable('2026-01-01 10:00:00'));
         $job = new ItemJob(
             2,
             new StaticIterableReader([['email' => 'john@example.com']]),
@@ -93,13 +96,13 @@ class ImportEmailsJobTest extends TestCase
                 }
             },
             new InMemoryWriter(),
-            $storage,
+            new JobExecutionTicker($storage, $clock),
         );
         $executor = new JobExecutor(
             JobRegistry::fromJobArray(['import-emails' => $job]),
             $storage,
             null,
-            new FrozenClock(new DateTimeImmutable('2026-01-01 10:00:00')),
+            $clock,
         );
 
         $execution = JobExecution::createRoot('123', 'import-emails', new NullJobExecutionLogger());
