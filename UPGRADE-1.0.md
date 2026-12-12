@@ -116,12 +116,27 @@ a small, pluggable interface hierarchy.
 |-------------------|-------------|
 | `Yokai\Batch\Logger\JobExecutionLoggerInterface` | PSR-3 logger + `getReference()`, `getLogs()`, `getLogsContent()` |
 | `Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface` | Creates and restores loggers, deletes logs (`create(string $id)` / `restore(string $ref)` / `delete(string $ref)`) |
-| `Yokai\Batch\Logger\InMemoryJobExecutionLogger` | Default implementation — accumulates logs in-memory |
+| `Yokai\Batch\Logger\InMemoryJobExecutionLogger` | Accumulates logs in-memory, stored with the job execution (the 0.x behaviour) |
 | `Yokai\Batch\Logger\NullJobExecutionLogger` | Discards all logs — useful in tests |
-| `Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory` | Factory for the in-memory logger (registered by default by the Symfony bundle) |
+| `Yokai\Batch\Logger\File\FileJobExecutionLogger` | Writes logs to a local file, one per job execution |
+| `Yokai\Batch\Logger\File\LogDirectory` | The directory of the log files: names, reads and deletes them |
+| `Yokai\Batch\Logger\File\LogLineFormatter` | Formats the lines of the in-memory and file loggers |
+| `Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory` | Factory for the file logger (registered by default by the Symfony bundle) |
+| `Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory` | Factory for the in-memory logger |
 | `Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory` | Factory for the null logger |
 | `Yokai\Batch\Logger\YokaiBatchLogger` | Replaces `BatchLogger` — PSR-3 event listener that forwards logs to the active execution logger |
 | `Yokai\Batch\Exception\CannotDeleteLogsException` | Thrown by `JobExecutionLoggerFactoryInterface::delete()` when logs exist but cannot be deleted |
+
+#### Lines of the in-memory logger
+
+The `InMemoryJobExecutionLogger` writes the same lines as the 0.x `JobExecutionLogger`
+(`[2026-12-12 13:14:15] INFO: message {"context":"as JSON"}`), except that:
+
+- a message on several lines is written on one line (new lines are replaced by a space),
+  so that `getLogs()` returns one line per log;
+- a context that cannot be encoded to JSON (invalid UTF-8 sequences, `NAN`, resources…) no longer throws
+  `JsonException`, which made the job fail: invalid UTF-8 sequences are replaced by `\ufffd`,
+  values that cannot be encoded by `null` (or `0`).
 
 #### `JobExecution::getLogger()` return type changed
 
@@ -229,7 +244,7 @@ forward to the current job execution logger during job execution. Replace any re
 
 ### Dates come from a PSR-20 clock (BREAKING)
 
-Every date set by the library (launch date, start time, end time, date of the in-memory log lines,
+Every date set by the library (launch date, start time, end time, date of the in-memory and file log lines,
 current time of the `TimeScheduler` and of the `{date}` variable) now comes from a
 [PSR-20](https://www.php-fig.org/psr/psr-20/) `Psr\Clock\ClockInterface`, instead of `new DateTime()`.
 Tests can control these dates, and the library no longer reads the time of the system behind your back.
@@ -285,15 +300,15 @@ instead of silently falling back to the system clock.
 -new BufferingJobLauncher($idGenerator);
 +new BufferingJobLauncher($idGenerator, $clock);
 
- // yokai/batch-monolog
+ // yokai/batch-monolog, see also "New bridge: yokai/batch-monolog" below
 -new StreamJobExecutionLoggerFactory($directory, $processors, $formatter, $subDirectories, $charsPerDirectory);
-+new StreamJobExecutionLoggerFactory($directory, $clock, $processors, $formatter, $subDirectories, $charsPerDirectory);
++new StreamJobExecutionLoggerFactory($logDirectory, $clock, $processors, $formatter);
 
 -new StreamJobExecutionLogger($absolutePath, $reference, $processors, $formatter);
-+new StreamJobExecutionLogger($absolutePath, $reference, $clock, $processors, $formatter);
++new StreamJobExecutionLogger($logDirectory, $reference, $clock, $processors, $formatter);
 ```
 
-With named arguments, only the new `clock:` argument has to be added.
+With named arguments, only the new `clock:` argument has to be added (and the `LogDirectory` of the monolog bridge).
 
 #### `JobExecution::createRoot()` requires a logger
 
@@ -349,13 +364,17 @@ composer require yokai/batch-monolog
 
 It requires `monolog/monolog` 3.12 or later, the first version that reads the date of log records from a PSR-20 clock.
 
-Each job execution gets its own log file named after its id:
+The core library writes job execution logs to files too, without Monolog (see the next section):
+use this bridge when you need Monolog processors or formatters.
+
+Each job execution gets its own log file named after its id, in a `LogDirectory` of the core library:
 
 ```php
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
+use Yokai\Batch\Logger\File\LogDirectory;
 
 new StreamJobExecutionLoggerFactory(
-    directory: '/var/log/batch',
+    directory: new LogDirectory('/var/log/batch'),
     clock: $clock, // any implementation of Psr\Clock\ClockInterface
 );
 ```
@@ -364,15 +383,52 @@ For large workloads, files can be spread across nested subdirectories, named aft
 
 ```php
 new StreamJobExecutionLoggerFactory(
-    directory: '/var/log/batch',
+    directory: new LogDirectory('/var/log/batch', subDirectories: 2, charsPerDirectory: 2),
     clock: $clock,
-    subDirectories: 2,
-    charsPerDirectory: 2,
     // a job "60996f72" is stored at /var/log/batch/38/06/60996f72.log
 );
 ```
 
 Monolog processors and a custom formatter can also be injected to control how records are written.
+
+**If you tested 1.x**: the directory and its subdirectory options moved to the `LogDirectory`,
+given to the factory and to the logger, and the log files are read by the `LogDirectory`:
+
+```diff
+-new StreamJobExecutionLoggerFactory($directory, $clock, $processors, $formatter, $subDirectories, $charsPerDirectory);
++new StreamJobExecutionLoggerFactory(new LogDirectory($directory, $subDirectories, $charsPerDirectory), $clock, $processors, $formatter);
+
+-new StreamJobExecutionLogger($absolutePath, $reference, $clock, $processors, $formatter);
++new StreamJobExecutionLogger($logDirectory, $reference, $clock, $processors, $formatter);
+```
+
+A job execution id that could designate another file (`../x`, for instance) is encoded to name the file
+(`..%2Fx.log`), instead of being refused. Usual ids (uniqid, UUID, ULID) are left unchanged.
+
+---
+
+### Job execution logs in files, without Monolog
+
+The core library provides a `FileJobExecutionLoggerFactory`, writing the logs of each job execution
+in its own file, with the same lines as the in-memory logger, and no dependency:
+
+```php
+use Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory;
+use Yokai\Batch\Logger\File\LogDirectory;
+
+new FileJobExecutionLoggerFactory(
+    directory: new LogDirectory('/var/log/batch'), // subDirectories and charsPerDirectory, like the monolog bridge
+    clock: $clock,
+);
+```
+
+- The directory of the file is created when the job execution is created: the launch fails if it cannot be written.
+- Lines are written to the file immediately; a line that cannot be written never makes the job fail
+  (the first one triggers a PHP warning).
+- Files are named, read and deleted like the ones of the monolog bridge: switching from one to the other keeps logs readable.
+- Job executions stored with in-memory logs remain readable.
+
+It is the default of the Symfony bundle, see below.
 
 In a Symfony application, configure the bridge through the bundle (see below).
 
@@ -381,16 +437,39 @@ In a Symfony application, configure the bridge through the bundle (see below).
 ### Symfony bundle configuration — job execution log storage
 
 A new `logging` key controls how job execution logs are stored.
-The default behaviour is unchanged (`memory` — logs kept in memory, then stored with the job execution):
+
+**The default changed (BREAKING)**: job execution logs are now written to files, one per job execution,
+in `%kernel.logs_dir%/batch` (`var/log/batch`), instead of being kept in memory and stored with the job execution.
 
 ```yaml
 # config/packages/yokai_batch.yaml
 yokai_batch:
     logging:
-        type: memory   # memory (default) | null | stream | service
+        type: file   # file (default) | memory | null | stream | service
+        file:
+            directory: '%kernel.logs_dir%/batch'
+            sub_directories: 0        # subdirectory depth (0 = flat)
+            chars_per_directory: 2    # characters in each subdirectory name
 ```
 
-To persist logs to files (requires `yokai/batch-monolog`):
+- The directory must be writable by every process that launches or executes job executions (web server,
+  Messenger workers, etc.), and readable by the user interface. With several servers or containers,
+  it must be a shared volume; otherwise, keep the 0.x behaviour.
+- Do not let a `logrotate` or a cleanup of `var/log` remove the files: they are deleted with their job executions.
+- Job executions stored before the switch keep the logs they were stored with, and remain readable.
+- The user interface answers "not found" when the logs of a job execution cannot be read (a log file written
+  on another server, or removed since), instead of downloading an empty file.
+  This also applies to job executions without logs (`null` logging, for instance).
+
+**To keep the 0.x behaviour** (logs kept in memory, then stored with the job execution):
+
+```yaml
+yokai_batch:
+    logging:
+        type: memory
+```
+
+To persist logs to files with Monolog processors or formatters (requires `yokai/batch-monolog`):
 
 ```yaml
 yokai_batch:
