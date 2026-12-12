@@ -89,9 +89,10 @@ final readonly class FilesystemJobExecutionStorage implements QueryableJobExecut
     public function query(Query $query): iterable
     {
         // the matching executions were read once to be filtered and sorted, only the ones of the page are read again
+        // an execution changed in between is filtered again, but keeps its place in the order
         foreach (\array_keys($this->find($query)) as $path) {
             $execution = $this->readFile($path);
-            if ($execution !== null) {
+            if ($execution !== null && $this->matches(JobExecutionOverview::fromJobExecution($execution), $query)) {
                 yield $execution;
             }
         }

@@ -439,6 +439,35 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         );
     }
 
+    public function testQuerySkipsExecutionThatNoLongerMatches(): void
+    {
+        $storage = $this->createStorage(
+            self::STORAGE_DIR . '/changed-meanwhile',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
+        $first = JobExecution::createRoot('20210910', 'export', new NullJobExecutionLogger(), BatchStatus::Running);
+        $first->setStartTime(new \DateTimeImmutable('2021-09-10T10:00:00+0200'));
+        $storage->store($first);
+        $second = JobExecution::createRoot('20210920', 'export', new NullJobExecutionLogger(), BatchStatus::Running);
+        $second->setStartTime(new \DateTimeImmutable('2021-09-20T10:00:00+0200'));
+        $storage->store($second);
+
+        $executions = $storage->query(
+            (new QueryBuilder())->statuses([BatchStatus::Running])->sort(SortDirection::StartAsc)->getQuery(),
+        );
+        $statuses = [];
+        foreach ($executions as $execution) {
+            $statuses[] = $execution->getId() . ':' . $execution->getStatus()->name;
+            if ($execution->getId() === '20210910') {
+                // another process completes the second execution, while the result is iterated
+                $second->setStatus(BatchStatus::Completed);
+                $storage->store($second);
+            }
+        }
+
+        self::assertSame(['20210910:Running'], $statuses);
+    }
+
     public function testCountIgnoresLimit(): void
     {
         $storage = $this->createStorage(
