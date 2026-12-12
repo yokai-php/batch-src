@@ -10,10 +10,12 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\Symfony\Console\StopJobCommand;
+use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Job\JobExecutionStopper;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
+use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
@@ -84,6 +86,26 @@ final class StopJobCommandTest extends TestCase
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertStringContainsString(
             'The job execution storage does not support stopping a job execution.',
+            $tester->getDisplay(true),
+        );
+    }
+
+    public function testRequestCannotBeStored(): void
+    {
+        $storage = $this->createStub(StoppableJobExecutionStorageInterface::class);
+        $storage->method('retrieve')
+            ->willReturn(
+                JobExecution::createRoot('running', 'import', new NullJobExecutionLogger(), BatchStatus::Running)
+            );
+        $storage->method('requestStop')
+            ->willThrowException(new CannotStoreJobExecutionException('import', 'running'));
+        $stopper = new JobExecutionStopper($storage, new FrozenClock(new DateTimeImmutable()));
+        $tester = new CommandTester(new StopJobCommand($storage, $stopper));
+        $tester->execute(['job' => 'import', 'id' => 'running']);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString(
+            'Cannot store job execution "running" of job "import"',
             $tester->getDisplay(true),
         );
     }
