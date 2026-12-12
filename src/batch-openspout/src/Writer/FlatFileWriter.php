@@ -14,6 +14,7 @@ use OpenSpout\Writer\ODS\Writer as ODSWriter;
 use OpenSpout\Writer\WriterInterface;
 use OpenSpout\Writer\XLSX\Options as XLSXOptions;
 use OpenSpout\Writer\XLSX\Writer as XLSXWriter;
+use Throwable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\BadMethodCallException;
 use Yokai\Batch\Exception\RuntimeException;
@@ -85,12 +86,19 @@ final class FlatFileWriter implements
         $this->writer = $writer;
         $this->path = $path;
 
-        if ($writer instanceof AbstractWriterMultiSheets) {
-            if ($this->defaultSheet !== null) {
-                $writer->getCurrentSheet()->setName($this->defaultSheet);
-            } else {
-                $this->defaultSheet = $writer->getCurrentSheet()->getName();
+        try {
+            if ($writer instanceof AbstractWriterMultiSheets) {
+                if ($this->defaultSheet !== null) {
+                    $writer->getCurrentSheet()->setName($this->defaultSheet);
+                } else {
+                    $this->defaultSheet = $writer->getCurrentSheet()->getName();
+                }
             }
+        } catch (Throwable $exception) {
+            // The item job does not terminate a component that failed to initialize: release the file now.
+            $this->terminate(BatchStatus::Failed);
+
+            throw $exception;
         }
     }
 
@@ -144,6 +152,11 @@ final class FlatFileWriter implements
         $writtenPath = $this->path . $this->temporarySuffix;
         if ($status->isSuccessful()) {
             if ($writtenPath !== $this->path && !@\rename($writtenPath, $this->path)) {
+                // the job will fail because of this error
+                if ($this->onFailure === PartialOutput::Delete) {
+                    @\unlink($writtenPath);
+                }
+
                 throw new RuntimeException(\sprintf('Cannot rename %s to %s.', $writtenPath, $this->path));
             }
 

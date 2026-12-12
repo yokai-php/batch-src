@@ -181,6 +181,23 @@ final class JsonLinesWriterTest extends TestCase
         $writer->terminate(BatchStatus::Completed);
     }
 
+    public function testDeleteTemporaryFileWhenRenameFails(): void
+    {
+        $filename = self::WRITE_DIR . '/temporary-cannot-rename-delete.jsonl';
+        \mkdir($filename, 0777, true);
+
+        $writer = self::writer($filename, PartialOutput::Delete, '.partial');
+
+        try {
+            $writer->terminate(BatchStatus::Completed);
+            self::fail('The file should not have been renamed');
+        } catch (RuntimeException $error) {
+            self::assertSame(\sprintf('Cannot rename %s.partial to %s.', $filename, $filename), $error->getMessage());
+        }
+
+        self::assertFileDoesNotExist($filename . '.partial');
+    }
+
     public function testCannotDeleteFile(): void
     {
         $dir = self::WRITE_DIR . '/cannot-delete';

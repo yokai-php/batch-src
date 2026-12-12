@@ -12,6 +12,7 @@ use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
 use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\AbstractDecoratedJob;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
+use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
@@ -51,6 +52,7 @@ final class CountryJob extends AbstractDecoratedJob implements
     JobExecutionAwareInterface,
     ItemProcessorInterface,
     ItemWriterInterface,
+    InitializableInterface,
     TerminableInterface
 {
     use JobExecutionAwareTrait;
@@ -114,18 +116,35 @@ final class CountryJob extends AbstractDecoratedJob implements
         }
     }
 
+    public function initialize(): void
+    {
+        $this->countries = [];
+        $this->terminated = false;
+    }
+
     public function terminate(BatchStatus $status): void
     {
-        // This job is both the processor and the writer: it is terminated twice.
-        if ($this->terminated || !$status->isSuccessful()) {
+        // This job is both the processor and the writer of the item job: it is terminated twice.
+        if ($this->terminated) {
+            return;
+        }
+        $this->terminated = true;
+
+        // The files are only opened once every country was read: nothing to release otherwise.
+        if (!$status->isSuccessful()) {
             return;
         }
 
         $this->configureElementJobContext($this->writer, $this->jobExecution);
         $this->initializeElement($this->writer);
-        $this->writer->write($this->countries);
-        $this->terminateElement($this->writer, $status);
 
-        $this->terminated = true;
+        try {
+            $this->writer->write($this->countries);
+        } catch (\Throwable $exception) {
+            $this->terminateElement($this->writer, BatchStatus::Failed);
+
+            throw $exception;
+        }
+        $this->terminateElement($this->writer, $status);
     }
 }

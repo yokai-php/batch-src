@@ -49,7 +49,8 @@ final class JsonLinesReaderTest extends TestCase
         self::assertSame(['object' => 'foo'], $items->current());
         self::assertCount($streams + 1, \get_resources('stream'));
 
-        // what happens when the job fails: the item job stops iterating, and forgets the reader generator
+        // Non-regression: what happens when the job fails, the item job forgets the reader generator.
+        // PHP would close the file of a destroyed generator anyway, the reader also does it in a finally block.
         unset($items);
         self::assertCount($streams, \get_resources('stream'));
     }

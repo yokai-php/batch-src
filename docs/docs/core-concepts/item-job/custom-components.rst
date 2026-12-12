@@ -44,13 +44,14 @@ the built-in file writers close their file and keep it, unless told otherwise
 
 What does the item job guarantee?
 
-* ``terminate()`` is called once, on every component that was initialized.
+* ``terminate()`` is called once on every component that was initialized
+  (twice on an object that is, for instance, both the processor and the writer of the job).
 * If ``initialize()`` throws, ``terminate()`` is not called on this component, nor on the following ones:
   the component must release what it acquired before throwing.
   The components that were initialized before it are terminated with ``Failed``.
 * If ``terminate()`` throws while the job is failing, the error is logged in the job execution,
   the other components are still terminated, and the error that made the job fail is the one reported.
-* If ``terminate()`` throws while the job is completing, the other components are terminated with ``Failed``,
+* If ``terminate()`` throws while the job is completing, the following components are terminated with ``Failed``,
   and the job fails with this error.
 
 .. warning::
@@ -76,6 +77,7 @@ If you prefer, these writers have two options:
 * ``temporarySuffix: '.partial'``: the file is written under a temporary name (here ``<path>.partial``),
   and renamed to its path only when the job completes.
   When the job does not complete, the temporary file is kept, or deleted with ``PartialOutput::Delete``.
+  A file found at the path itself is not touched: it is the output of a previous execution.
 
 .. literalinclude:: custom-components/partial-output.php
    :language: php
@@ -101,6 +103,10 @@ For each of them, the decorator will:
 * call ``initialize()`` when your decorator is initialized, if the component implements ``InitializableInterface``;
 * call ``terminate()`` with the same status when your decorator is terminated,
   if the component implements ``TerminableInterface``.
+
+The decorator gives the same guarantees as the item job, for the components it wraps:
+when one of them fails to initialize, the ones initialized before it are terminated with ``Failed``;
+when one of them fails to terminate, the others are terminated all the same.
 
 .. literalinclude:: custom-components/decorator.php
    :language: php
@@ -128,6 +134,9 @@ It provides three methods you can call for each component you wrap:
 * ``terminateElement($element, $status)``
 
 Each of them does nothing if the component does not implement the matching interface.
+When you wrap more than one component, use ``initializeElements($elements, $jobExecution)``
+and ``terminateElements($elements, $status, $jobExecution)`` instead:
+they configure, initialize and terminate a list of components with the guarantees described above.
 You still have to implement ``InitializableInterface``, ``TerminableInterface`` and ``JobExecutionAwareInterface``
 on your class, so that the item job calls it.
 

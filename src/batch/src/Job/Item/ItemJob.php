@@ -41,23 +41,17 @@ final class ItemJob implements JobInterface
 
     final public function execute(JobExecution $jobExecution): void
     {
-        $started = [];
+        $this->initializeElements($this->elements, $jobExecution);
 
         try {
-            foreach ($this->elements as $element) {
-                $this->configureElementJobContext($element, $jobExecution);
-                $this->initializeElement($element);
-                $started[] = $element;
-            }
-
             $outcome = $this->processItems($jobExecution);
         } catch (Throwable $exception) {
-            $this->terminateElements($started, BatchStatus::Failed, $jobExecution);
+            $this->terminateElements($this->elements, BatchStatus::Failed, $jobExecution);
 
             throw $exception;
         }
 
-        $this->terminateElements($started, $outcome, $jobExecution);
+        $this->terminateElements($this->elements, $outcome, $jobExecution);
     }
 
     /**
@@ -133,42 +127,5 @@ final class ItemJob implements JobInterface
         }
 
         return [$processedItem];
-    }
-
-    /**
-     * Tear down started elements after execution, whatever its outcome.
-     * Every element is terminated, even when another one fails to.
-     *
-     * When the execution has failed, errors thrown while terminating are logged,
-     * so they never hide the error that made the execution fail.
-     * Otherwise, the first error makes the execution fail:
-     * the following elements are terminated with a {@see BatchStatus::Failed} status, and the error is thrown.
-     *
-     * @param list<object> $elements
-     */
-    private function terminateElements(array $elements, BatchStatus $status, JobExecution $jobExecution): void
-    {
-        $error = null;
-        foreach ($elements as $element) {
-            try {
-                $this->terminateElement($element, $status);
-            } catch (Throwable $exception) {
-                if ($status === BatchStatus::Failed) {
-                    $jobExecution->logError(
-                        $exception,
-                        \sprintf('An error occurred while terminating %s.', \get_debug_type($element)),
-                    );
-
-                    continue;
-                }
-
-                $error = $exception;
-                $status = BatchStatus::Failed;
-            }
-        }
-
-        if ($error !== null) {
-            throw $error;
-        }
     }
 }

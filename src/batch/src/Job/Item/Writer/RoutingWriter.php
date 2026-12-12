@@ -76,8 +76,6 @@ final class RoutingWriter implements
         $writers = $this->writers;
         $this->writers = [];
 
-        foreach ($writers as $writer) {
-            $this->terminateElement($writer, $status);
-        }
+        $this->terminateElements($writers, $status, $this->jobExecution);
     }
 }

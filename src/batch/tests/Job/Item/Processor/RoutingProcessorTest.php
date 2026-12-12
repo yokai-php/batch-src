@@ -82,6 +82,30 @@ final class RoutingProcessorTest extends TestCase
         $usedProcessor->assertWasTerminatedWith(BatchStatus::Stopped);
     }
 
+    public function testTerminateEveryProcessorWhenOneFails(): void
+    {
+        $failingProcessor = new TestDebugProcessor(new FailingComponent(terminate: true));
+        $otherProcessor = new TestDebugProcessor(new NullProcessor());
+        $processor = new RoutingProcessor(new CallbackFinder([
+            [fn($item) => \is_int($item), $failingProcessor],
+        ], $otherProcessor));
+
+        $processor->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+        $processor->initialize();
+        $processor->process(123);
+        $processor->process('John');
+
+        try {
+            $processor->terminate(BatchStatus::Completed);
+            self::fail('The processor should have failed');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Cannot terminate with Completed', $error->getMessage());
+        }
+
+        $failingProcessor->assertWasTerminatedWith(BatchStatus::Completed);
+        $otherProcessor->assertWasTerminatedWith(BatchStatus::Failed);
+    }
+
     /**
      * Finder must return ItemProcessorInterface, otherwise an exception will be thrown.
      */

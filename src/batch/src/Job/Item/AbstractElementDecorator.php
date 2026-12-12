@@ -33,17 +33,12 @@ abstract class AbstractElementDecorator implements
 
     public function initialize(): void
     {
-        foreach ($this->getDecoratedElements() as $element) {
-            $this->configureElementJobContext($element, $this->jobExecution);
-            $this->initializeElement($element);
-        }
+        $this->initializeElements($this->getDecoratedElements(), $this->jobExecution);
     }
 
     public function terminate(BatchStatus $status): void
     {
-        foreach ($this->getDecoratedElements() as $element) {
-            $this->terminateElement($element, $status);
-        }
+        $this->terminateElements($this->getDecoratedElements(), $status, $this->jobExecution);
     }
 
     /**

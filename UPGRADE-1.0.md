@@ -850,11 +850,14 @@ release your resources whatever the status, and finalize your output only when t
 ```
 
 Decorators that called `flushElement($element)` call `terminateElement($element, $status)`,
-with the status they received.
+with the status they received. `ElementConfiguratorTrait` also provides `initializeElements()` and
+`terminateElements()`, for a list of components: `AbstractElementDecorator`, `TransformingWriter`,
+`RoutingWriter` and `RoutingProcessor` use them to give their components the guarantees of `ItemJob` below.
 
 What `ItemJob` guarantees:
 
-- `terminate()` is called once on every component that was initialized;
+- `terminate()` is called once on every component that was initialized
+  (twice on an object that is both the processor and the writer, for instance);
 - a component whose `initialize()` throws is not terminated, nor are the following ones:
   it must release what it acquired before throwing;
 - when `terminate()` throws while the job is failing, the error is logged, and the original exception is thrown;
@@ -894,5 +897,8 @@ With another status, it does nothing.
 
 #### Readers
 
-`JsonLinesReader`, `FixedColumnSizeFileReader` and the OpenSpout `FlatFileReader` close their file in a `finally` block:
-the file is also closed when the job stops reading before the end of the file. No action required.
+`JsonLinesReader`, `FixedColumnSizeFileReader` and the OpenSpout `FlatFileReader` close their file in a `finally` block,
+which also runs when the job stops reading before the end of the file. No action required.
+PHP already closed the file of the first two when it destroyed the generator; for the OpenSpout reader,
+`close()` is now always called, but OpenSpout keeps the stream of the ODS/XLSX sheet being read until the garbage
+collector runs.

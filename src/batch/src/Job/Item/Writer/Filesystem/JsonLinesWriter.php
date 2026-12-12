@@ -100,6 +100,11 @@ final class JsonLinesWriter implements
         $writtenPath = $this->path . $this->temporarySuffix;
         if ($status->isSuccessful()) {
             if ($writtenPath !== $this->path && !@\rename($writtenPath, $this->path)) {
+                // the job will fail because of this error
+                if ($this->onFailure === PartialOutput::Delete) {
+                    @\unlink($writtenPath);
+                }
+
                 throw new RuntimeException(\sprintf('Cannot rename %s to %s.', $writtenPath, $this->path));
             }
 

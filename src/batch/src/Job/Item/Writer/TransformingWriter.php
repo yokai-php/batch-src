@@ -68,15 +68,11 @@ final class TransformingWriter implements
 
     public function initialize(): void
     {
-        $this->configureElementJobContext($this->processor, $this->jobExecution);
-        $this->initializeElement($this->processor);
-        $this->configureElementJobContext($this->writer, $this->jobExecution);
-        $this->initializeElement($this->writer);
+        $this->initializeElements([$this->processor, $this->writer], $this->jobExecution);
     }
 
     public function terminate(BatchStatus $status): void
     {
-        $this->terminateElement($this->processor, $status);
-        $this->terminateElement($this->writer, $status);
+        $this->terminateElements([$this->processor, $this->writer], $status, $this->jobExecution);
     }
 }

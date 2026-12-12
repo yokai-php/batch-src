@@ -9,6 +9,7 @@ use OpenSpout\Common\Entity\Style\CellAlignment;
 use OpenSpout\Common\Entity\Style\Color;
 use OpenSpout\Common\Exception\UnsupportedTypeException;
 use OpenSpout\Writer\CSV\Options as CSVOptions;
+use OpenSpout\Writer\Exception\InvalidSheetNameException;
 use OpenSpout\Writer\ODS\Options as ODSOptions;
 use OpenSpout\Writer\XLSX\Options as XLSXOptions;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -406,6 +407,58 @@ CSV;
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage(\sprintf('Cannot rename %s.partial to %s.', $file, $file));
         $writer->terminate(BatchStatus::Completed);
+    }
+
+    public function testDeleteTemporaryFileWhenRenameFails(): void
+    {
+        $file = self::WRITE_DIR . '/temporary-cannot-rename-delete.csv';
+        \mkdir($file, 0777, true);
+
+        $writer = self::writer($file, PartialOutput::Delete, '.partial');
+
+        try {
+            $writer->terminate(BatchStatus::Completed);
+            self::fail('The file should not have been renamed');
+        } catch (RuntimeException $error) {
+            self::assertSame(\sprintf('Cannot rename %s.partial to %s.', $file, $file), $error->getMessage());
+        }
+
+        self::assertFileDoesNotExist($file . '.partial');
+    }
+
+    #[DataProvider('partialOutputs')]
+    public function testReleaseFileWhenInitializationFails(string $type, PartialOutput $onFailure): void
+    {
+        $file = self::WRITE_DIR . '/invalid-sheet-name-' . $onFailure->name . '.' . $type;
+        $streams = \count(\get_resources('stream'));
+
+        $writer = new FlatFileWriter(
+            filePath: new StaticValueParameterAccessor($file),
+            defaultSheet: 'invalid/name',
+            onFailure: $onFailure,
+        );
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
+
+        try {
+            $writer->initialize();
+            self::fail('The writer should have failed');
+        } catch (InvalidSheetNameException) {
+        }
+
+        self::assertCount($streams, \get_resources('stream'), 'Every file was closed');
+        if ($onFailure === PartialOutput::Keep) {
+            self::assertFileExists($file);
+        } else {
+            self::assertFileDoesNotExist($file);
+        }
+    }
+
+    public static function partialOutputs(): \Generator
+    {
+        foreach (['ods', 'xlsx'] as $type) {
+            yield [$type, PartialOutput::Keep];
+            yield [$type, PartialOutput::Delete];
+        }
     }
 
     public function testCannotDeleteFile(): void

@@ -101,6 +101,27 @@ final class RoutingWriterTest extends TestCase
         $usedWriter->assertWasTerminatedWith(BatchStatus::Failed);
     }
 
+    public function testTerminateEveryWriterWhenOneFails(): void
+    {
+        $failingWriter = new TestDebugWriter(new FailingComponent(terminate: true));
+        $otherWriter = new TestDebugWriter(new InMemoryWriter());
+        $writer = new RoutingWriter(new ClassMapFinder([DateTime::class => $failingWriter], $otherWriter));
+
+        $writer->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+        $writer->initialize();
+        $writer->write([new DateTime('2021-01-01'), '2021-01-01']);
+
+        try {
+            $writer->terminate(BatchStatus::Completed);
+            self::fail('The writer should have failed');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Cannot terminate with Completed', $error->getMessage());
+        }
+
+        $failingWriter->assertWasTerminatedWith(BatchStatus::Completed);
+        $otherWriter->assertWasTerminatedWith(BatchStatus::Failed);
+    }
+
     /**
      * Finder must return ItemProcessorInterface, otherwise an exception will be thrown.
      */

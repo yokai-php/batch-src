@@ -68,8 +68,6 @@ final class RoutingProcessor implements
         $processors = $this->processors;
         $this->processors = [];
 
-        foreach ($processors as $processor) {
-            $this->terminateElement($processor, $status);
-        }
+        $this->terminateElements($processors, $status, $this->jobExecution);
     }
 }
