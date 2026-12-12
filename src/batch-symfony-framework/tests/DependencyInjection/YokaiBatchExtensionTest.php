@@ -757,7 +757,7 @@ final class YokaiBatchExtensionTest extends TestCase
 
         self::assertArrayHasKey(AsJob::class, $container->getAttributeAutoconfigurators());
         self::assertSame(
-            [['job' => DummyJobWithName::NAME]],
+            [['job' => DummyJobWithName::NAME, 'attribute' => true]],
             $container->getDefinition(DummyJobWithName::class)->getTag('yokai_batch.job'),
         );
         self::assertSame(
@@ -789,6 +789,25 @@ final class YokaiBatchExtensionTest extends TestCase
 
         self::assertSame(
             [DummyJobWithName::NAME, DummyJobWithoutName::class, DummyJob::class],
+            $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
+        );
+    }
+
+    public function testJobAttributeWithManualTag(): void
+    {
+        $container = $this->createContainer(
+            ['ui' => ['enabled' => true]],
+            function (ContainerBuilder $container): void {
+                $container->register(DummyJobWithName::class, DummyJobWithName::class)
+                    ->setAutoconfigured(true);
+                $container->register('job.with.manual.tag', DummyJobWithName::class)
+                    ->setAutoconfigured(true)
+                    ->addTag('yokai_batch.job', ['job' => 'manual.name']);
+            },
+        );
+
+        self::assertSame(
+            [DummyJobWithName::NAME, 'manual.name'],
             $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
         );
     }

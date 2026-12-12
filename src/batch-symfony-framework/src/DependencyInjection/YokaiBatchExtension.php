@@ -89,7 +89,11 @@ final class YokaiBatchExtension extends Extension
         $container->registerAttributeForAutoconfiguration(
             AsJob::class,
             static function (ChildDefinition $definition, AsJob $attribute): void {
-                $definition->addTag('yokai_batch.job', $attribute->name !== null ? ['job' => $attribute->name] : []);
+                // the "attribute" marker gives precedence to the names of the tags added manually
+                $definition->addTag(
+                    'yokai_batch.job',
+                    $attribute->name !== null ? ['job' => $attribute->name, 'attribute' => true] : [],
+                );
             },
         );
 

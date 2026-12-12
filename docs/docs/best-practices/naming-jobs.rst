@@ -58,10 +58,13 @@ You can manually tag your jobs and specify the job name within the tag:
 .. literalinclude:: naming-jobs/symfony-manual-tag.php
    :language: php
 
+A name given in a tag takes precedence over the name of the ``#[AsJob]`` attribute.
+
 Alternatively, you can autoconfigure all services implementing ``JobInterface`` to be tagged.
 In this case, the job name will be the service ID (usually the FQCN):
 
 .. literalinclude:: naming-jobs/symfony-autowire-tag.yaml
    :language: yaml
 
-A job that also has a named ``#[AsJob]`` attribute is registered once, under the name of the attribute.
+A job that also has a name, from the ``#[AsJob]`` attribute or from another tag, is registered once, under that name:
+its service ID is not a name of the job.

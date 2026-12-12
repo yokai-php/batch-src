@@ -32,6 +32,13 @@ final class RegisterJobsCompilerPassTest extends TestCase
             ->addTag('yokai_batch.job')
             ->addTag('yokai_batch.job', ['job' => 'job.name.wins.over.service.id'])
             ->addTag('yokai_batch.job', ['job' => 'job.name.wins.over.service.id']);
+        $container->register('job.manual.and.attribute.tags', DummyJob::class)
+            ->addTag('yokai_batch.job')
+            ->addTag('yokai_batch.job', ['job' => 'job.attribute.name.loses', 'attribute' => true])
+            ->addTag('yokai_batch.job', ['job' => 'job.manual.name.wins']);
+        $container->register('job.attribute.tag', DummyJob::class)
+            ->addTag('yokai_batch.job')
+            ->addTag('yokai_batch.job', ['job' => 'job.attribute.name', 'attribute' => true]);
         $container->register('job.with.two.names', DummyJob::class)
             ->addTag('yokai_batch.job', ['job' => 'job.first.name'])
             ->addTag('yokai_batch.job', ['job' => 'job.second.name']);
@@ -51,6 +58,8 @@ final class RegisterJobsCompilerPassTest extends TestCase
                 'job.named.with.service.id',
                 'job.name.in.attribute',
                 'job.name.wins.over.service.id',
+                'job.manual.name.wins',
+                'job.attribute.name',
                 'job.first.name',
                 'job.second.name',
                 'job.with.parameter.class',
@@ -65,6 +74,8 @@ final class RegisterJobsCompilerPassTest extends TestCase
         self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.named.with.service.id'));
         self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.name.in.attribute'));
         self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.name.wins.over.service.id'));
+        self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.manual.name.wins'));
+        self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.attribute.name'));
         self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.first.name'));
         self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.second.name'));
         self::assertInstanceOf(DummyJob::class, $this->getJob($container, 'job.with.parameter.class'));
@@ -72,6 +83,9 @@ final class RegisterJobsCompilerPassTest extends TestCase
         self::assertNull($this->getJob($container, 'job.named.with.tag.attribute'));
         self::assertNull($this->getJob($container, 'job.unnamed.and.named.tags'));
         self::assertNull($this->getJob($container, 'job.with.two.names'));
+        self::assertNull($this->getJob($container, 'job.attribute.name.loses'));
+        self::assertNull($this->getJob($container, 'job.manual.and.attribute.tags'));
+        self::assertNull($this->getJob($container, 'job.attribute.tag'));
     }
 
     public function testDuplicatedName(): void
@@ -117,6 +131,35 @@ final class RegisterJobsCompilerPassTest extends TestCase
             'Service "not.a.job" is tagged "yokai_batch.job", but its class "stdClass" does not implement "'
             . JobInterface::class . '".',
         );
+
+        (new RegisterJobsCompilerPass())->process($container);
+    }
+
+    public function testNotAJobInParentDefinition(): void
+    {
+        $container = $this->createContainer();
+        $container->register('not.a.job.parent', \stdClass::class)
+            ->setAbstract(true);
+        $container->setDefinition('not.a.job', new ChildDefinition('not.a.job.parent'))
+            ->addTag('yokai_batch.job');
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage(
+            'Service "not.a.job" is tagged "yokai_batch.job", but its class "stdClass" does not implement "'
+            . JobInterface::class . '".',
+        );
+
+        (new RegisterJobsCompilerPass())->process($container);
+    }
+
+    public function testEmptyName(): void
+    {
+        $container = $this->createContainer();
+        $container->register('job.without.name', DummyJob::class)
+            ->addTag('yokai_batch.job', ['job' => '']);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Service "job.without.name" is tagged "yokai_batch.job" with an empty job name.');
 
         (new RegisterJobsCompilerPass())->process($container);
     }

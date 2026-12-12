@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass;
 
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\ServiceLocatorTagPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -52,11 +53,21 @@ final class RegisterJobsCompilerPass implements CompilerPassInterface
 
     /**
      * A service must implement {@see JobInterface} to be registered as a job.
-     * When its class is not known yet (a child definition, a factory without class), the check is skipped.
+     * The class of a child definition is looked for in its parents.
+     * When the class is not known (a factory without class), the check is skipped.
      */
     private function assertIsJob(ContainerBuilder $container, string $serviceId): void
     {
-        $class = $container->getParameterBag()->resolveValue($container->findDefinition($serviceId)->getClass());
+        $definition = $container->findDefinition($serviceId);
+        while (
+            $definition instanceof ChildDefinition
+            && $definition->getClass() === null
+            && $container->hasDefinition($definition->getParent())
+        ) {
+            $definition = $container->getDefinition($definition->getParent());
+        }
+
+        $class = $container->getParameterBag()->resolveValue($definition->getClass());
         $reflection = \is_string($class) ? $container->getReflectionClass($class, false) : null;
         if ($reflection === null || \is_a($reflection->getName(), JobInterface::class, true)) {
             return;
@@ -71,9 +82,10 @@ final class RegisterJobsCompilerPass implements CompilerPassInterface
     }
 
     /**
-     * The names come from the "job" attribute of the tags (set by the {@see AsJob} attribute, or manually).
-     * A tag without name (the autoconfiguration of every {@see JobInterface} for instance)
-     * is ignored when the service has a named one, and the job is named after the service id otherwise.
+     * The names come from the "job" attribute of the tags, in this order of precedence:
+     * - the tags added manually;
+     * - the tag added by the {@see AsJob} attribute (marked with an "attribute" attribute);
+     * - the service id, when no tag has a name (the autoconfiguration of every {@see JobInterface} for instance).
      *
      * @param array<mixed> $tags
      *
@@ -81,13 +93,29 @@ final class RegisterJobsCompilerPass implements CompilerPassInterface
      */
     private function getJobNames(string $serviceId, array $tags): array
     {
-        $names = [];
+        $manualNames = [];
+        $attributeNames = [];
         foreach ($tags as $attributes) {
-            if (\is_array($attributes) && isset($attributes['job']) && \is_string($attributes['job'])) {
-                $names[] = $attributes['job'];
+            if (!\is_array($attributes) || !isset($attributes['job']) || !\is_string($attributes['job'])) {
+                continue;
+            }
+
+            if ($attributes['job'] === '') {
+                throw new LogicException(\sprintf(
+                    'Service "%s" is tagged "yokai_batch.job" with an empty job name.',
+                    $serviceId,
+                ));
+            }
+
+            if (($attributes['attribute'] ?? false) === true) {
+                $attributeNames[] = $attributes['job'];
+            } else {
+                $manualNames[] = $attributes['job'];
             }
         }
 
-        return $names !== [] ? \array_values(\array_unique($names)) : [$serviceId];
+        $names = $manualNames !== [] ? $manualNames : ($attributeNames !== [] ? $attributeNames : [$serviceId]);
+
+        return \array_values(\array_unique($names));
     }
 }
