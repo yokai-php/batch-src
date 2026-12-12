@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Storage;
 
+use Yokai\Batch\Exception\CannotDeleteLogsException;
+use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\JobExecution;
 
 /**
@@ -38,6 +40,10 @@ interface QueryableJobExecutionStorageInterface extends ListableJobExecutionStor
      * Delete all job executions matching the given query, and their logs.
      * Note: limit and offset from the query are ignored — all matching executions are deleted.
      * See {@see JobExecutionStorageInterface::remove()} for how the logs are deleted.
+     *
+     * @throws CannotRemoveJobExecutionException When an execution or its logs cannot be removed,
+     *                                           by storages removing executions one by one
+     * @throws CannotDeleteLogsException When logs cannot be deleted, by storages deleting executions in bulk
      */
     public function purge(Query $query): void;
 }

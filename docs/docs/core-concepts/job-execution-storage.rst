@@ -151,6 +151,14 @@ If logs cannot be deleted, the execution stays: fix the cause, then remove it ag
    The ``InMemoryJobExecutionStorage``, made for tests, keeps the job execution objects:
    removing an execution does not delete its logs.
 
+The ``DoctrineDBALJobExecutionStorage`` purges with a single ``DELETE`` query, after having deleted the logs:
+
+* an execution that starts to match the query in the meantime (a job execution that ends,
+  when you purge by status) is deleted with the others, but its logs are not:
+  prefer purging old executions, by start or end time;
+* to find the logs to delete, the database reads the logs column of every matching execution,
+  even when it contains the logs themselves (with the in-memory logger).
+
 What types of storages exist?
 ------------------------------------------------------------
 

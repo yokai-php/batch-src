@@ -62,6 +62,11 @@ final class DoctrineDBALJobExecutionStorage implements
      */
     private const MAX_LOGS_REFERENCE_LENGTH = 255;
 
+    /**
+     * Number of logs references read at once when purging.
+     */
+    private const PURGE_BATCH_SIZE = 1000;
+
     private readonly Connection $connection;
     private readonly string $table;
     private JobExecutionRowNormalizer $normalizer;
@@ -133,6 +138,11 @@ final class DoctrineDBALJobExecutionStorage implements
         }
     }
 
+    /**
+     * Remove the execution, after its logs.
+     * The logs are deleted even when the execution is not stored (anymore):
+     * the storage does not check that a row exists before.
+     */
     public function remove(JobExecution $execution): void
     {
         try {
@@ -203,29 +213,44 @@ final class DoctrineDBALJobExecutionStorage implements
         return $result;
     }
 
+    /**
+     * Delete the logs of the matching executions, then the executions with a single query.
+     * Logs references are read by batches, ordered by id, so they are never all loaded in memory.
+     *
+     * Limits:
+     * - an execution that starts to match the query while the logs are deleted (a job execution that ends,
+     *   when purging by status) is deleted with the others, but its logs are not;
+     * - the database computes the length of the logs column of every matching row,
+     *   even when it contains the logs themselves (with the in-memory logger).
+     */
     public function purge(Query $query): void
     {
         // Logs first: if some cannot be deleted, the job executions stay, and the purge can be tried again.
         $qb = $this->connection->createQueryBuilder();
-        $qb->select('logs')
+        $qb->select('id', 'logs')
             ->from($this->table);
         [$queryParameters, $queryTypes] = $this->addWheres($query, $qb);
         $qb->andWhere($qb->expr()->isNotNull('logs'))
             ->andWhere($qb->expr()->lte(
                 $this->connection->getDatabasePlatform()->getLengthExpression('logs'),
                 (string)self::MAX_LOGS_REFERENCE_LENGTH,
-            ));
+            ))
+            ->andWhere($qb->expr()->gt('id', ':lastId'))
+            ->orderBy('id', 'asc')
+            ->setMaxResults(self::PURGE_BATCH_SIZE);
+        $queryTypes['lastId'] = Types::STRING;
 
-        $statement = $this->connection->executeQuery($qb->getSQL(), $queryParameters, $queryTypes);
-
-        try {
-            while (($logsReference = $statement->fetchOne()) !== false) {
-                /** @var string $logsReference */
-                $this->loggerFactory->delete($logsReference);
+        $lastId = '';
+        do {
+            $queryParameters['lastId'] = $lastId;
+            /** @var list<array{id: string, logs: string}> $rows */
+            $rows = $this->connection->executeQuery($qb->getSQL(), $queryParameters, $queryTypes)
+                ->fetchAllAssociative();
+            foreach ($rows as $row) {
+                $this->loggerFactory->delete($row['logs']);
+                $lastId = $row['id'];
             }
-        } finally {
-            $statement->free();
-        }
+        } while (\count($rows) === self::PURGE_BATCH_SIZE);
 
         // Then every job execution, with a single query.
         $qb = $this->connection->createQueryBuilder();

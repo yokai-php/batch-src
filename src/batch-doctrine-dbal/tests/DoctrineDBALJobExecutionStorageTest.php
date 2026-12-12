@@ -819,7 +819,9 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage->purge((new QueryBuilder())->jobs(['import'])->getQuery());
 
         // one deletion per root job execution, logs contents are not loaded
-        self::assertSame(['456.log', '789.log'], $logs->deleted);
+        $deleted = $logs->deleted;
+        \sort($deleted);
+        self::assertSame(['456.log', '789.log'], $deleted);
         self::assertExecutions([['export', '123']], $storage->query((new QueryBuilder())->getQuery()));
         // job executions are still deleted with a single query
         $deletes = \array_filter(
@@ -827,6 +829,31 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
             fn(string $sql) => \str_starts_with(\strtoupper($sql), 'DELETE'),
         );
         self::assertCount(1, $deletes);
+    }
+
+    public function testPurgeReadsLogsReferencesByBatches(): void
+    {
+        $queries = $this->recordQueries();
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(loggerFactory: $logs);
+        $storage->setup();
+        $expected = [];
+        for ($i = 1; $i <= 1001; $i++) {
+            $id = \sprintf('%04d', $i);
+            $storage->store(self::createRootWithLogs($id, 'import', "$id.log"));
+            $expected[] = "$id.log";
+        }
+        $queries->exchangeArray([]);
+
+        $storage->purge((new QueryBuilder())->getQuery());
+
+        self::assertSame($expected, $logs->deleted);
+        self::assertSame(0, $storage->count((new QueryBuilder())->getQuery()));
+        $selects = \array_filter(
+            $queries->getArrayCopy(),
+            fn(string $sql) => \str_starts_with(\strtoupper($sql), 'SELECT'),
+        );
+        self::assertCount(2 + 1, $selects); // 2 batches of logs references, then the count
     }
 
     public function testPurgeWhenLogsCannotBeDeleted(): void

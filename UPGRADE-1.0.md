@@ -203,7 +203,8 @@ public function delete(string $logsReference): void;
 - Logs that do not exist (anymore) are not an error.
 - Logs that exist but cannot be deleted make the removal fail (`CannotRemoveJobExecutionException` from `remove()`,
   `CannotDeleteLogsException` from the `purge()` of the DBAL storage): the job executions stay, and the removal
-  can be tried again.
+  can be tried again. `QueryableJobExecutionStorageInterface::purge()` declares both exceptions, which extend
+  `Yokai\Batch\Exception\RuntimeException`.
 
 **Action required** if you implemented `JobExecutionLoggerFactoryInterface` while testing 1.x: add `delete()`.
 It does nothing for logs that are already gone, ignores a reference that designates no logs of your factory,
