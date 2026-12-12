@@ -43,6 +43,7 @@ use Yokai\Batch\Warning;
  *     startTime: string|null,
  *     endTime: string|null,
  *     launchedAt: string|null,
+ *     stopRequestedAt?: string|null,
  *     summary: array<string, mixed>,
  *     failures: list<FailureData>,
  *     warnings: list<WarningData>,
@@ -107,6 +108,7 @@ final class JsonJobExecutionSerializer implements JobExecutionSerializerInterfac
             'startTime' => $this->dateToString($jobExecution->getStartTime()),
             'endTime' => $this->dateToString($jobExecution->getEndTime()),
             'launchedAt' => $this->dateToString($jobExecution->getLaunchedAt()),
+            'stopRequestedAt' => $this->dateToString($jobExecution->getStopRequestedAt()),
             'summary' => $jobExecution->getSummary()->all(),
             'failures' => \array_map([$this, 'failureToArray'], $jobExecution->getFailures()),
             'warnings' => \array_map([$this, 'warningToArray'], $jobExecution->getWarnings()),
@@ -142,6 +144,8 @@ final class JsonJobExecutionSerializer implements JobExecutionSerializerInterfac
         $jobExecution->setStartTime($this->stringToDate($jobExecutionData['startTime']));
         $jobExecution->setEndTime($this->stringToDate($jobExecutionData['endTime']));
         $jobExecution->setLaunchedAt($this->stringToDate($jobExecutionData['launchedAt']));
+        // Absent from the executions serialized before 1.0
+        $jobExecution->setStopRequestedAt($this->stringToDate($jobExecutionData['stopRequestedAt'] ?? null));
 
         foreach ($jobExecutionData['failures'] as $failureData) {
             $jobExecution->addFailure($this->failureFromArray($failureData), false);

@@ -10,6 +10,7 @@ return [
     'startTime' => null,
     'endTime' => null,
     'launchedAt' => null,
+    'stopRequestedAt' => null,
     'summary' => [],
     'failures' => [],
     'warnings' => [],
