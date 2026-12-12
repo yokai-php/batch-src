@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch;
 
+use Yokai\Batch\Job\JobExecutionStopper;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 
@@ -24,8 +25,8 @@ enum BatchStatus: int
     case Running = 2;
 
     /**
-     * Something has stopped the job execution.
-     * (not used yet)
+     * The job execution was stopped before its end, usually on request (see {@see JobExecutionStopper}):
+     * it stopped at a safe point, or it was stopped before it started.
      */
     case Stopped = 3;
 
@@ -69,5 +70,23 @@ enum BatchStatus: int
     public function isExecutable(): bool
     {
         return $this === self::Pending;
+    }
+
+    /**
+     * The rank of this status when a job execution changes status: a status never replaces one of higher precedence
+     * (see {@see JobExecution::setStatus()}).
+     * Unlike the value, which never changes as it is stored, a job execution that was stopped is not completed,
+     * and an error wins over everything: Pending, Running, Completed, Stopped, Abandoned, Failed.
+     */
+    public function precedence(): int
+    {
+        return match ($this) {
+            self::Pending => 1,
+            self::Running => 2,
+            self::Completed => 3,
+            self::Stopped => 4,
+            self::Abandoned => 5,
+            self::Failed => 6,
+        };
     }
 }
