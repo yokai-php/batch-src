@@ -54,12 +54,15 @@ final class TransformingWriter implements
             try {
                 $transformedItems->add($index, $this->processor->process($item));
             } catch (SkipItemException $exception) {
-                $this->jobExecution->getLogger()->debug(
-                    \sprintf('Skipping item in writer transformation %s.', $index),
-                    $exception->getContext() + ['item' => $exception->getItem()],
-                );
-
+                // The item is never logged. Without a cause, this line is the only mention of the item;
+                // with a cause, the warning it leaves mentions the item, and this line only carries the context given
                 $cause = $exception->getCause();
+                if ($cause === null || $exception->getContext() !== []) {
+                    $this->jobExecution->getLogger()->debug(
+                        \sprintf('Skipping item in writer transformation %s.', $index),
+                        $exception->getContext(),
+                    );
+                }
                 if ($cause !== null) {
                     $cause->report($this->jobExecution, $index, $exception->getItem());
                 }

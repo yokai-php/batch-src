@@ -76,9 +76,12 @@ final class ItemJobTest extends TestCase
         self::assertSame(9, $execution->getSummary()->get('write'), '9 items were write');
 
         $logs = $execution->getLogger()->getLogsContent();
-        self::assertStringContainsString('DEBUG: Skipping item 9. {"context":"phpunit","item":10}', $logs);
-        self::assertStringContainsString('DEBUG: Skipping item 10. {"context":"phpunit","item":11}', $logs);
-        self::assertStringContainsString('DEBUG: Skipping item 11. {"context":"phpunit","item":12}', $logs);
+        self::assertStringContainsString('DEBUG: Skipping item 9. {"context":"phpunit"}', $logs);
+        self::assertStringContainsString('WARNING: Item is greater than 9 got 10 on item 9. []', $logs);
+        self::assertStringContainsString('DEBUG: Skipping item 10. {"context":"phpunit"}', $logs);
+        self::assertStringContainsString('WARNING: Item is greater than 9 got 11 on item 10. []', $logs);
+        self::assertStringContainsString('DEBUG: Skipping item 11. {"context":"phpunit"}', $logs);
+        self::assertStringContainsString('WARNING: Item is greater than 9 got 12 on item 11. []', $logs);
 
         $warnings = $execution->getWarnings();
         self::assertCount(3, $warnings);
@@ -146,6 +149,53 @@ final class ItemJobTest extends TestCase
             }
         }
         self::assertStringEndsWith("\n…", $warnings[10]->getContext()['trace']);
+
+        // Each skipped item is mentioned in one short line, without the item nor the trace
+        $logs = $execution->getLogger()->getLogsContent();
+        self::assertSame(10000, \substr_count($logs, 'WARNING: An error occurred on item '));
+        self::assertStringContainsString('WARNING: An error occurred on item 9999. []', $logs);
+        self::assertStringNotContainsString('SKU-', $logs);
+        self::assertStringNotContainsString('#0 ', $logs);
+        self::assertStringNotContainsString('DEBUG', $logs);
+        self::assertLessThan(10000 * 80, \strlen($logs));
+    }
+
+    public function testLogsOfSkippedItems(): void
+    {
+        $invalidUtf8 = "\xB1\x31";
+        $job = new ItemJob(
+            10,
+            new StaticIterableReader(['a' => 'just', 'b' => 'just-context', 'c' => 'error', 'd' => 'warning', 'e' => 'warning-context']),
+            new CallbackProcessor(fn(string $item) => throw match ($item) {
+                'just' => SkipItemException::justSkip([$item, $invalidUtf8]),
+                'just-context' => SkipItemException::justSkip([$item, $invalidUtf8], ['reason' => 'duplicate']),
+                'error' => SkipItemException::onError([$item, $invalidUtf8], new RuntimeException('Boom')),
+                'warning' => SkipItemException::withWarning([$item, $invalidUtf8], 'Weird item.'),
+                default => SkipItemException::withWarning([$item, $invalidUtf8], 'Weird item.', ['reason' => 'weird']),
+            }),
+            new InMemoryWriter(),
+            new NullJobExecutionStorage(),
+        );
+        $job->execute($execution = self::execution());
+
+        self::assertSame(5, $execution->getSummary()->get('skipped'));
+        $logs = \array_map(
+            fn(string $line) => \substr($line, \strpos($line, ']') + 2),
+            [...$execution->getLogger()->getLogs()],
+        );
+        self::assertSame(
+            [
+                // Skipped without a cause: the debug line is the only mention of the item
+                'DEBUG: Skipping item a. []',
+                'DEBUG: Skipping item b. {"reason":"duplicate"}',
+                // Skipped with a cause: the warning is mentioned, the debug line only carries the context given
+                'WARNING: An error occurred on item c. []',
+                'WARNING: Weird item on item d. []',
+                'DEBUG: Skipping item e. {"reason":"weird"}',
+                'WARNING: Weird item on item e. []',
+            ],
+            $logs,
+        );
     }
 
     public function testRepresentingAnItemNeverFailsTheJob(): void

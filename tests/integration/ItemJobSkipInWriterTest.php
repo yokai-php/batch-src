@@ -76,7 +76,7 @@ final class ItemJobSkipInWriterTest extends JobTestCase
         self::assertSame('Order is disputed', $warnings[0]->getMessage());
         self::assertSame('ORD-250', $warnings[0]->getContext()['itemIndex']);
         self::assertStringContainsString(
-            'Skipping item in writer transformation ORD-250.',
+            'WARNING: Order is disputed on item ORD-250. []',
             $jobExecution->getLogger()->getLogsContent(),
         );
 
