@@ -1086,7 +1086,7 @@ What changes:
 | arrays in the context are kept as is | with the default policy, they are encoded in JSON: `violations` of the validator bridge, `headers` and `row` of the OpenSpout `FlatFileReader`, `identity` of the `DoctrineDBALUpsertWriter` |
 | strings in the context are kept as is | with the default policy, they are truncated to 1,024 bytes (except the `trace`), and invalid UTF-8 bytes are replaced |
 | `context['trace']` of `onError()` is always there | it is reduced from the 11th error, and absent from the 1,001st |
-| the warning is logged with its whole context | it is logged with the context kept, and only with its `itemIndex` when it is only counted |
+| the warning is logged with its whole context | it is logged as a short mention, without its context, kept or not (see [the next section](#warnings-and-skipped-items-are-logged-as-a-short-mention-breaking)) |
 | the summary has no `warnings` key | `warnings` holds the number of warnings added (`countWarnings()`): the key is reserved |
 | `getWarnings()` returns the instances given to `addWarning()` | it returns copies, built as the policy decides, even in full: compare their message and context, not the instances |
 | `yokai:batch:run` exits with `2` when warnings were kept | it exits with `2` when warnings were added, kept or not |
@@ -1125,7 +1125,7 @@ New classes and methods:
   and `JobExecutionAccessor` gives a job execution read from the storage the warning policy of its job;
 - `JobExecution::createRoot()` accepts a warning policy (new optional last argument); child executions use the one of
   their parent; `getWarningPolicy()` and `setWarningPolicy()`;
-- `JobExecution::countWarnings()`, `countAllWarnings()`, `describeSkippedItem()` and `restoreWarning()`;
+- `JobExecution::countWarnings()`, `countAllWarnings()` and `describeSkippedItem()`;
 - `Warning::getItemIndex()`, `sanitized()` and `reduced()`.
 
 **Action required** for your own skip causes (`SkipItemCauseInterface`) that put the item in a warning:
@@ -1133,6 +1133,61 @@ build the context with `$execution->describeSkippedItem($index, $item)`, which r
 representation, only computed when the warning is kept. An item put in the context anyway is replaced by its
 representation when it is an object.
 
-**Action required** for your own storages or serializers: put the warnings back with
-`$execution->restoreWarning($warning)` instead of `$execution->addWarning($warning, false)`, which now counts the
-warning and applies the policy. The number of warnings is restored with the summary.
+**Action required** for your own storages or serializers: put the warnings back with the `warnings` argument of
+`JobExecution::createRoot()` or `createChild()` instead of `$execution->addWarning($warning, false)`: `addWarning()`
+counts the warning and applies the policy, and has no `$log` argument anymore (see the next section).
+The number of warnings is restored with the summary.
+
+### Warnings and skipped items are logged as a short mention (BREAKING)
+
+A warning was logged with its whole context: the item and, for `SkipItemException::onError()`, the trace of the
+exception were kept twice, in the warning and in the logs. The item job also logged every skipped item at the `debug`
+level, with the item. With the logs kept in memory (the default), 20,000 items skipped on error added 24 MB of logs,
+stored again after each batch.
+
+Now the logs mention each warning in one short line, and the details stay in the job execution, as for failures:
+
+```text
+Before: [warning] An error occurred. {"itemIndex":120,"item":{"sku":"SKU-00000120",…},"trace":"#0 …"}
+After:  [warning] An error occurred on item 120.
+```
+
+What changes:
+
+| Before | After |
+|--------|-------|
+| `addWarning()` logs the message of the warning with its context | it logs the message, without context, followed by the index of the item when the warning is about one (`Warning::getItemIndex()`): `An error occurred.` becomes `An error occurred on item 120.` |
+| `ItemJob` logs every skipped item, `Skipping item <index>.`, with your context and the item | the line has your context only, never the item, and is written only for `SkipItemException::justSkip()` or when you gave a context: otherwise, the line of the warning mentions the item |
+| `TransformingWriter` logs `Skipping item in writer transformation <index>.` the same way | same change |
+| `addWarning(Warning $warning, bool $log = true)` | `addWarning(Warning $warning)`: the warning is always logged |
+| `addFailure(Failure $failure, bool $log = true)` | `addFailure(Failure $failure)`: the message of the failure is always logged |
+| `addFailureException(Throwable $exception, array $parameters = [], bool $log = true)` | `addFailureException(Throwable $exception, array $parameters = [])` |
+| `addFailure($failure, false)` and `addWarning($warning, false)` put back what a storage read | `JobExecution::createRoot()` and `createChild()` accept the `failures` and `warnings` read (two new optional last arguments), and log nothing |
+| the `league/flysystem` jobs (`CopyFilesJob`, `MoveFilesJob`, `DeleteFilesJob`) and `FileFoundScheduler` log their own error line for a failure | they also log the message of the failure, as `addFailureException()` always does |
+
+**Action required** if you read the details of warnings in the logs (the item, the trace of the exception):
+read them from the job execution, with `$execution->getWarnings()`, or in the user interface of the Symfony bundle.
+
+**Action required** if you call `addWarning()`, `addFailure()` or `addFailureException()` with the `$log` argument:
+remove it. To put back the failures and warnings of a job execution you read from a storage, without logging them:
+
+```diff
+-$execution = JobExecution::createRoot($id, $jobName, $logger, $status, $parameters, $summary);
+-foreach ($failures as $failure) {
+-    $execution->addFailure($failure, false);
+-}
+-foreach ($warnings as $warning) {
+-    $execution->addWarning($warning, false);
+-}
++$execution = JobExecution::createRoot(
++    $id,
++    $jobName,
++    $logger,
++    $status,
++    $parameters,
++    $summary,
++    failures: $failures,
++    warnings: $warnings,
++);
++$child = JobExecution::createChild($execution, $childName, $status, $parameters, $summary, $failures, $warnings);
+```

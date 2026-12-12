@@ -25,8 +25,9 @@ There are 3 static constructors, depending on what you want to leave on the job 
 * ``SkipItemException::withWarning()``: something seems weird with this item, a warning with your message is added.
 * ``SkipItemException::onError()``: an error occurred, a warning describing the exception is added.
 
-Each of them accepts an optional ``$context`` array, that is only sent to the job execution logger
-(at the ``debug`` level) along with the skipped item.
+Each of them accepts an optional ``$context`` array, that is only sent to the job execution logger,
+at the ``debug`` level (``Skipping item 120.``, with your context).
+The item itself is never logged.
 
 .. literalinclude:: error-handling/skip-items.php
    :language: php
@@ -58,8 +59,14 @@ Then, depending on the constructor used, the item job leaves more information on
    Its context contains ``itemIndex``, ``item``, and the ``class``, ``message``, ``code`` and ``trace``
    of the exception you provided.
 
-Warnings are also sent to the job execution logger, and do not change the status of the job execution:
-a job that skipped items is still ``Completed``.
+Warnings do not change the status of the job execution: a job that skipped items is still ``Completed``.
+
+Each warning is also mentioned in one line of the job execution logger, at the ``warning`` level:
+its message, followed by the index of the item (``An error occurred on item 120.``).
+The context of the warning, with the item and the exception, is not logged: read it from the job execution,
+or in the user interface of the :doc:`Symfony bundle </bridges/symfony-framework>`.
+An item skipped with ``justSkip()`` leaves no warning: it is mentioned by the ``debug`` line only
+(see :ref:`what is in the logs of a job execution <job-execution-logs>`).
 
 Every warning is counted, but the job execution does not keep every warning in full:
 by default, the first 1,000 warnings are kept with a reduced context, the following ones are only counted,

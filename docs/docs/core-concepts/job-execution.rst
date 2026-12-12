@@ -23,6 +23,9 @@ What kind of information does it hold?
 * ``JobExecution::$logger``: The associated logger
 * ``JobExecution::$childExecutions``: Some child execution
 
+The failures and the warnings are also mentioned in the logs, in one short line each:
+their details are only kept in the job execution (see :ref:`what is in the logs <job-execution-logs>`).
+
 The dates come from a :doc:`clock </core-concepts/clock>`.
 ``JobExecution::getDuration()`` returns the time between the start and the end, or ``null`` until the job execution has ended.
 
