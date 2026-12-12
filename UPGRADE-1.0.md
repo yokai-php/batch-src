@@ -299,6 +299,20 @@ templates.
 +        templating: bootstrap5 # or remove the line: this is the default
 ```
 
+The same goes for the long form, used to configure your own base template:
+
+```diff
+ yokai_batch:
+     ui:
+         templating:
+-            prefix: '@YokaiBatch/bootstrap4'
++            prefix: '@YokaiBatch/bootstrap5'
+             base_template: 'admin/layout.html.twig'
+```
+
+The bundle rejects the `bootstrap4` shortcut and the `@YokaiBatch/bootstrap4` prefix with an error that points
+to this guide.
+
 The bundle still ships no assets: your base template must load Bootstrap 5.2 or later, both its CSS and
 `bootstrap.bundle.js` (the job execution page uses its tabs).
 Font Awesome is no longer needed: the templates use no icon, and every button has a label.
@@ -318,24 +332,40 @@ move them to `templates/bundles/YokaiBatchBundle/bootstrap5/`, replace `@YokaiBa
 | `<div class="nav-tabs-custom">` around the tabs | removed: tabs are direct children of `.job-show` |
 | `<i class="fa fa-…">` in buttons | removed |
 
-To keep the Bootstrap 4 rendering, copy the
-[last `bootstrap4` templates](https://github.com/yokai-php/batch-src/tree/c08fbcf754c822f6b7ecb17195b44c5d8d140fb8/src/batch-symfony-framework/src/Resources/views/bootstrap4)
-into your application, for instance to `templates/batch/bootstrap4/`,
-replace `@YokaiBatch/bootstrap4/` with `batch/bootstrap4/` in these templates, and configure the prefix.
-The 0.8 templates do not work with 1.0: they read `BatchStatus` constants, which are gone.
-New UI features only come to the `bootstrap5` templates.
+Overrides written for 0.8 must also follow the [`BatchStatus` enum change](#batchstatus-is-now-a-backed-enum-breaking):
+in `_status.html.twig` for instance, compare `execution.status.name` with case names (`'Pending'`, `'Failed'`…)
+instead of `constant('PENDING', execution.status)` and `execution.status.value`, and translate
+`execution.status.name|lower` instead of `execution.status|lower`.
+
+To keep the Bootstrap 4 rendering:
+
+1. copy the
+   [last `bootstrap4` templates](https://github.com/yokai-php/batch-src/tree/c08fbcf754c822f6b7ecb17195b44c5d8d140fb8/src/batch-symfony-framework/src/Resources/views/bootstrap4)
+   into your application, for instance to `templates/batch/bootstrap4/`
+   (the 0.8 templates do not work with 1.0: they read `BatchStatus` constants, which are gone);
+2. replace `@YokaiBatch/bootstrap4/` with `batch/bootstrap4/` in these templates;
+3. merge your overrides from `templates/bundles/YokaiBatchBundle/bootstrap4/`, job name dedicated templates
+   included, into `templates/batch/bootstrap4/`: the bundle override directory is no longer read;
+4. keep `bootstrap_4_layout.html.twig` in your `twig.form_themes`: these templates do not set the form theme
+   of the filter;
+5. configure the prefix:
 
 ```yaml
 yokai_batch:
     ui:
         templating:
             prefix: 'batch/bootstrap4'
+            base_template: 'base.html.twig' # or your own base template
 ```
+
+New UI features only come to the `bootstrap5` templates.
 
 #### `sonata` is renamed `sonata4`
 
 The `sonata` shortcut of the `ui.templating` option is renamed after the SonataAdminBundle major version it
-supports, so that templatings for the next versions can come next to it. There is no `sonata` alias.
+supports, so that templatings for the next versions can come next to it. There is no `sonata` alias:
+the bundle rejects the `sonata` shortcut and the `@YokaiBatch/sonata` prefix with an error that points
+to this guide.
 
 ```diff
  yokai_batch:

@@ -264,11 +264,32 @@ final class Configuration implements ConfigurationInterface
                                 $value = match ($value) {
                                     'bootstrap5' => ['prefix' => '@YokaiBatch/bootstrap5', 'service' => null],
                                     'sonata4' => ['service' => SonataAdminTemplating::class, 'prefix' => null],
+                                    'bootstrap4' => throw new \InvalidArgumentException(
+                                        'The "bootstrap4" templating was removed in 1.0: use "bootstrap5",'
+                                        . ' or copy the templates into your application (see UPGRADE-1.0.md).',
+                                    ),
+                                    'sonata' => throw new \InvalidArgumentException(
+                                        'The "sonata" templating was renamed "sonata4" in 1.0 (see UPGRADE-1.0.md).',
+                                    ),
                                     default => throw new \InvalidArgumentException(\sprintf(
                                         'Unknown templating shortcut "%s", expected one of "bootstrap5", "sonata4".',
                                         $value,
                                     )),
                                 };
+                            }
+
+                            $prefix = \is_string($value['prefix'] ?? null) ? \rtrim($value['prefix'], '/') : null;
+                            if ($prefix === '@YokaiBatch/bootstrap4') {
+                                throw new \InvalidArgumentException(
+                                    'The "@YokaiBatch/bootstrap4" templates were removed in 1.0: use "@YokaiBatch/bootstrap5",'
+                                    . ' or copy the templates into your application (see UPGRADE-1.0.md).',
+                                );
+                            }
+                            if ($prefix === '@YokaiBatch/sonata') {
+                                throw new \InvalidArgumentException(
+                                    'The "@YokaiBatch/sonata" templates were moved to "@YokaiBatch/sonata4" in 1.0:'
+                                    . ' use the "sonata4" templating (see UPGRADE-1.0.md).',
+                                );
                             }
 
                             if (!isset($value['service']) && !isset($value['prefix'])) {

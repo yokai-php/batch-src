@@ -322,10 +322,12 @@ You can also configure the name of the base template for the root views of that 
     yokai_batch:
       ui:
         templating:
+          prefix: '@YokaiBatch/bootstrap5'
           base_template: 'layout.html.twig'
 
 .. note::
    With this configuration, the template base view will be ``layout.html.twig``.
+   The ``prefix`` is required next to ``base_template``.
 
 If these are not enough, or if you need to add more variables to context, you can configure a service:
 

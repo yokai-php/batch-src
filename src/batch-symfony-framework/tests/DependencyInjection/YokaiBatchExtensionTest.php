@@ -499,11 +499,40 @@ final class YokaiBatchExtensionTest extends TestCase
 
     public static function errors(): \Generator
     {
-        foreach (['unknown', 'bootstrap4', 'sonata'] as $shortcut) {
-            yield 'Templating : Unknown shortcut "' . $shortcut . '"' => [
-                ['ui' => ['enabled' => true, 'templating' => $shortcut]],
+        yield 'Templating : Unknown shortcut' => [
+            ['ui' => ['enabled' => true, 'templating' => 'unknown']],
+            new \InvalidArgumentException(
+                'Unknown templating shortcut "unknown", expected one of "bootstrap5", "sonata4".',
+            ),
+        ];
+        yield 'Templating : Removed "bootstrap4" shortcut' => [
+            ['ui' => ['enabled' => true, 'templating' => 'bootstrap4']],
+            new \InvalidArgumentException(
+                'The "bootstrap4" templating was removed in 1.0: use "bootstrap5",'
+                . ' or copy the templates into your application (see UPGRADE-1.0.md).',
+            ),
+        ];
+        yield 'Templating : Renamed "sonata" shortcut' => [
+            ['ui' => ['enabled' => true, 'templating' => 'sonata']],
+            new \InvalidArgumentException(
+                'The "sonata" templating was renamed "sonata4" in 1.0 (see UPGRADE-1.0.md).',
+            ),
+        ];
+        foreach (['@YokaiBatch/bootstrap4', '@YokaiBatch/bootstrap4/'] as $prefix) {
+            yield 'Templating : Removed "' . $prefix . '" prefix' => [
+                ['ui' => ['enabled' => true, 'templating' => ['prefix' => $prefix, 'base_template' => 'admin.html.twig']]],
                 new \InvalidArgumentException(
-                    'Unknown templating shortcut "' . $shortcut . '", expected one of "bootstrap5", "sonata4".',
+                    'The "@YokaiBatch/bootstrap4" templates were removed in 1.0: use "@YokaiBatch/bootstrap5",'
+                    . ' or copy the templates into your application (see UPGRADE-1.0.md).',
+                ),
+            ];
+        }
+        foreach (['@YokaiBatch/sonata', '@YokaiBatch/sonata/'] as $prefix) {
+            yield 'Templating : Moved "' . $prefix . '" prefix' => [
+                ['ui' => ['enabled' => true, 'templating' => ['prefix' => $prefix]]],
+                new \InvalidArgumentException(
+                    'The "@YokaiBatch/sonata" templates were moved to "@YokaiBatch/sonata4" in 1.0:'
+                    . ' use the "sonata4" templating (see UPGRADE-1.0.md).',
                 ),
             ];
         }
