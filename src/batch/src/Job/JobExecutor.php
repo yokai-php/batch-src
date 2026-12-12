@@ -12,6 +12,7 @@ use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
@@ -22,6 +23,7 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  * It contains convenient wrapper around actual execution, for instance
  * - status check to avoid executing something that is not executable
  * - exception handling during execution
+ * - stop on request, when the job throws a {@see JobExecutionStoppedException}
  * - lifecycle events during execution
  * - JobExecution storage before and after execution
  */
@@ -62,9 +64,14 @@ final readonly class JobExecutor
         $this->eventDispatcher?->dispatch(new PreExecuteEvent($jobExecution));
 
         $status = BatchStatus::Completed;
+        $stopped = false;
 
         try {
             $this->jobRegistry->get($name)->execute($jobExecution);
+        } catch (JobExecutionStoppedException) {
+            // The job stopped at a safe point, on request: not a failure
+            $status = BatchStatus::Stopped;
+            $stopped = true;
         } catch (Throwable $exception) {
             $event = new ExceptionEvent($jobExecution, $exception);
             $this->eventDispatcher?->dispatch($event);
@@ -78,6 +85,8 @@ final readonly class JobExecutor
         $duration = $startTime->diff($endTime)->format('%Hh %Im %Ss');
         if ($jobExecution->getStatus()->isSuccessful()) {
             $logger->info('Job executed successfully', ['job' => $name, 'duration' => $duration]);
+        } elseif ($stopped) {
+            $logger->info('Job stopped on request', ['job' => $name, 'duration' => $duration]);
         } else {
             $logger->error('Job did not executed successfully', ['job' => $name, 'duration' => $duration]);
         }

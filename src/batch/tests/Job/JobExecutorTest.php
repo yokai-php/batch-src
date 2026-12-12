@@ -14,6 +14,7 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
@@ -137,6 +138,35 @@ final class JobExecutorTest extends TestCase
         self::assertInstanceOf(PreExecuteEvent::class, $events[0] ?? null);
         self::assertInstanceOf(ExceptionEvent::class, $events[1] ?? null);
         self::assertInstanceOf(PostExecuteEvent::class, $events[2] ?? null);
+    }
+
+    public function testLaunchJobStoppedOnRequest(): void
+    {
+        $execution = JobExecution::createRoot('123', 'test.job_executor', new InMemoryJobExecutionLogger($this->clock));
+        $this->job->expects($this->once())
+            ->method('execute')
+            ->with($execution)
+            ->willReturnCallback(function (JobExecution $execution): void {
+                $this->clock->advance('PT5S');
+
+                throw new JobExecutionStoppedException($execution);
+            });
+
+        $this->executor->execute($execution);
+
+        self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:05'), $execution->getEndTime());
+        self::assertSame(BatchStatus::Stopped, $execution->getStatus());
+        self::assertSame([], $execution->getFailures());
+        $logs = $execution->getLogger()->getLogsContent();
+        self::assertStringContainsString(
+            'INFO: Job stopped on request {"job":"test.job_executor","duration":"00h 00m 05s"}',
+            $logs,
+        );
+        self::assertStringNotContainsString('ERROR', $logs);
+        $events = $this->dispatcher->getEvents();
+        self::assertCount(2, $events);
+        self::assertInstanceOf(PreExecuteEvent::class, $events[0] ?? null);
+        self::assertInstanceOf(PostExecuteEvent::class, $events[1] ?? null);
     }
 
     public function testLaunchJobNotExecutable(): void
