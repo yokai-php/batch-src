@@ -103,9 +103,12 @@ A line is written like ``[2026-12-12 13:14:15] INFO: Job started {"job":"import"
 
 * The directory of the file is created with the logger, when the job is launched:
   if it cannot be created or written, the launch fails.
+  The launch fails too if the job execution id is too long to name a file (more than 255 bytes once encoded).
 * The file is created with the first line, and every line is written immediately.
+  If the directory is missing then (on a worker which did not launch the job, for instance), it is created again.
 * Writing a line never makes the job fail: if the disk is full for instance,
   the first line that cannot be written triggers a PHP warning, and the lines are lost.
+  If an error handler turns the warning into an exception (Symfony in debug mode), the message goes to the error log of PHP.
 * A job execution stored with in-memory logs (before switching to this factory, for instance)
   is restored with an in-memory logger: its logs remain readable.
 
@@ -121,9 +124,16 @@ A line is written like ``[2026-12-12 13:14:15] INFO: Job started {"job":"import"
      can read the files of each other, but may not be allowed to delete them: use the same user, or a common group.
    * Nothing rotates the files: they are deleted with their job executions.
      Do not let an external tool (``logrotate``, a cleanup of ``var/log``) remove or truncate them:
-     their job executions would show empty logs.
+     their job executions would have no logs anymore.
+   * A log file stays open until its logger is destroyed.
+     A job execution with children forms a reference cycle with them (they share the logger of their parent),
+     so PHP only destroys it, and closes its log file, when it collects cycles.
+     A long running process executing many jobs with children (a Messenger worker, for instance)
+     may keep many files open: call ``gc_collect_cycles()`` after each job execution if it reaches the limit of open files.
    * Only the reference is serialized with the job execution:
      a job execution exported to another server does not take its logs along.
+   * The in-memory logger does not read log files: a job execution logged to a file, then read with the in-memory
+     logger factory, shows the path of its log file as logs, and its log file is not deleted with it.
 
 .. seealso::
    | :doc:`What is a job execution? </core-concepts/job-execution>`

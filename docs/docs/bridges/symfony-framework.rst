@@ -207,7 +207,7 @@ File logging (default)
           sub_directories: 0                     # number of subdirectory levels (0 = flat)
           chars_per_directory: 2                 # characters in each subdirectory name
 
-The directory is created when needed. Subdirectories work like the ones of the ``stream`` type, below.
+The directory is created when needed, on every server. Subdirectories work like the ones of the ``stream`` type, below.
 
 .. warning::
    The directory must be writable by every process that launches or executes job executions,
@@ -219,6 +219,8 @@ The directory is created when needed. Subdirectories work like the ones of the `
 .. note::
    Job executions stored before switching to ``file`` keep the logs they were stored with:
    their logs are still displayed, and logs written to them afterwards are stored with the job execution.
+   The other way around does not work: switching from ``file`` to ``memory``, job executions logged to files
+   show the path of their log file as logs.
 
 Stream logging (file-based)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

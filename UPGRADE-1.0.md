@@ -404,6 +404,9 @@ given to the factory and to the logger, and the log files are read by the `LogDi
 
 A job execution id that could designate another file (`../x`, for instance) is encoded to name the file
 (`..%2Fx.log`), instead of being refused. Usual ids (uniqid, UUID, ULID) are left unchanged.
+An id longer than 255 bytes once encoded cannot name a file: `create()` throws an `InvalidArgumentException`.
+
+In a Symfony application, configure the bridge through the bundle (see below).
 
 ---
 
@@ -422,15 +425,15 @@ new FileJobExecutionLoggerFactory(
 );
 ```
 
-- The directory of the file is created when the job execution is created: the launch fails if it cannot be written.
+- The directory of the file is created when the job execution is created: the launch fails if it cannot be written,
+  or if the job execution id is too long to name a file (more than 255 bytes once encoded).
+  It is created again, if missing, when the first line is written (by a worker, for instance).
 - Lines are written to the file immediately; a line that cannot be written never makes the job fail
   (the first one triggers a PHP warning).
 - Files are named, read and deleted like the ones of the monolog bridge: switching from one to the other keeps logs readable.
 - Job executions stored with in-memory logs remain readable.
 
 It is the default of the Symfony bundle, see below.
-
-In a Symfony application, configure the bridge through the bundle (see below).
 
 ---
 
@@ -468,6 +471,10 @@ yokai_batch:
     logging:
         type: memory
 ```
+
+Switch before running jobs with `file` logging: the in-memory logger does not read log files.
+Job executions logged to files and then read with `memory` show the path of their log file as logs,
+and their log files are not deleted with them.
 
 To persist logs to files with Monolog processors or formatters (requires `yokai/batch-monolog`):
 
