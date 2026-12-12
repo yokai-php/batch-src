@@ -19,9 +19,13 @@ Any item reader, item processor or item writer can implement two optional interf
   its ``initialize()`` method is called by the
   `ItemJob <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemJob.php>`__
   at the beginning of the execution, before the reader is asked for the first item.
-* `FlushableInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/FlushableInterface.php>`__:
-  its ``flush()`` method is called by the item job at the end of the execution,
-  once the last batch of items has been written.
+* `TerminableInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/TerminableInterface.php>`__:
+  its ``terminate()`` method is called by the item job at the end of the execution, **whatever its outcome**.
+  It receives a ``BatchStatus`` that tells how the item job ended:
+
+  * ``Completed``: every item was read, processed and written, the last batch included;
+  * ``Failed``: an exception stopped the job, :doc:`as described here </core-concepts/item-job/error-handling>`;
+  * ``Stopped``: the job was stopped before its end (not used yet).
 
 The item job calls them on the reader, then the processor, then the writer.
 
@@ -29,13 +33,52 @@ Before calling ``initialize()`` on a component, the item job gives it the job ex
 if it implements one of the :doc:`*Aware interfaces </core-concepts/aware-interfaces>`.
 This means the job execution, the job parameters and the summary are available in ``initialize()``.
 
+In ``terminate()``, a component releases what it acquired (a file, a connection, a lock...).
+When the status is successful (``$status->isSuccessful()``), it also finalizes its output.
+Otherwise, what it does with an incomplete output is up to the component:
+the built-in file writers close their file and keep it, unless told otherwise
+(see :ref:`what happens to the files of a failed job <partial-output>`).
+
 .. literalinclude:: custom-components/lifecycle.php
    :language: php
 
+What does the item job guarantee?
+
+* ``terminate()`` is called once, on every component that was initialized.
+* If ``initialize()`` throws, ``terminate()`` is not called on this component, nor on the following ones:
+  the component must release what it acquired before throwing.
+  The components that were initialized before it are terminated with ``Failed``.
+* If ``terminate()`` throws while the job is failing, the error is logged in the job execution,
+  the other components are still terminated, and the error that made the job fail is the one reported.
+* If ``terminate()`` throws while the job is completing, the other components are terminated with ``Failed``,
+  and the job fails with this error.
+
 .. warning::
-   ``flush()`` is only called when the item job reaches its end.
-   If an exception stops the job, :doc:`as described here </core-concepts/item-job/error-handling>`,
-   it is not called: do not rely on it to release a resource that must always be released.
+   ``terminate()`` is called by the item job, in the PHP process that runs it.
+   If this process is killed (out of memory, ``SIGKILL``, server shutdown...), no component is called.
+
+.. _partial-output:
+
+What happens to the files of a failed job?
+------------------------------------------------------------
+
+The built-in file writers, ``JsonLinesWriter`` and the ``FlatFileWriter`` of the
+:doc:`OpenSpout bridge </bridges/openspout>`, close their file whatever the outcome of the job.
+When the job does not complete, the file is **kept**, and contains the items written so far.
+Such a file may look complete: a CSV or JSON Lines file can be truncated after any line,
+and an XLSX or ODS file is a valid one, with fewer rows.
+
+Checking the status of the job execution before using the file is up to you,
+or to the steps or jobs that run after this one.
+If you prefer, these writers have two options:
+
+* ``onFailure: PartialOutput::Delete``: the file is deleted when the job does not complete;
+* ``temporarySuffix: '.partial'``: the file is written under a temporary name (here ``<path>.partial``),
+  and renamed to its path only when the job completes.
+  When the job does not complete, the temporary file is kept, or deleted with ``PartialOutput::Delete``.
+
+.. literalinclude:: custom-components/partial-output.php
+   :language: php
 
 How do I write a component that decorates another one?
 ------------------------------------------------------------
@@ -45,7 +88,7 @@ So when you decorate a reader, a processor or a writer, you are responsible for 
 component what the item job did for yours:
 
 * the job execution context (the :doc:`*Aware interfaces </core-concepts/aware-interfaces>`);
-* the ``initialize()`` and ``flush()`` calls.
+* the ``initialize()`` and ``terminate()`` calls.
 
 Extend
 `AbstractElementDecorator <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/AbstractElementDecorator.php>`__
@@ -56,7 +99,8 @@ For each of them, the decorator will:
 * call ``setJobExecution()``, ``setJobParameters()`` and ``setSummary()``,
   when the component implements the matching interface;
 * call ``initialize()`` when your decorator is initialized, if the component implements ``InitializableInterface``;
-* call ``flush()`` when your decorator is flushed, if the component implements ``FlushableInterface``.
+* call ``terminate()`` with the same status when your decorator is terminated,
+  if the component implements ``TerminableInterface``.
 
 .. literalinclude:: custom-components/decorator.php
    :language: php
@@ -64,7 +108,7 @@ For each of them, the decorator will:
 The decorator is itself a
 `JobExecutionAwareInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/JobExecutionAwareInterface.php>`__,
 so you can use ``getJobExecution()`` in your own code.
-If you override ``initialize()`` or ``flush()``, do not forget to call the parent method.
+If you override ``initialize()`` or ``terminate()``, do not forget to call the parent method.
 
 .. note::
    Most built-in components that wrap others are built this way,
@@ -81,10 +125,10 @@ It provides three methods you can call for each component you wrap:
 
 * ``configureElementJobContext($element, $jobExecution)``
 * ``initializeElement($element)``
-* ``flushElement($element)``
+* ``terminateElement($element, $status)``
 
 Each of them does nothing if the component does not implement the matching interface.
-You still have to implement ``InitializableInterface``, ``FlushableInterface`` and ``JobExecutionAwareInterface``
+You still have to implement ``InitializableInterface``, ``TerminableInterface`` and ``JobExecutionAwareInterface``
 on your class, so that the item job calls it.
 
 .. literalinclude:: custom-components/configurator-trait.php

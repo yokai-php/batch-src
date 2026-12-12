@@ -7,6 +7,7 @@ namespace Yokai\Batch\Sources\Tests\Integration\Job;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Reader\SheetInterface;
 use OpenSpout\Reader\XLSX\Reader;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
@@ -84,7 +85,7 @@ final readonly class SplitDeveloperXlsxJob implements JobInterface
         $writer->setJobExecution(JobExecution::createRoot('fake', 'fake', new NullJobExecutionLogger()));
         $writer->initialize();
         $writer->write($data);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
     }
 
     private function sheetToArray(SheetInterface $sheet): array

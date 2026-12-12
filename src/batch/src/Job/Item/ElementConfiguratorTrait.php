@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job\Item;
 
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobParametersAwareInterface;
 use Yokai\Batch\Job\SummaryAwareInterface;
@@ -15,7 +16,7 @@ use Yokai\Batch\JobExecution;
  * - {@see JobParametersAwareInterface}
  * - {@see SummaryAwareInterface}
  * - {@see InitializableInterface}
- * - {@see FlushableInterface}
+ * - {@see TerminableInterface}
  */
 trait ElementConfiguratorTrait
 {
@@ -39,10 +40,10 @@ trait ElementConfiguratorTrait
         }
     }
 
-    private function flushElement(object $element): void
+    private function terminateElement(object $element, BatchStatus $status): void
     {
-        if ($element instanceof FlushableInterface) {
-            $element->flush();
+        if ($element instanceof TerminableInterface) {
+            $element->terminate($status);
         }
     }
 }

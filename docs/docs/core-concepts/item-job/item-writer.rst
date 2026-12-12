@@ -58,6 +58,11 @@ What types of item writers exist?
   * `FlatFileWriter <https://github.com/yokai-php/batch-openspout/blob/1.x/src/Writer/FlatFileWriter.php>`__:
     write items to any CSV/ODS/XLSX file.
 
+.. note::
+   When the job fails, the file writers (``JsonLinesWriter``, ``FlatFileWriter``) close their file and keep it,
+   with the items written so far: check the status of the job before using it,
+   or :ref:`ask them to delete it, or to write it under a temporary name <partial-output>`.
+
 **Item writers for testing purpose:**
 
 * `InMemoryWriter <https://github.com/yokai-php/batch/blob/1.x/src/Test/Job/Item/Writer/InMemoryWriter.php>`__:

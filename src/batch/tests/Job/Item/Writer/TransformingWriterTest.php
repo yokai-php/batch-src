@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
@@ -33,12 +34,14 @@ final class TransformingWriterTest extends TestCase
         );
         $writer->initialize();
         $writer->write(['one', 'two', 'three']);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Stopped);
 
         $debugProcessor->assertWasConfigured();
         $debugProcessor->assertWasUsed();
+        $debugProcessor->assertWasTerminatedWith(BatchStatus::Stopped);
         $debugWriter->assertWasConfigured();
         $debugWriter->assertWasUsed();
+        $debugWriter->assertWasTerminatedWith(BatchStatus::Stopped);
         self::assertSame(['ONE', 'TWO', 'THREE'], $innerWriter->getItems());
     }
 
@@ -60,7 +63,7 @@ final class TransformingWriterTest extends TestCase
         );
         $writer->initialize();
         $writer->write(['one', 'two', 'three']);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
 
         $debugProcessor->assertWasConfigured();
         $debugProcessor->assertWasUsed();

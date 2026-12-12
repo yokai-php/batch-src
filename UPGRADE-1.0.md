@@ -808,3 +808,86 @@ transaction:
 new DoctrineDBALInsertWriter($doctrine, 'user', transactional: false);
 new DoctrineDBALUpsertWriter($doctrine, transactional: false);
 ```
+
+---
+
+### Item job components are terminated whatever the outcome of the job (BREAKING)
+
+`ItemJob` used to call `flush()` on its components once the last batch was written,
+and nothing when an exception stopped the job: a component had no way to release what it opened in `initialize()`.
+
+`FlushableInterface` is replaced by `TerminableInterface`, whose `terminate()` method is called whatever the
+outcome of the job, with a `BatchStatus` telling how the item job ended: `Completed`, `Failed` (or `Stopped`).
+The order of the calls does not change: the reader, then the processor, then the writer.
+
+| 0.x | 1.x |
+|-----|-----|
+| `Yokai\Batch\Job\Item\FlushableInterface::flush(): void` | `Yokai\Batch\Job\Item\TerminableInterface::terminate(BatchStatus $status): void` |
+| `ElementConfiguratorTrait::flushElement(object $element)` | `ElementConfiguratorTrait::terminateElement(object $element, BatchStatus $status)` |
+| `AbstractElementDecorator::flush()` | `AbstractElementDecorator::terminate(BatchStatus $status)` |
+
+**Action required** for your components that implemented `FlushableInterface`: implement `TerminableInterface`,
+release your resources whatever the status, and finalize your output only when the job completed.
+
+```diff
+-use Yokai\Batch\Job\Item\FlushableInterface;
++use Yokai\Batch\BatchStatus;
++use Yokai\Batch\Job\Item\TerminableInterface;
+
+-class CsvFileWriter implements ItemWriterInterface, InitializableInterface, FlushableInterface
++class CsvFileWriter implements ItemWriterInterface, InitializableInterface, TerminableInterface
+ {
+-    public function flush(): void
++    public function terminate(BatchStatus $status): void
+     {
++        // called even if the job failed: release your resources
+         fclose($this->handle);
++        if ($status->isSuccessful()) {
++            // finalize your output, only when every item was written
++        }
+     }
+ }
+```
+
+Decorators that called `flushElement($element)` call `terminateElement($element, $status)`,
+with the status they received.
+
+What `ItemJob` guarantees:
+
+- `terminate()` is called once on every component that was initialized;
+- a component whose `initialize()` throws is not terminated, nor are the following ones:
+  it must release what it acquired before throwing;
+- when `terminate()` throws while the job is failing, the error is logged, and the original exception is thrown;
+- when `terminate()` throws while the job completes, the following components are terminated with `Failed`,
+  and the job fails with this error.
+
+#### Test helpers
+
+`TestDebugComponent` (and so `TestDebugReader`, `TestDebugProcessor`, `TestDebugWriter`) implements `TerminableInterface`:
+
+- `assertWasUsed()` checks that the component was terminated (it checked that it was flushed);
+- the second argument of `assertWasNotUsed()` is renamed from `$flushed` to `$terminated`;
+- the new `assertWasTerminatedWith(BatchStatus $status)` checks that it was terminated once, with this status.
+
+#### Files of a failed job (`JsonLinesWriter`, OpenSpout `FlatFileWriter`)
+
+Both writers now close their file when the job fails or is stopped. The file is kept, with the items written so far.
+Before, `JsonLinesWriter` left its file open until PHP freed the writer, and the XLSX or ODS file of a
+`FlatFileWriter` was left empty (unreadable); it is now a valid file, with fewer rows.
+
+Such a file may look complete: check the status of the job execution before using it.
+Two new optional arguments change this behavior, on both writers:
+
+```php
+use Yokai\Batch\Job\Item\Writer\Filesystem\PartialOutput;
+
+new JsonLinesWriter(
+    filePath: $path,
+    onFailure: PartialOutput::Delete, // delete the file when the job does not complete (default: PartialOutput::Keep)
+    temporarySuffix: '.partial',      // write to "<path>.partial", renamed to "<path>" only when the job completes
+);
+```
+
+`terminate(BatchStatus::Completed)` on a writer that was not initialized throws a `BadMethodCallException`,
+as `flush()` did for `FlatFileWriter` (and now for `JsonLinesWriter` too, as does `write()`).
+With another status, it does nothing.

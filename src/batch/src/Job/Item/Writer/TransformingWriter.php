@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job\Item\Writer;
 
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
-use Yokai\Batch\Job\Item\FlushableInterface;
 use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
+use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
 
@@ -23,7 +24,7 @@ final class TransformingWriter implements
     ItemWriterInterface,
     JobExecutionAwareInterface,
     InitializableInterface,
-    FlushableInterface
+    TerminableInterface
 {
     use JobExecutionAwareTrait;
     use ElementConfiguratorTrait;
@@ -73,9 +74,9 @@ final class TransformingWriter implements
         $this->initializeElement($this->writer);
     }
 
-    public function flush(): void
+    public function terminate(BatchStatus $status): void
     {
-        $this->flushElement($this->processor);
-        $this->flushElement($this->writer);
+        $this->terminateElement($this->processor, $status);
+        $this->terminateElement($this->writer, $status);
     }
 }

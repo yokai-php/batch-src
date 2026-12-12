@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job\Item;
 
+use Throwable;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
@@ -39,11 +41,35 @@ final class ItemJob implements JobInterface
 
     final public function execute(JobExecution $jobExecution): void
     {
+        $started = [];
+
+        try {
+            foreach ($this->elements as $element) {
+                $this->configureElementJobContext($element, $jobExecution);
+                $this->initializeElement($element);
+                $started[] = $element;
+            }
+
+            $outcome = $this->processItems($jobExecution);
+        } catch (Throwable $exception) {
+            $this->terminateElements($started, BatchStatus::Failed, $jobExecution);
+
+            throw $exception;
+        }
+
+        $this->terminateElements($started, $outcome, $jobExecution);
+    }
+
+    /**
+     * Read, process and write every item.
+     *
+     * @return BatchStatus How the item job ended, given to {@see TerminableInterface::terminate()}.
+     */
+    private function processItems(JobExecution $jobExecution): BatchStatus
+    {
         $rootExecution = $jobExecution->getRootExecution();
         $summary = $jobExecution->getSummary();
         $logger = $jobExecution->getLogger();
-
-        $this->initializeElements($jobExecution);
 
         $writeCount = 0;
         $itemsToWrite = [];
@@ -92,7 +118,7 @@ final class ItemJob implements JobInterface
             $this->executionStorage->store($rootExecution);
         }
 
-        $this->flushElements();
+        return BatchStatus::Completed;
     }
 
     /**
@@ -110,23 +136,39 @@ final class ItemJob implements JobInterface
     }
 
     /**
-     * Set up elements before execution.
+     * Tear down started elements after execution, whatever its outcome.
+     * Every element is terminated, even when another one fails to.
+     *
+     * When the execution has failed, errors thrown while terminating are logged,
+     * so they never hide the error that made the execution fail.
+     * Otherwise, the first error makes the execution fail:
+     * the following elements are terminated with a {@see BatchStatus::Failed} status, and the error is thrown.
+     *
+     * @param list<object> $elements
      */
-    private function initializeElements(JobExecution $jobExecution): void
+    private function terminateElements(array $elements, BatchStatus $status, JobExecution $jobExecution): void
     {
-        foreach ($this->elements as $element) {
-            $this->configureElementJobContext($element, $jobExecution);
-            $this->initializeElement($element);
-        }
-    }
+        $error = null;
+        foreach ($elements as $element) {
+            try {
+                $this->terminateElement($element, $status);
+            } catch (Throwable $exception) {
+                if ($status === BatchStatus::Failed) {
+                    $jobExecution->logError(
+                        $exception,
+                        \sprintf('An error occurred while terminating %s.', \get_debug_type($element)),
+                    );
 
-    /**
-     * Tear down elements after execution.
-     */
-    private function flushElements(): void
-    {
-        foreach ($this->elements as $element) {
-            $this->flushElement($element);
+                    continue;
+                }
+
+                $error = $exception;
+                $status = BatchStatus::Failed;
+            }
+        }
+
+        if ($error !== null) {
+            throw $error;
         }
     }
 }

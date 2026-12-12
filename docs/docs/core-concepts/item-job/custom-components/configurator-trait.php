@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
-use Yokai\Batch\Job\Item\FlushableInterface;
 use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
+use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
 
@@ -23,7 +24,7 @@ abstract class BaseService
 class AuditedWriter extends BaseService implements
     ItemWriterInterface,
     InitializableInterface,
-    FlushableInterface,
+    TerminableInterface,
     JobExecutionAwareInterface
 {
     use ElementConfiguratorTrait;
@@ -46,8 +47,8 @@ class AuditedWriter extends BaseService implements
         $this->writer->write($items);
     }
 
-    public function flush(): void
+    public function terminate(BatchStatus $status): void
     {
-        $this->flushElement($this->writer);
+        $this->terminateElement($this->writer, $status);
     }
 }

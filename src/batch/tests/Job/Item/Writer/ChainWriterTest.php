@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\Writer\ChainWriter;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -25,7 +26,7 @@ final class ChainWriterTest extends TestCase
         $writer->initialize();
         $writer->write([1, 2, 3]);
         $writer->write([4, 5, 6]);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Failed);
 
         self::assertSame([1, 2, 3, 4, 5, 6], $writer1->getItems());
         self::assertSame([1, 2, 3, 4, 5, 6], $writer2->getItems());
@@ -33,6 +34,7 @@ final class ChainWriterTest extends TestCase
         foreach ($chain as $decorated) {
             $decorated->assertWasConfigured();
             $decorated->assertWasUsed();
+            $decorated->assertWasTerminatedWith(BatchStatus::Failed);
         }
     }
 }
