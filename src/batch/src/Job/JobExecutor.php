@@ -12,6 +12,7 @@ use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Registry\JobRegistry;
@@ -26,6 +27,8 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
  * - exception handling during execution
  * - stop on request, when the job throws a {@see JobExecutionStoppedException},
  *   or before the job starts, when a stop of the root execution was requested while it was pending
+ * - end without storing, when the storage throws a {@see JobExecutionAlreadyFinishedException}:
+ *   the job execution has ended in another process, and what that process stored is kept
  * - lifecycle events during execution
  * - JobExecution storage before and after execution
  */
@@ -61,16 +64,25 @@ final readonly class JobExecutor
         // right after setting start time and status.
         $jobExecution->setStartTime($startTime = DefaultTimezone::now($this->clock));
         $jobExecution->setStatus(BatchStatus::Running);
-        $this->jobExecutionStorage->store($rootExecution);
+
+        try {
+            $this->jobExecutionStorage->store($rootExecution);
+        } catch (JobExecutionAlreadyFinishedException $exception) {
+            // Ended by another process while this one was starting it: stopped while pending, for instance
+            $this->endedElsewhere($jobExecution, $exception);
+
+            return;
+        }
 
         $this->eventDispatcher?->dispatch(new PreExecuteEvent($jobExecution));
 
         $status = BatchStatus::Completed;
         $stopped = false;
+        $endedElsewhere = null;
 
         try {
             if ($this->isStopRequested($jobExecution)) {
-                // Stopped while a worker was starting it: the execution stored above may have replaced the stopped one
+                // Stopped while a worker was starting it, with a storage that replaced the stopped execution above
                 throw new JobExecutionStoppedException($jobExecution);
             }
 
@@ -79,11 +91,21 @@ final readonly class JobExecutor
             // The job stopped at a safe point, on request: not a failure
             $status = BatchStatus::Stopped;
             $stopped = true;
+        } catch (JobExecutionAlreadyFinishedException $exception) {
+            // Ended by another process while it ran: the job execution stored must not be replaced
+            $endedElsewhere = $exception;
         } catch (Throwable $exception) {
             $event = new ExceptionEvent($jobExecution, $exception);
             $this->eventDispatcher?->dispatch($event);
             $status = $event->getStatus();
             $jobExecution->addFailureException($exception);
+        }
+
+        if ($endedElsewhere !== null) {
+            $this->endedElsewhere($jobExecution, $endedElsewhere);
+            $this->eventDispatcher?->dispatch(new PostExecuteEvent($jobExecution));
+
+            return;
         }
 
         $jobExecution->setEndTime($endTime = DefaultTimezone::now($this->clock));
@@ -106,6 +128,28 @@ final readonly class JobExecutor
         $this->jobExecutionStorage->store($rootExecution);
 
         $this->eventDispatcher?->dispatch(new PostExecuteEvent($jobExecution));
+    }
+
+    /**
+     * The root execution has ended in the storage, in another process: failed as its process seemed dead,
+     * or stopped before it started. This execution ends as it was stored, and is not stored again,
+     * so that what the other process wrote is kept, a failure for instance.
+     * A child execution lets the exception through: its parent job stops, then the job executor of the root.
+     *
+     * @throws JobExecutionAlreadyFinishedException If the execution is a child execution.
+     */
+    private function endedElsewhere(JobExecution $jobExecution, JobExecutionAlreadyFinishedException $exception): void
+    {
+        $jobExecution->setEndTime(DefaultTimezone::now($this->clock));
+        $jobExecution->setStatus($exception->getStatus());
+        $jobExecution->getLogger()->warning(
+            'Job execution has ended in another process, it is not stored',
+            ['job' => $jobExecution->getJobName(), 'status' => $exception->getStatus()->name],
+        );
+
+        if ($jobExecution->getParentExecution() !== null) {
+            throw $exception;
+        }
     }
 
     /**

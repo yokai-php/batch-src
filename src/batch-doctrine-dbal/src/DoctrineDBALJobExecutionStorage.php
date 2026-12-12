@@ -23,6 +23,7 @@ use Generator;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
@@ -40,6 +41,8 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
  *
  * A stop request is kept in the "stop_requested_at" column, that {@see DoctrineDBALJobExecutionStorage::store()}
  * never writes: the process that runs the job cannot remove a request written meanwhile by another process.
+ * A job execution that is pending or running is stored only if the one stored is pending or running too,
+ * decided in the UPDATE statement: an execution that has ended in another process is never stored back as running.
  *
  * @phpstan-import-type RowData from JobExecutionRowNormalizer
  * @phpstan-import-type OverviewRowData from JobExecutionRowNormalizer
@@ -120,12 +123,16 @@ final class DoctrineDBALJobExecutionStorage implements
 
             $data = $this->toRow($execution);
 
-            if ($stored) {
+            if (!$stored) {
+                $this->connection->insert($this->table, $data, $this->types());
+            } elseif ($execution->getStatus()->isFinished()) {
                 $this->connection->update($this->table, $data, $this->identity($execution), $this->types());
             } else {
-                $this->connection->insert($this->table, $data, $this->types());
+                $this->updateUnlessFinished($execution, $data);
             }
-        } catch (DBALException $exception) {
+        } catch (JobExecutionAlreadyFinishedException $exception) {
+            throw $exception;
+        } catch (RuntimeException|DBALException $exception) {
             throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
         }
     }
@@ -291,6 +298,8 @@ final class DoctrineDBALJobExecutionStorage implements
             ->setNotnull(false);
         $table->addColumn('stop_requested_at', Types::DATETIME_IMMUTABLE)
             ->setNotnull(false);
+        $table->addColumn('heartbeat_at', Types::DATETIME_IMMUTABLE)
+            ->setNotnull(false);
         $table->addColumn('summary', Types::JSON);
         $table->addColumn('failures', Types::JSON);
         $table->addColumn('warnings', Types::JSON);
@@ -310,6 +319,7 @@ final class DoctrineDBALJobExecutionStorage implements
         $table->addIndex(['start_time']);
         $table->addIndex(['end_time']);
         $table->addIndex(['launched_at']);
+        $table->addIndex(['heartbeat_at']);
 
         return $schema;
     }
@@ -327,6 +337,7 @@ final class DoctrineDBALJobExecutionStorage implements
             'start_time' => Types::DATETIME_IMMUTABLE,
             'end_time' => Types::DATETIME_IMMUTABLE,
             'launched_at' => Types::DATETIME_IMMUTABLE,
+            'heartbeat_at' => Types::DATETIME_IMMUTABLE,
             'summary' => Types::JSON,
             'failures' => Types::JSON,
             'warnings' => Types::JSON,
@@ -376,6 +387,46 @@ final class DoctrineDBALJobExecutionStorage implements
     }
 
     /**
+     * Update the row of an execution that is pending or running, only if the status stored is pending or running too,
+     * in the same statement: an execution that has ended in another process is never stored back as running.
+     *
+     * @param array<string, mixed> $data
+     *
+     * @throws JobExecutionAlreadyFinishedException If the execution stored has ended.
+     * @throws RuntimeException If there is no row anymore.
+     * @throws DBALException
+     */
+    private function updateUnlessFinished(JobExecution $execution, array $data): void
+    {
+        $qb = $this->connection->createQueryBuilder();
+        $qb->update($this->table);
+        foreach (\array_keys($data) as $column) {
+            $qb->set($column, ':' . $column);
+        }
+        $qb->where($qb->expr()->eq('job_name', ':job_name'))
+            ->andWhere($qb->expr()->eq('id', ':id'))
+            ->andWhere($qb->expr()->in('status', ':unfinished'));
+
+        $updated = $this->connection->executeStatement(
+            $qb->getSQL(),
+            $data + ['unfinished' => [BatchStatus::Pending->value, BatchStatus::Running->value]],
+            $this->types() + ['unfinished' => ArrayParameterType::INTEGER],
+        );
+        if ($updated > 0) {
+            return;
+        }
+
+        // No row changed: the execution has ended, or the row was already as given (some platforms, as MySQL,
+        // count the rows changed, not the rows matched). Only read on this rare path, after the write.
+        /** @var int|string $value */
+        $value = $this->fetchColumn('status', $execution->getJobName(), $execution->getId());
+        $status = BatchStatus::from((int)$value);
+        if ($status->isFinished()) {
+            throw new JobExecutionAlreadyFinishedException($execution->getJobName(), $execution->getId(), $status);
+        }
+    }
+
+    /**
      * Only the "stop_requested_at" column of a row: the cheapest read, for a job that is running.
      *
      * @throws RuntimeException If there is no row.
@@ -383,13 +434,24 @@ final class DoctrineDBALJobExecutionStorage implements
      */
     private function fetchStopRequestedAt(string $jobName, string $id): string|null
     {
+        /** @var string|null */
+        return $this->fetchColumn('stop_requested_at', $jobName, $id);
+    }
+
+    /**
+     * Only one column of a row.
+     *
+     * @throws RuntimeException If there is no row.
+     * @throws DBALException
+     */
+    private function fetchColumn(string $column, string $jobName, string $id): mixed
+    {
         $qb = $this->connection->createQueryBuilder();
-        $qb->select('stop_requested_at')
+        $qb->select($column)
             ->from($this->table)
             ->where($qb->expr()->eq('job_name', ':jobName'))
             ->andWhere($qb->expr()->eq('id', ':id'));
 
-        /** @var list<string|null> $values */
         $values = $this->connection->executeQuery(
             $qb->getSQL(),
             ['jobName' => $jobName, 'id' => $id],
@@ -540,6 +602,26 @@ final class DoctrineDBALJobExecutionStorage implements
             $qb->andWhere($qb->expr()->lte('end_time', ':endDateTo'));
             $queryParameters['endDateTo'] = $endDateTo;
             $queryTypes['endDateTo'] = Types::DATETIME_IMMUTABLE;
+        }
+
+        // The last sign of life: the heartbeat, or the start time of an execution that has none
+        $heartbeatFrom = $query->heartbeat()?->getFrom();
+        if ($heartbeatFrom !== null) {
+            $qb->andWhere($qb->expr()->or(
+                $qb->expr()->gte('heartbeat_at', ':heartbeatFrom'),
+                $qb->expr()->and($qb->expr()->isNull('heartbeat_at'), $qb->expr()->gte('start_time', ':heartbeatFrom')),
+            ));
+            $queryParameters['heartbeatFrom'] = $heartbeatFrom;
+            $queryTypes['heartbeatFrom'] = Types::DATETIME_IMMUTABLE;
+        }
+        $heartbeatTo = $query->heartbeat()?->getTo();
+        if ($heartbeatTo !== null) {
+            $qb->andWhere($qb->expr()->or(
+                $qb->expr()->lte('heartbeat_at', ':heartbeatTo'),
+                $qb->expr()->and($qb->expr()->isNull('heartbeat_at'), $qb->expr()->lte('start_time', ':heartbeatTo')),
+            ));
+            $queryParameters['heartbeatTo'] = $heartbeatTo;
+            $queryTypes['heartbeatTo'] = Types::DATETIME_IMMUTABLE;
         }
 
         return [$queryParameters, $queryTypes];

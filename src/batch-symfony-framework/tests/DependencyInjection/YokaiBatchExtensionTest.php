@@ -39,6 +39,7 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\PerJobJobExecutionParamete
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\JobExecutionParametersBuilderInterface;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
+use Yokai\Batch\Job\FailStaleJobExecutionsJob;
 use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Launcher\JobLauncherInterface;
@@ -50,6 +51,7 @@ use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
+use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Test\Launcher\BufferingJobLauncher;
 use Yokai\Batch\Tests\Bridge\Symfony\Framework\Fixtures\DummyJob;
 use Yokai\Batch\Tests\Bridge\Symfony\Framework\Fixtures\DummyJobWithName;
@@ -693,6 +695,24 @@ final class YokaiBatchExtensionTest extends TestCase
                 'Invalid type for path "yokai_batch.progress.interval". Expected "float", but got "string".',
             ),
         ];
+        yield 'Stale executions : default threshold is not a duration' => [
+            ['stale_executions' => ['default_threshold' => 'soon']],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.stale_executions.default_threshold": The threshold must be a positive relative duration, like "2 hours", got "soon".',
+            ),
+        ];
+        yield 'Stale executions : threshold of a job is not positive' => [
+            ['stale_executions' => ['jobs' => ['import' => '1 hour ago']]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.stale_executions.jobs.import": The threshold must be a positive relative duration, like "2 hours", got "1 hour ago".',
+            ),
+        ];
+        yield 'Stale executions : threshold must be a string' => [
+            ['stale_executions' => ['jobs' => ['import' => 3600]]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.stale_executions.jobs.import": The threshold must be a positive relative duration, like "2 hours", got 3600.',
+            ),
+        ];
         yield 'Per job parameters value must be a string indexed array' => [
             ['parameters' => ['per_job' => ['job.foo' => [1, 2, 3]]]],
             new InvalidConfigurationException(
@@ -1036,6 +1056,39 @@ final class YokaiBatchExtensionTest extends TestCase
             ['progress' => ['interval' => 0.5, 'jobs' => ['import.products' => 60, 'export_orders' => 0]]],
             0.5,
             ['import.products' => 60, 'export_orders' => 0],
+        ];
+    }
+
+    #[DataProvider('staleExecutions')]
+    public function testStaleExecutions(array $config, string $default, array $thresholds): void
+    {
+        $container = $this->createContainer($config);
+
+        $job = $container->getDefinition(FailStaleJobExecutionsJob::class);
+        self::assertSame(FailStaleJobExecutionsJob::class, $job->getClass());
+        self::assertSame(QueryableJobExecutionStorageInterface::class, (string)$job->getArgument(0));
+        self::assertSame(ConfigureClockPass::CLOCK, (string)$job->getArgument(1));
+        self::assertSame($default, $job->getArgument('$defaultThreshold'));
+        self::assertSame($thresholds, $job->getArgument('$thresholds'));
+        self::assertSame([['job' => FailStaleJobExecutionsJob::JOB_NAME]], $job->getTag('yokai_batch.job'));
+    }
+
+    public static function staleExecutions(): \Generator
+    {
+        yield 'Default config' => [
+            [],
+            FailStaleJobExecutionsJob::DEFAULT_THRESHOLD,
+            [],
+        ];
+        yield 'Default threshold' => [
+            ['stale_executions' => ['default_threshold' => '30 minutes']],
+            '30 minutes',
+            [],
+        ];
+        yield 'Per job' => [
+            ['stale_executions' => ['jobs' => ['import.products' => '3 hours', 'export_orders' => '10 minutes']]],
+            FailStaleJobExecutionsJob::DEFAULT_THRESHOLD,
+            ['import.products' => '3 hours', 'export_orders' => '10 minutes'],
         ];
     }
 

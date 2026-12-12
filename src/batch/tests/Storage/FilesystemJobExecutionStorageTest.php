@@ -604,6 +604,16 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         self::assertStopRequests($this->createJsonStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
     }
 
+    public function testEndedExecutionsAreNotReopened(): void
+    {
+        self::assertEndedExecutionsAreNotReopened($this->createJsonStorage());
+    }
+
+    public function testQueriesByHeartbeat(): void
+    {
+        self::assertQueriesByHeartbeat($this->createJsonStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
     public function testReadsAndWritesAFileWhileHoldingTheLockOfTheJob(): void
     {
         $this->createJsonStorage()->store(

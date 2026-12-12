@@ -41,6 +41,7 @@ use Yokai\Batch\Warning;
  *     end_time: string|null,
  *     launched_at: string|null,
  *     stop_requested_at?: string|null,
+ *     heartbeat_at?: string|null,
  *     summary: array<string, mixed>|string,
  *     failures: array<string, mixed>|string,
  *     warnings: array<string, mixed>|string,
@@ -80,6 +81,7 @@ final readonly class JobExecutionRowNormalizer
             'start_time' => $jobExecution->getStartTime(),
             'end_time' => $jobExecution->getEndTime(),
             'launched_at' => $jobExecution->getLaunchedAt(),
+            'heartbeat_at' => $jobExecution->getHeartbeatAt(),
             'summary' => $jobExecution->getSummary()->all(),
             'failures' => \array_map([$this, 'failureToArray'], $jobExecution->getFailures()),
             'warnings' => \array_map([$this, 'warningToArray'], $jobExecution->getWarnings()),
@@ -130,6 +132,7 @@ final readonly class JobExecutionRowNormalizer
         if ($parent === null) {
             $jobExecution->setLaunchedAt($this->dateFromString($data['launched_at'] ?? null));
             $jobExecution->setStopRequestedAt($this->dateFromString($data['stop_requested_at'] ?? null));
+            $jobExecution->setHeartbeatAt($this->dateFromString($data['heartbeat_at'] ?? null));
         }
 
         foreach ($failures as $failureData) {

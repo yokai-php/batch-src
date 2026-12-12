@@ -6,6 +6,7 @@ namespace Yokai\Batch\Storage;
 
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Launcher\JobLauncherInterface;
@@ -22,7 +23,13 @@ interface JobExecutionStorageInterface
      * This method is used natively by the {@see JobLauncherInterface},
      * before and after a job's execution.
      *
+     * A job execution that has ended in the storage should never be stored back as pending or running:
+     * the storages of the library throw a {@see JobExecutionAlreadyFinishedException} instead,
+     * deciding from the status stored in the same operation as the write.
+     *
      * @throws CannotStoreJobExecutionException
+     * @throws JobExecutionAlreadyFinishedException If the execution given is pending or running,
+     *                                              while the one stored has ended.
      */
     public function store(JobExecution $execution): void;
 

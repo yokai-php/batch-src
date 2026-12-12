@@ -323,6 +323,37 @@ The interval applies to the jobs built with the ``Yokai\Batch\Job\JobExecutionTi
 inject it to build an ``ItemJob`` or a ``JobWithChildJobs``, and in a job of yours that stores its progress.
 
 
+.. _symfony-stale-executions:
+
+Configure when a job execution is considered dead
+------------------------------------------------------------
+
+The ``FailStaleJobExecutionsJob`` marks as failed the job executions that are still running,
+and silent for longer than the threshold of their job, see :doc:`/core-concepts/dead-process`.
+Configure the thresholds with the ``stale_executions`` key, as relative durations, for all jobs, and for some jobs:
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      stale_executions:
+        # defaults to "1 hour"
+        default_threshold: 30 minutes
+        jobs:
+          import_products: 3 hours
+          send_newsletters: 10 minutes
+
+A job that is not listed under ``jobs`` uses ``default_threshold``.
+As for ``progress.jobs``, a job execution that runs a child job uses the threshold of this child, if it is listed,
+or of its closest parent that is.
+A threshold must be longer than the longest silence of the job: its progress interval plus the time of one batch,
+for an ``ItemJob``, and its whole duration for a job that never calls the ``JobExecutionTicker``.
+
+The job is registered under the ``yokai_batch.fail_stale_job_executions`` name: run it periodically,
+with the ``yokai:batch:fail-stale`` command, or with a scheduler.
+The job and the command are not registered when the storage cannot be queried.
+
+
 User interface to visualize ``JobExecution``
 ------------------------------------------------------------
 

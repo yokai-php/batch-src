@@ -429,6 +429,16 @@ final class InMemoryJobExecutionStorageTest extends TestCase
         self::assertStopRequests(new InMemoryJobExecutionStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
     }
 
+    public function testEndedExecutionsAreNotReopened(): void
+    {
+        self::assertEndedExecutionsAreNotReopened(new InMemoryJobExecutionStorage());
+    }
+
+    public function testQueriesByHeartbeat(): void
+    {
+        self::assertQueriesByHeartbeat(new InMemoryJobExecutionStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
     public function testRequestStopOnTheExecutionThatRuns(): void
     {
         $storage = new InMemoryJobExecutionStorage(

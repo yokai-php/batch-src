@@ -50,13 +50,14 @@ final class JsonJobExecutionSerializerTest extends TestCase
     public function testUnserializeAnExecutionSerializedBeforeStopRequests(): void
     {
         $minimal = require __DIR__ . '/fixtures/minimal.array.php';
-        unset($minimal['stopRequestedAt']);
+        unset($minimal['stopRequestedAt'], $minimal['heartbeatAt']);
 
         $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
         $jobExecution = $serializer->unserialize(\json_encode($minimal));
 
         self::assertNull($jobExecution->getStopRequestedAt());
         self::assertFalse($jobExecution->isStopRequested());
+        self::assertNull($jobExecution->getHeartbeatAt());
     }
 
     public function testWarningsThatWereOnlyCountedRemainCounted(): void
@@ -119,5 +120,6 @@ final class JsonJobExecutionSerializerTest extends TestCase
         yield [\json_encode(\array_merge($minimal, ['endTime' => 'not a date']))];
         yield [\json_encode(\array_merge($minimal, ['launchedAt' => 'not a date']))];
         yield [\json_encode(\array_merge($minimal, ['stopRequestedAt' => 'not a date']))];
+        yield [\json_encode(\array_merge($minimal, ['heartbeatAt' => 'not a date']))];
     }
 }

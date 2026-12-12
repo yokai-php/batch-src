@@ -9,8 +9,14 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Assert;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
+use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Storage\JobExecutionStorageInterface;
+use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
+use Yokai\Batch\Storage\QueryBuilder;
+use Yokai\Batch\Storage\SortDirection;
 use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 /**
@@ -96,6 +102,94 @@ trait JobExecutionStorageTestTrait
         } catch (CannotStoreJobExecutionException $exception) {
         }
         Assert::assertNotNull($exception, 'A stop of an execution that is not stored cannot be requested');
+    }
+
+    /**
+     * The contract of a storage that never stores back as pending or running a job execution that has ended,
+     * checked on an empty storage: call it from a test of your storage.
+     * It stores job executions of the given job, with "running" and "pending" ids.
+     */
+    private static function assertEndedExecutionsAreNotReopened(
+        JobExecutionStorageInterface $storage,
+        string $jobName = 'reopened',
+    ): void {
+        // Storing a running execution over a pending or running one is the usual life of a job execution
+        $storage->store(self::stoppableExecution($jobName, 'running', BatchStatus::Pending));
+        $storage->store(self::stoppableExecution($jobName, 'running', BatchStatus::Running));
+        $storage->store(self::stoppableExecution($jobName, 'running', BatchStatus::Running));
+        $storage->store(self::stoppableExecution($jobName, 'pending', BatchStatus::Pending));
+
+        // Another process ends them: it marks one as failed, and stops the other before it starts
+        $failed = self::stoppableExecution($jobName, 'running', BatchStatus::Failed);
+        $failed->addFailure(new Failure('Exception', 'The process is gone', 0), false);
+        $storage->store($failed);
+        $storage->store(self::stoppableExecution($jobName, 'pending', BatchStatus::Stopped));
+
+        // The processes that run them store the executions they have in memory
+        foreach (['running' => BatchStatus::Failed, 'pending' => BatchStatus::Stopped] as $id => $status) {
+            foreach ([BatchStatus::Running, BatchStatus::Pending] as $inMemory) {
+                $exception = null;
+
+                try {
+                    $storage->store(self::stoppableExecution($jobName, $id, $inMemory));
+                } catch (JobExecutionAlreadyFinishedException $exception) {
+                }
+                Assert::assertNotNull(
+                    $exception,
+                    'An execution that has ended is not stored back as ' . $inMemory->name
+                );
+                Assert::assertSame($status, $exception->getStatus(), 'The exception tells the status stored');
+                Assert::assertSame($status, $storage->retrieve($jobName, $id)->getStatus());
+            }
+        }
+        Assert::assertCount(1, $storage->retrieve($jobName, 'running')->getFailures(), 'The failure is kept');
+
+        // An execution that has ended replaces one that has ended: the process that ran it knows better
+        $storage->store(self::stoppableExecution($jobName, 'running', BatchStatus::Completed));
+        Assert::assertSame(BatchStatus::Completed, $storage->retrieve($jobName, 'running')->getStatus());
+    }
+
+    /**
+     * The contract of the heartbeat criterion of a {@see QueryableJobExecutionStorageInterface}, checked on a storage
+     * that has no execution of the given job: call it from a test of your storage, with a date without fraction
+     * of second. It stores job executions of the given job, with "beating", "started" and "pending" ids:
+     * "beating" started at $date, with a heartbeat 1 hour later, and "started" 30 minutes after $date, without one.
+     */
+    private static function assertQueriesByHeartbeat(
+        QueryableJobExecutionStorageInterface $storage,
+        DateTimeImmutable $date,
+        string $jobName = 'heartbeat',
+    ): void {
+        $at = static fn(string $interval): DateTimeImmutable => $date->add(new DateInterval($interval));
+        $beating = self::stoppableExecution($jobName, 'beating', BatchStatus::Running);
+        $beating->setStartTime($date);
+        $beating->setHeartbeatAt($at('PT1H'));
+        $storage->store($beating);
+        $started = self::stoppableExecution($jobName, 'started', BatchStatus::Running);
+        $started->setStartTime($at('PT30M'));
+        $storage->store($started);
+        $storage->store(self::stoppableExecution($jobName, 'pending', BatchStatus::Pending));
+
+        $query = static fn(DateTimeImmutable|null $from, DateTimeImmutable|null $to) => $storage->query(
+            (new QueryBuilder())
+                ->jobs([$jobName])
+                ->heartbeat($from, $to)
+                ->sort(SortDirection::StartAsc)
+                ->getQuery(),
+        );
+
+        self::assertExecutions([[$jobName, 'started']], $query(null, $at('PT45M')));
+        self::assertExecutions([[$jobName, 'beating']], $query($at('PT45M'), null));
+        self::assertExecutions(
+            [[$jobName, 'beating'], [$jobName, 'started']],
+            $query($at('PT30M'), $at('PT1H')),
+        );
+        self::assertExecutions([], $query($at('PT1H1S'), null));
+        Assert::assertSame(
+            $at('PT1H')->format('Y-m-d H:i:s'),
+            $storage->retrieve($jobName, 'beating')->getHeartbeatAt()?->format('Y-m-d H:i:s'),
+            'The heartbeat is stored',
+        );
     }
 
     private static function stoppableExecution(string $jobName, string $id, BatchStatus $status): JobExecution

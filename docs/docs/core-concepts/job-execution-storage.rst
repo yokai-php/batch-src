@@ -39,6 +39,10 @@ Depending on which storage you decided to use, you may also be able to:
   `StoppableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/StoppableJobExecutionStorageInterface.php>`__,
   see :doc:`/core-concepts/stopping-a-job`.
 
+A job execution that has ended is never stored back as pending or running:
+the built-in storages throw a ``JobExecutionAlreadyFinishedException`` instead,
+see :doc:`what if the process was alive after all? </core-concepts/dead-process>`.
+
 .. warning::
    Sometimes the storage may implement these interfaces,
    but due to the way executions are stored, it might not be recommended to rely heavily on these extra methods.
@@ -83,7 +87,13 @@ When a filter receives many values, an execution has to match one of them.
    Same as ``startTime()``, for the end of the execution.
    An execution that has not ended yet never matches.
 
-Passing ``null`` for both boundaries of ``startTime()`` or ``endTime()`` removes the filter.
+``heartbeat(?DateTimeInterface $from, ?DateTimeInterface $to)``
+   Executions whose last sign of life is in this time frame: their heartbeat
+   (``JobExecution::$heartbeatAt``), or their start time when they have none.
+   An execution that has not started yet never matches.
+   See :doc:`/core-concepts/dead-process`.
+
+Passing ``null`` for both boundaries of ``startTime()``, ``endTime()`` or ``heartbeat()`` removes the filter.
 A ``$from`` after ``$to`` throws an exception.
 
 How do I sort and paginate the result?
