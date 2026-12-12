@@ -21,13 +21,18 @@ use Yokai\Batch\Job\JobExecutionTicker;
 interface StoppableJobExecutionStorageInterface extends JobExecutionStorageInterface
 {
     /**
-     * Record that a stop of a job execution was requested, without changing anything else of it.
-     * A request already recorded is kept, with its date.
+     * Record that a stop of a job execution was requested, without changing anything else of it,
+     * if it has not ended yet: a request already recorded is kept, with its date.
+     * A job execution that has not started yet is stopped at once, in the same operation, if it is still pending:
+     * its status becomes Stopped, and its end time the date of the request.
+     * The status read and written is the one stored: never a copy the caller has, that a worker may have started since.
+     *
+     * @return bool Whether the job execution was pending, and is now stopped.
      *
      * @throws CannotStoreJobExecutionException If the request cannot be recorded,
      *                                          for instance because the job execution is not stored.
      */
-    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): void;
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool;
 
     /**
      * Whether a stop of a job execution was requested: false if the job execution is not stored.

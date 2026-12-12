@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Bridge\Doctrine\DBAL;
 
+use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -144,19 +145,58 @@ final class DoctrineDBALJobExecutionStorage implements
         }
     }
 
-    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): void
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool
     {
+        $types = [
+            'requestedAt' => $requestedAt instanceof DateTimeImmutable ? Types::DATETIME_IMMUTABLE : Types::DATETIME_MUTABLE,
+            'jobName' => Types::STRING,
+            'id' => Types::STRING,
+        ];
+
         try {
             // Fails if the job execution is not stored
             $this->fetchStopRequestedAt($jobName, $executionId);
 
-            // A request already recorded is kept
-            $this->connection->update(
-                $this->table,
-                ['stop_requested_at' => $requestedAt],
-                ['job_name' => $jobName, 'id' => $executionId, 'stop_requested_at' => null],
-                ['stop_requested_at' => Types::DATETIME_IMMUTABLE, 'job_name' => Types::STRING, 'id' => Types::STRING],
+            // Each statement changes the row only if the status stored allows it, whatever the copies of the execution
+            $qb = $this->connection->createQueryBuilder();
+            $qb->update($this->table)
+                ->set('stop_requested_at', ':requestedAt')
+                ->where($qb->expr()->eq('job_name', ':jobName'))
+                ->andWhere($qb->expr()->eq('id', ':id'))
+                // A request already recorded is kept, a job execution that has ended is not changed
+                ->andWhere($qb->expr()->isNull('stop_requested_at'))
+                ->andWhere($qb->expr()->in('status', ':statuses'));
+            $this->connection->executeStatement(
+                $qb->getSQL(),
+                [
+                    'requestedAt' => $requestedAt,
+                    'jobName' => $jobName,
+                    'id' => $executionId,
+                    'statuses' => [BatchStatus::Pending->value, BatchStatus::Running->value],
+                ],
+                $types + ['statuses' => ArrayParameterType::INTEGER],
             );
+
+            $qb = $this->connection->createQueryBuilder();
+            $qb->update($this->table)
+                ->set('status', ':stopped')
+                ->set('end_time', ':requestedAt')
+                ->where($qb->expr()->eq('job_name', ':jobName'))
+                ->andWhere($qb->expr()->eq('id', ':id'))
+                ->andWhere($qb->expr()->eq('status', ':pending'));
+            $stopped = $this->connection->executeStatement(
+                $qb->getSQL(),
+                [
+                    'stopped' => BatchStatus::Stopped->value,
+                    'requestedAt' => $requestedAt,
+                    'jobName' => $jobName,
+                    'id' => $executionId,
+                    'pending' => BatchStatus::Pending->value,
+                ],
+                $types + ['stopped' => Types::INTEGER, 'pending' => Types::INTEGER],
+            );
+
+            return $stopped > 0;
         } catch (RuntimeException|DBALException $exception) {
             throw new CannotStoreJobExecutionException($jobName, $executionId, $exception);
         }

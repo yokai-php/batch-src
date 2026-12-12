@@ -729,47 +729,98 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         self::assertExecutions([['export', '123']], $storage->query((new QueryBuilder())->getQuery()));
     }
 
-    public function testRequestStop(): void
+    public function testStopRequests(): void
     {
-        $storage = $this->createJsonStorage();
-        $storage->store(
-            JobExecution::createRoot('requested', 'stop', new NullJobExecutionLogger(), BatchStatus::Running)
-        );
-        $storage->store(JobExecution::createRoot('other', 'stop', new NullJobExecutionLogger(), BatchStatus::Running));
-        self::assertFalse($storage->isStopRequested('stop', 'requested'));
-
-        $storage->requestStop('stop', 'requested', new \DateTimeImmutable('2026-12-12T10:00:00+0000'));
-        // A request already recorded is kept, with its date
-        $storage->requestStop('stop', 'requested', new \DateTimeImmutable('2026-12-12T10:05:00+0000'));
-
-        self::assertTrue($storage->isStopRequested('stop', 'requested'));
-        self::assertFalse($storage->isStopRequested('stop', 'other'));
-        self::assertFalse($storage->isStopRequested('stop', 'not_stored'));
-        $retrieved = $storage->retrieve('stop', 'requested');
-        self::assertSame('2026-12-12T10:00:00+0000', $retrieved->getStopRequestedAt()?->format(DATE_ISO8601));
-        self::assertSame(BatchStatus::Running, $retrieved->getStatus());
+        self::assertStopRequests($this->createJsonStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
     }
 
-    public function testStoreKeepsTheStopRequest(): void
+    public function testReadsAndWritesAFileWhileHoldingTheLockOfTheJob(): void
+    {
+        $this->createJsonStorage()->store(
+            JobExecution::createRoot('locked', 'stop', new NullJobExecutionLogger(), BatchStatus::Running),
+        );
+        $json = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
+        $serializer = new class($json, self::STORAGE_DIR . '/stop/.lock') implements JobExecutionSerializerInterface {
+            /**
+             * @var list<string>
+             */
+            public array $locked = [];
+
+            public function __construct(
+                private readonly JobExecutionSerializerInterface $decorated,
+                private readonly string $lock,
+            ) {
+            }
+
+            public function serialize(JobExecution $jobExecution): string
+            {
+                $this->locked[] = 'serialize: ' . \var_export($this->isLocked(), true);
+
+                return $this->decorated->serialize($jobExecution);
+            }
+
+            public function unserialize(string $serializedJobExecution): JobExecution
+            {
+                $this->locked[] = 'unserialize: ' . \var_export($this->isLocked(), true);
+
+                return $this->decorated->unserialize($serializedJobExecution);
+            }
+
+            public function extension(): string
+            {
+                return $this->decorated->extension();
+            }
+
+            /**
+             * Whether another process holds the lock: another file description cannot take it.
+             */
+            private function isLocked(): bool
+            {
+                $lock = \fopen($this->lock, 'c');
+                \assert($lock !== false);
+                $locked = !\flock($lock, LOCK_EX | LOCK_NB);
+                \fclose($lock);
+
+                return $locked;
+            }
+        };
+        $storage = $this->createStorage(self::STORAGE_DIR, $serializer);
+
+        // Another process requests a stop: read, then written
+        $storage->requestStop('stop', 'locked', new \DateTimeImmutable());
+        // The process that runs the job stores it: read, to keep the request, then written
+        $storage->store(JobExecution::createRoot('locked', 'stop', new NullJobExecutionLogger(), BatchStatus::Running));
+        // A read only does not lock
+        $storage->retrieve('stop', 'locked');
+
+        self::assertSame(
+            [
+                'unserialize: true',
+                'serialize: true',
+                'unserialize: true',
+                'serialize: true',
+                'unserialize: false',
+            ],
+            $serializer->locked,
+        );
+    }
+
+    public function testStoreRemovesTheTemporaryFileWhenItCannotBeRenamed(): void
     {
         $storage = $this->createJsonStorage();
-        // The process that runs the job keeps the execution in memory, and stores it while it runs
-        $running = JobExecution::createRoot('kept', 'stop', new NullJobExecutionLogger(), BatchStatus::Running);
-        $storage->store($running);
+        // A file cannot replace a directory
+        \mkdir(self::STORAGE_DIR . '/stop/directory.json');
 
-        // Another process requests a stop
-        $storage->requestStop('stop', 'kept', new \DateTimeImmutable('2026-12-12T10:00:00+0000'));
+        try {
+            $storage->store(JobExecution::createRoot('directory', 'stop', new NullJobExecutionLogger()));
+            self::fail('The execution should not be stored');
+        } catch (CannotStoreJobExecutionException) {
+        }
 
-        // The execution in memory, without the request, is stored again
-        $running->getSummary()->set('write', 100);
-        $storage->store($running);
-
-        self::assertTrue($storage->isStopRequested('stop', 'kept'));
-        $retrieved = $storage->retrieve('stop', 'kept');
-        self::assertSame(100, $retrieved->getSummary()->get('write'));
-        self::assertSame('2026-12-12T10:00:00+0000', $retrieved->getStopRequestedAt()?->format(DATE_ISO8601));
-        // The execution in memory knows it too
-        self::assertTrue($running->isStopRequested());
+        self::assertSame(['directory.json'], \array_values(\array_filter(
+            \scandir(self::STORAGE_DIR . '/stop') ?: [],
+            fn(string $file) => \str_starts_with($file, 'directory'),
+        )));
     }
 
     public function testStoreReplacesAFileThatCannotBeRead(): void

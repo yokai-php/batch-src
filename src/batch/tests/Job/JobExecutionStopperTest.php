@@ -39,24 +39,95 @@ final class JobExecutionStopperTest extends TestCase
 
     public function testStopsAPendingExecution(): void
     {
-        $this->storage->store($execution = $this->execution(BatchStatus::Pending));
+        $this->storage->store($this->execution(BatchStatus::Pending));
+        // A copy, read by the user interface or the command
+        $execution = $this->execution(BatchStatus::Pending);
 
         $this->stopper->stop($execution);
 
+        // Stopped in the storage, without storing the copy
         $stored = $this->storage->retrieve('export', '123');
+        self::assertNotSame($execution, $stored);
         self::assertSame(BatchStatus::Stopped, $stored->getStatus());
         self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:00'), $stored->getEndTime());
         self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:00'), $stored->getStopRequestedAt());
-        self::assertStringContainsString(
-            'INFO: Job stopped before it started {"job":"export"}',
-            $stored->getLogger()->getLogsContent(),
-        );
+        // The copy tells it too
+        self::assertSame(BatchStatus::Stopped, $execution->getStatus());
+        self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:00'), $execution->getEndTime());
+        self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:00'), $execution->getStopRequestedAt());
 
         // A worker that receives it does not execute it
         $job = $this->createMock(JobInterface::class);
         $job->expects($this->never())->method('execute');
         (new JobExecutor(JobRegistry::fromJobArray(['export' => $job]), $this->storage, null, $this->clock))
             ->execute($stored);
+    }
+
+    public function testStopsThePendingExecutionStored(): void
+    {
+        $this->storage->store($execution = $this->execution(BatchStatus::Pending));
+
+        $this->stopper->stop($execution);
+
+        self::assertSame(BatchStatus::Stopped, $execution->getStatus());
+        self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:00'), $execution->getEndTime());
+    }
+
+    public function testDoesNotOverwriteAnExecutionThatAWorkerHasStartedSinceItWasRead(): void
+    {
+        // Read while it was pending
+        $execution = $this->execution(BatchStatus::Pending);
+        // Then a worker started it
+        $this->storage->store($started = $this->execution(BatchStatus::Running));
+        $started->getSummary()->set('write', 42);
+
+        $this->stopper->stop($execution);
+
+        // The worker is requested to stop: the execution it stores is kept
+        $stored = $this->storage->retrieve('export', '123');
+        self::assertSame($started, $stored);
+        self::assertSame(BatchStatus::Running, $stored->getStatus());
+        self::assertSame(42, $stored->getSummary()->get('write'));
+        self::assertTrue($stored->isStopRequested());
+        self::assertSame(BatchStatus::Pending, $execution->getStatus());
+        self::assertNull($execution->getEndTime());
+    }
+
+    public function testDoesNotOverwriteAnExecutionThatAWorkerHasEndedSinceItWasRead(): void
+    {
+        // Read while it was pending
+        $execution = $this->execution(BatchStatus::Pending);
+        // Then a worker executed it
+        $this->storage->store($ended = $this->execution(BatchStatus::Completed));
+        $ended->getSummary()->set('write', 42);
+
+        $this->stopper->stop($execution);
+
+        $stored = $this->storage->retrieve('export', '123');
+        self::assertSame($ended, $stored);
+        self::assertSame(BatchStatus::Completed, $stored->getStatus());
+        self::assertSame(42, $stored->getSummary()->get('write'));
+        self::assertFalse($stored->isStopRequested());
+    }
+
+    public function testDoesNotExecuteAnExecutionStoppedWhileAWorkerWasStartingIt(): void
+    {
+        $this->storage->store($this->execution(BatchStatus::Pending));
+        // The worker read it while it was pending
+        $execution = $this->execution(BatchStatus::Pending);
+
+        $this->stopper->stop($this->execution(BatchStatus::Pending));
+
+        // The worker stores it as running, over the stopped execution, then reads the request: the job is not executed
+        $job = $this->createMock(JobInterface::class);
+        $job->expects($this->never())->method('execute');
+        (new JobExecutor(JobRegistry::fromJobArray(['export' => $job]), $this->storage, null, $this->clock))
+            ->execute($execution);
+
+        self::assertSame(BatchStatus::Stopped, $execution->getStatus());
+        self::assertSame([], $execution->getFailures());
+        self::assertSame(BatchStatus::Stopped, $this->storage->retrieve('export', '123')->getStatus());
+        self::assertTrue($this->storage->retrieve('export', '123')->isStopRequested());
     }
 
     public function testRequestsARunningExecutionToStop(): void

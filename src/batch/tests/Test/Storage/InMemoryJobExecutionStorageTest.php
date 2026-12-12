@@ -8,7 +8,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
-use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -425,29 +424,20 @@ final class InMemoryJobExecutionStorageTest extends TestCase
         );
     }
 
-    public function testRequestStop(): void
+    public function testStopRequests(): void
+    {
+        self::assertStopRequests(new InMemoryJobExecutionStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testRequestStopOnTheExecutionThatRuns(): void
     {
         $storage = new InMemoryJobExecutionStorage(
             $running = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Running),
-            JobExecution::createRoot('456', 'export', new NullJobExecutionLogger(), BatchStatus::Running),
         );
-        self::assertFalse($storage->isStopRequested('export', '123'));
 
         $storage->requestStop('export', '123', $requestedAt = new \DateTimeImmutable());
-        // A request already recorded is kept, with its date
-        $storage->requestStop('export', '123', new \DateTimeImmutable());
 
-        self::assertTrue($storage->isStopRequested('export', '123'));
-        self::assertFalse($storage->isStopRequested('export', '456'));
-        self::assertFalse($storage->isStopRequested('export', 'not_stored'));
         // The execution stored is the one that runs: it knows the request
         self::assertSame($requestedAt, $running->getStopRequestedAt());
-    }
-
-    public function testRequestStopNotStored(): void
-    {
-        $this->expectException(CannotStoreJobExecutionException::class);
-
-        (new InMemoryJobExecutionStorage())->requestStop('export', '123', new \DateTimeImmutable());
     }
 }
