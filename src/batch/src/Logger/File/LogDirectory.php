@@ -29,6 +29,11 @@ final readonly class LogDirectory
     private const EXTENSION = '.log';
 
     /**
+     * The longest file name most filesystems accept, in bytes.
+     */
+    private const MAX_FILE_NAME_LENGTH = 255;
+
+    /**
      * @param string $directory         Directory where log files are stored.
      * @param int    $subDirectories    Number of subdirectory levels (0 stores all files flat in the directory).
      * @param int    $charsPerDirectory Number of characters in each subdirectory name.
@@ -63,12 +68,21 @@ final readonly class LogDirectory
      * The reference of the log file of a job execution.
      * The id is encoded to name the file: it may come from outside (the "_id" parameter),
      * and must not designate a file outside the directory. Usual ids (uniqid, UUID, ULID) are left unchanged.
+     *
+     * @throws InvalidArgumentException If the id is too long to name a file.
      */
     public function referenceFor(string $jobExecutionId): string
     {
+        $fileName = \rawurlencode($jobExecutionId) . self::EXTENSION;
+        if (\strlen($fileName) > self::MAX_FILE_NAME_LENGTH) {
+            throw new InvalidArgumentException(
+                \sprintf('Job execution id "%s" is too long to name a log file.', $jobExecutionId),
+            );
+        }
+
         $subdir = $this->subdir($jobExecutionId);
 
-        return ($subdir !== '' ? $subdir . '/' : '') . \rawurlencode($jobExecutionId) . self::EXTENSION;
+        return ($subdir !== '' ? $subdir . '/' : '') . $fileName;
     }
 
     /**

@@ -6,6 +6,7 @@ namespace Yokai\Batch\Factory\JobExecutionLoggerFactory;
 
 use Psr\Clock\ClockInterface;
 use Yokai\Batch\Exception\FilesystemException;
+use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Logger\File\FileJobExecutionLogger;
 use Yokai\Batch\Logger\File\LogDirectory;
@@ -28,7 +29,8 @@ final readonly class FileJobExecutionLoggerFactory implements JobExecutionLogger
     }
 
     /**
-     * @throws FilesystemException If the directory of the log file cannot be created or written.
+     * @throws InvalidArgumentException If the job execution id is too long to name a log file.
+     * @throws FilesystemException      If the directory of the log file cannot be created or written.
      */
     public function create(string $jobExecutionId): JobExecutionLoggerInterface
     {

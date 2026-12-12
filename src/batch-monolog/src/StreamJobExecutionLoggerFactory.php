@@ -7,6 +7,7 @@ namespace Yokai\Batch\Bridge\Monolog;
 use Monolog\Formatter\FormatterInterface;
 use Monolog\Processor\ProcessorInterface;
 use Psr\Clock\ClockInterface;
+use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Logger\File\LogDirectory;
@@ -38,6 +39,9 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
     ) {
     }
 
+    /**
+     * @throws InvalidArgumentException If the job execution id is too long to name a log file.
+     */
     public function create(string $jobExecutionId): JobExecutionLoggerInterface
     {
         return $this->buildLogger($this->directory->referenceFor($jobExecutionId));

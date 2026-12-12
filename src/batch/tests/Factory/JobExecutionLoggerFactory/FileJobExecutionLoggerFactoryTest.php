@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Yokai\Batch\Exception\CannotDeleteLogsException;
 use Yokai\Batch\Exception\FilesystemException;
+use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory;
 use Yokai\Batch\Logger\File\FileJobExecutionLogger;
 use Yokai\Batch\Logger\File\LogDirectory;
@@ -87,6 +88,31 @@ final class FileJobExecutionLoggerFactoryTest extends TestCase
         yield 'absolute path' => ['/absolute', '%2Fabsolute.log'];
         yield 'parent directory with backslashes' => ['x\\..\\..\\escape', 'x%5C..%5C..%5Cescape.log'];
         yield 'new line' => ["exec\n1", 'exec%0A1.log'];
+    }
+
+    public function testCreateFailsWhenTheIdIsTooLongToNameAFile(): void
+    {
+        $factory = $this->factory($this->tmpDir . '/logs');
+
+        try {
+            $factory->create(\str_repeat('a', 252));
+            self::fail('An exception should have been thrown.');
+        } catch (InvalidArgumentException) {
+        }
+
+        self::assertDirectoryDoesNotExist($this->tmpDir . '/logs');
+    }
+
+    public function testRestoreOnAServerWhereTheDirectoryDoesNotExist(): void
+    {
+        // created on the web server, executed by a worker which does not share the directory
+        $web = $this->factory($this->tmpDir . '/web', 2);
+        $worker = $this->factory($this->tmpDir . '/worker', 2);
+
+        $logger = $worker->restore($web->create('exec')->getReference());
+        $logger->info('Job started');
+
+        self::assertSame(['[2026-12-12 13:14:15] INFO: Job started []'], \iterator_to_array($logger->getLogs()));
     }
 
     public function testCreateFailsWhenTheDirectoryCannotBeCreated(): void

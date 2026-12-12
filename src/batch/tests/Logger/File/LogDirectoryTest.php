@@ -51,6 +51,32 @@ final class LogDirectoryTest extends TestCase
         yield 'encoded parent directory only' => [0, 2, '..', '...log'];
     }
 
+    public function testLongestId(): void
+    {
+        $directory = new LogDirectory($this->tmpDir, 2);
+
+        $reference = $directory->referenceFor(\str_repeat('a', 251));
+
+        self::assertSame(255, \strlen(\basename($reference)));
+    }
+
+    #[DataProvider('tooLongIds')]
+    public function testIdTooLongToNameAFile(string $id): void
+    {
+        $directory = new LogDirectory($this->tmpDir);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(\sprintf('Job execution id "%s" is too long to name a log file.', $id));
+
+        $directory->referenceFor($id);
+    }
+
+    public static function tooLongIds(): \Generator
+    {
+        yield 'too long' => [\str_repeat('a', 252)];
+        yield 'too long once encoded' => [\str_repeat('é', 100)];
+    }
+
     public function testSubDirectoriesSpreadIdsSharingTheSamePrefix(): void
     {
         $directory = new LogDirectory($this->tmpDir, 2);
