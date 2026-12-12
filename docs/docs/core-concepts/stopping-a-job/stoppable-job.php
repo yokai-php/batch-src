@@ -25,6 +25,9 @@ class NotifySubscribersJob implements JobInterface
                 // and throws a JobExecutionStoppedException if there is one
                 $this->ticker->tick($jobExecution);
             }
+
+            // every subscriber was notified: the job completes, even if a stop was requested meanwhile
+            $this->ticker->tick($jobExecution, force: true, stoppable: false);
         } finally {
             // whether the job ends or stops
             $this->closeConnection();
