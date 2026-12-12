@@ -69,7 +69,11 @@ final class ItemJob implements JobInterface
         $batch = new ItemBatch();
         foreach ($this->reader->read() as $readIndex => $readItem) {
             if (!\is_string($readIndex) && !\is_int($readIndex)) {
-                throw UnexpectedValueException::type('string|int', $readIndex);
+                throw UnexpectedValueException::type(
+                    'string|int',
+                    $readIndex,
+                    'The item reader must yield int or string keys, the index of each item',
+                );
             }
 
             $summary->increment('read');
@@ -97,9 +101,11 @@ final class ItemJob implements JobInterface
             foreach ($this->getItemsToWrite($processedItem) as $item) {
                 $batch->add($readIndex, $item);
 
-                if (\count($batch) % $this->batchSize === 0) {
+                $writeCount = \count($batch);
+                if ($writeCount % $this->batchSize === 0) {
+                    // Counted before writing: the writer may change the batch
                     $this->writer->write($batch);
-                    $summary->increment('write', \count($batch));
+                    $summary->increment('write', $writeCount);
                     $batch = new ItemBatch();
 
                     $this->executionStorage->store($rootExecution);
@@ -107,9 +113,10 @@ final class ItemJob implements JobInterface
             }
         }
 
-        if (\count($batch) > 0) {
+        $writeCount = \count($batch);
+        if ($writeCount > 0) {
             $this->writer->write($batch);
-            $summary->increment('write', \count($batch));
+            $summary->increment('write', $writeCount);
 
             $this->executionStorage->store($rootExecution);
         }

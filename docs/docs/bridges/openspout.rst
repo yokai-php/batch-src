@@ -15,8 +15,11 @@ Item reader
 The `FlatFileReader <https://github.com/yokai-php/batch-openspout/blob/1.x/src/Reader/FlatFileReader.php>`__ is a reader
 that will read from CSV/ODS/XLSX file and return each line as an array.
 
-The index of each item is its row number in the sheet, starting at 1, as in the warnings of the reader:
-a warning about an item skipped by your item processor tells the row to look at in the file.
+The index of each item is the rank of its row among the non-empty rows of the sheet, header included,
+starting at 1, as in the warnings of the reader.
+When the sheet has no empty row, it is the row number: a warning about an item skipped by your item processor
+tells the row to look at in the file.
+OpenSpout skips empty rows, so after an empty row, the index is lower than the row number.
 When you read several sheets, an index is found once per sheet.
 
 .. literalinclude:: openspout/flat-file-reader-xlsx.php

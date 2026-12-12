@@ -26,6 +26,8 @@ final class LaunchJobForItemsBatchWriter implements ItemWriterInterface, JobExec
         /**
          * Either the parameter name receiving the list of the items,
          * or a closure building job parameters from the items (an {@see ItemBatch} in an {@see ItemJob}).
+         * An {@see ItemBatch} is an object, encoded as an empty JSON object when the job execution is stored:
+         * the closure must put iterator_to_array($items, false) in the parameters, not the items themselves.
          *
          * @var string|(Closure(iterable<mixed>, JobExecution): array<string, mixed>)
          */

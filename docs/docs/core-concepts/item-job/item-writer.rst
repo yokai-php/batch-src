@@ -14,8 +14,11 @@ The item job calls ``write()`` once per batch of items, with an
 an ``iterable`` that you can iterate over as many times as you need, and count with ``count()``.
 
 The key of each item is the index the item had in the :doc:`item reader </core-concepts/item-job/item-reader>`,
-not its position in the batch: with batches of 100 items, the first item of the third batch has the index ``200``
-(for a reader that yields incremental integers).
+not its position in the batch.
+This index depends on the keys your reader yields: with batches of 100 items and a reader that yields
+incremental integers from 0, the first item of the third batch has the index ``200``.
+But a reader may yield other keys: the Doctrine DBAL readers, for instance, yield the position of the item
+in the page of results they fetched.
 This is the index used to report the items skipped by the item processor
 (see :doc:`how an item job handles errors </core-concepts/item-job/error-handling>`).
 

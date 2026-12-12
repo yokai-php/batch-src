@@ -814,7 +814,7 @@ Some components used to accept invalid values silently. They now throw an
 | `FilterUniqueProcessor` | the closure returns a value that cannot be cast to string (array, non `Stringable` object) | an array was cast to `"Array"` (with a PHP warning), so every such item was considered a duplicate of the first one |
 | `Summary::increment()` | the current value is not numeric | a boolean or a leading-numeric string (`"5abc"`) was incremented |
 | `RunJobCommand` | the JSON configuration has non string keys, a JSON list for instance (`'["value"]'`) | the list was passed to the job as parameters named `0`, `1`… |
-| `ItemJob` | the reader yields keys that are neither `int` nor `string` (`null`, a float, an object…) | it worked, until an item was skipped (`TypeError`) |
+| `ItemJob` | the reader yields keys that are neither `int` nor `string` (`null`, a float, an object…), for instance an `IndexWithReader` on a nullable column or property | it worked, until an item was skipped with a warning or an error (`TypeError`), or with any skip for an object key (`Error`) |
 | `RoutingWriter`, `ConditionalWriter` | `write()` receives keys that are neither `int` nor `string` | the keys were ignored |
 
 **Action required:** none if your jobs only use valid values. Otherwise, make the `FilterUniqueProcessor`
@@ -1046,9 +1046,14 @@ What changes in built-in components:
   of the item job. It gives the transformed items, with their index, to the writer it decorates.
 - `RoutingWriter` and `ConditionalWriter` give an `ItemBatch` to the writers they decorate, keeping the index of each item.
 - `LaunchJobForItemsBatchWriter` with a parameter name still gives a list of the items to the launched job.
-  With a closure, the closure receives the `ItemBatch`.
-- The OpenSpout `FlatFileReader` yields the row number of each item in the sheet (starting at 1) as its index,
-  instead of its rank among the items read: the item of the second row, after the header, has the index `2`,
-  as in the warnings of the reader. When several sheets are read, an index is found once per sheet.
+  With a closure, the closure receives the `ItemBatch`: do not put it as is in the parameters
+  (`fn (iterable $items) => ['items' => $items]`), it is an object, encoded as an empty JSON object `{}`
+  when the job execution is stored or sent to an asynchronous launcher, and the items would be lost without error.
+  Put `iterator_to_array($items, false)` instead.
+- The OpenSpout `FlatFileReader` yields, as the index of each item, the rank of its row among the non-empty rows
+  of the sheet (header included, starting at 1), instead of its rank among the items read.
+  It is the index used in the warnings of the reader, and the row number when the sheet has no empty row:
+  the item of the second row, after the header, has the index `2`. OpenSpout skips empty rows, so after one,
+  the index is lower than the row number. When several sheets are read, an index is found once per sheet.
   `iterator_to_array($reader->read())` loses items: use `iterator_to_array($reader->read(), false)`.
 - The test helper `InMemoryWriter` has a new `getBatchIndexes()` method, the indexes of the items of `getBatchItems()`.
