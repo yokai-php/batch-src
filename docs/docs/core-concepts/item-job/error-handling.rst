@@ -65,7 +65,8 @@ Each warning is also mentioned in one line of the job execution logger, at the `
 its message, followed by the index of the item (``An error occurred on item 120.``).
 The context of the warning, with the item and the exception, is not logged: read it from the job execution,
 or in the user interface of the :doc:`Symfony bundle </bridges/symfony-framework>`.
-An item skipped with ``justSkip()`` leaves no warning: it is mentioned by the ``debug`` line only
+An item skipped with ``justSkip()`` leaves no warning: it is mentioned by the ``debug`` line only.
+A :ref:`skip cause of your own <custom-skip-cause>` that leaves no warning leaves no line in the logs
 (see :ref:`what is in the logs of a job execution <job-execution-logs>`).
 
 Every warning is counted, but the job execution does not keep every warning in full:

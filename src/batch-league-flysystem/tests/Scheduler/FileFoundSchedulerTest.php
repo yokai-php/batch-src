@@ -123,7 +123,7 @@ final class FileFoundSchedulerTest extends TestCase
 
     public function testFilesystemException(): void
     {
-        $filesystem = new Filesystem(new CannotCheckMemoryAdapter(new UnableToCheckExistence()));
+        $filesystem = new Filesystem(new CannotCheckMemoryAdapter(UnableToCheckExistence::forLocation('file.txt')));
         $location = new StaticValueParameterAccessor('file.txt');
         $execution = JobExecution::createRoot(
             '123',
@@ -141,9 +141,12 @@ final class FileFoundSchedulerTest extends TestCase
             'file.txt exists on filesystem but got exception on checking existence, no job scheduled',
         );
         self::assertCount(1, $execution->getFailures());
+        // The message of the failure is logged, then the line of the scheduler, with the file
+        $logs = $execution->getLogger()->getLogsContent();
+        self::assertStringContainsString('ERROR: Unable to check existence for: file.txt []', $logs);
         self::assertStringContainsString(
-            'Unable to assert that location exists on filesystem.',
-            $execution->getLogger()->getLogsContent(),
+            'ERROR: Unable to assert that location exists on filesystem. {"file":"file.txt"}',
+            $logs,
         );
     }
 }

@@ -423,6 +423,14 @@ final class JobExecutionTest extends TestCase
             new Warning('Duplicate rows.', [], ['table' => 'product', 'identity' => ['sku' => 'SKU-001']]),
             'Duplicate rows.',
         ];
+        yield 'Message ending with blank characters' => [
+            new Warning("Trailing.\n", [], ['itemIndex' => 3]),
+            'Trailing on item 3.',
+        ];
+        yield 'Empty item index' => [
+            new Warning('An error occurred.', [], ['itemIndex' => '']),
+            'An error occurred.',
+        ];
         yield 'Item index of another type' => [
             new Warning('Invalid row.', [], ['itemIndex' => 1.5]),
             'Invalid row.',
@@ -442,8 +450,9 @@ final class JobExecutionTest extends TestCase
         $child = JobExecution::createChild(
             $jobExecution,
             'prepare',
-            failures: [$childFailure = new Failure(\RuntimeException::class, 'Restored in child', 0)],
-            warnings: [$childWarning = new Warning('Restored in child', [], ['row' => ['a', 'b']])],
+            // The keys are dropped: failures and warnings are lists
+            failures: ['a' => $childFailure = new Failure(\RuntimeException::class, 'Restored in child', 0)],
+            warnings: ['b' => $childWarning = new Warning('Restored in child', [], ['row' => ['a', 'b']])],
         );
 
         // Not counted (the count is restored with the summary), not changed, not logged

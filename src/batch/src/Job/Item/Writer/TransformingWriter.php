@@ -54,8 +54,9 @@ final class TransformingWriter implements
             try {
                 $transformedItems->add($index, $this->processor->process($item));
             } catch (SkipItemException $exception) {
-                // The item is never logged. Without a cause, this line is the only mention of the item;
-                // with a cause, the warning it leaves mentions the item, and this line only carries the context given
+                // The item is never logged. Without a cause, this line is the only mention of the item.
+                // With a cause, this line only carries the context given: the item is mentioned by the warning
+                // the cause leaves, if it leaves one with the index of the item (see JobExecution::describeSkippedItem())
                 $cause = $exception->getCause();
                 if ($cause === null || $exception->getContext() !== []) {
                     $this->jobExecution->getLogger()->debug(
