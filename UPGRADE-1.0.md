@@ -891,3 +891,8 @@ new JsonLinesWriter(
 `terminate(BatchStatus::Completed)` on a writer that was not initialized throws a `BadMethodCallException`,
 as `flush()` did for `FlatFileWriter` (and now for `JsonLinesWriter` too, as does `write()`).
 With another status, it does nothing.
+
+#### Readers
+
+`JsonLinesReader`, `FixedColumnSizeFileReader` and the OpenSpout `FlatFileReader` close their file in a `finally` block:
+the file is also closed when the job stops reading before the end of the file. No action required.

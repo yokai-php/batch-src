@@ -90,4 +90,22 @@ final class FixedColumnSizeFileReaderTest extends TestCase
             ],
         ];
     }
+
+    public function testCloseFileWhenReadingStopsBeforeTheEnd(): void
+    {
+        $streams = \count(\get_resources('stream'));
+        $reader = new FixedColumnSizeFileReader(
+            [10, 10],
+            new StaticValueParameterAccessor(__DIR__ . '/fixtures/fixed-column-size.txt'),
+        );
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+
+        $items = $reader->read();
+        $items->current();
+        self::assertCount($streams + 1, \get_resources('stream'));
+
+        // what happens when the job fails: the item job stops iterating, and forgets the reader generator
+        unset($items);
+        self::assertCount($streams, \get_resources('stream'));
+    }
 }

@@ -38,4 +38,19 @@ final class JsonLinesReaderTest extends TestCase
         $reader->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         \iterator_to_array($reader->read());
     }
+
+    public function testCloseFileWhenReadingStopsBeforeTheEnd(): void
+    {
+        $streams = \count(\get_resources('stream'));
+        $reader = new JsonLinesReader(new StaticValueParameterAccessor(__DIR__ . '/fixtures/lines.jsonl'));
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
+
+        $items = $reader->read();
+        self::assertSame(['object' => 'foo'], $items->current());
+        self::assertCount($streams + 1, \get_resources('stream'));
+
+        // what happens when the job fails: the item job stops iterating, and forgets the reader generator
+        unset($items);
+        self::assertCount($streams, \get_resources('stream'));
+    }
 }
