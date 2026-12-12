@@ -1377,3 +1377,112 @@ Side effects of the rename, to check if several users write the same directory (
   the `stop` attribute for the security;
 - if you overrode `show.html.twig` or `show/_information.html.twig`, add the button (the template receives
   a `stopToken` variable, `null` when the button is not offered) and the date of the request if you want them.
+
+### Job executions left running by a dead process are marked as failed (BREAKING)
+
+A process killed while it runs a job (out of memory, `kill -9`, container stopped) used to leave its job execution
+`Running` forever. A running job now records a sign of life each time its progress is stored, and the new
+`Yokai\Batch\Job\FailStaleJobExecutionsJob` marks as failed the job executions silent for longer than the threshold of
+their job, with a failure telling that the process is gone. See "When the process running a job dies" in the documentation.
+
+#### New field: `JobExecution::$heartbeatAt`
+
+```php
+$execution->getHeartbeatAt(): ?DateTimeInterface  // null until the progress is stored by the ticker
+$execution->setHeartbeatAt(?DateTimeInterface)    // changes while the job runs, not immutable
+```
+
+`JobExecutionTicker::tick()` sets it on the root job execution, to the time of the clock, each time it stores it,
+and only then. Only a root job execution has one.
+
+**Action required** for your jobs that run for a while: call `JobExecutionTicker::tick()` in their loop
+(see "How does a job show its progress while it runs?"). A job that never calls it is silent from its start until
+its end: give it a threshold longer than its duration, or it is marked as failed while it runs.
+
+#### `store()` never stores back as running a job execution that has ended
+
+The built-in storages (`FilesystemJobExecutionStorage`, `DoctrineDBALJobExecutionStorage`,
+`InMemoryJobExecutionStorage`) throw the new `Yokai\Batch\Exception\JobExecutionAlreadyFinishedException` when
+the job execution given is `Pending` or `Running`, while the one stored has ended (`isFinished()`, a new method of
+`BatchStatus`: neither `Pending` nor `Running`). `getStatus()` tells the status stored.
+The check is in the same operation as the write: a condition of the `UPDATE` statement for DBAL, a read of the file
+under the lock of the job directory for the filesystem. A job execution that has ended can still replace one that
+has ended.
+
+The `JobExecutor` catches it, from the job or from its first store: the job stops (an `ItemJob` terminates its
+components with `Failed`), the job execution in memory takes the status stored and an end time, and it is **not
+stored**, so that what the other process wrote is kept. It logs "Job execution has ended in another process, it is
+not stored" (`warning`). A child job execution lets it through, so that its parent job stops.
+A job execution stopped while a worker was starting it (see "A job execution can be stopped" above) now ends this way
+with these storages: the worker does not store it as running over the stopped one.
+
+**Action required:**
+
+- your jobs that call `tick()` or `store()`: let the `JobExecutionAlreadyFinishedException` through,
+  as the `JobExecutionStoppedException`;
+- your code that calls `JobExecutionStorageInterface::store()` with a pending or running job execution:
+  expect this exception;
+- your own storage: implement the check if you run the `FailStaleJobExecutionsJob` with it, otherwise a process that
+  was declared dead while alive stores its job execution back as running.
+  `JobExecutionStorageTestTrait::assertEndedExecutionsAreNotReopened($storage)` checks this contract in your tests.
+
+#### New criterion of `Query`: `heartbeat` (BREAKING for custom implementations)
+
+`QueryBuilder::heartbeat(?DateTimeInterface $from, ?DateTimeInterface $to)` filters the executions whose last sign of
+life is in a frame: their heartbeat, or their start time when they have none. `Query` has a new `heartbeat()` method,
+and a new last constructor argument, `?TimeFilter $heartbeat = null`.
+Your own `QueryableJobExecutionStorageInterface` must handle it to be used with the `FailStaleJobExecutionsJob`:
+`JobExecutionStorageTestTrait::assertQueriesByHeartbeat($storage, $date)` checks it in your tests.
+
+#### Data migration — `DoctrineDBALJobExecutionStorage`
+
+A new nullable column `heartbeat_at` (datetime), with an index, must be added to the job execution table (default:
+`yokai_batch_job_execution`).
+
+**Option A — use the built-in `setup()` method**, or the `bin/console yokai:batch:setup-storage` command,
+as for `launched_at` above.
+
+**Option B — manual migration**
+
+```sql
+ALTER TABLE yokai_batch_job_execution
+    ADD COLUMN heartbeat_at DATETIME DEFAULT NULL;
+
+CREATE INDEX IDX_yokai_batch_job_execution_heartbeat_at
+    ON yokai_batch_job_execution (heartbeat_at);
+```
+
+Adapt the column type and the index name to your database platform. There is nothing to backfill: a job execution
+without heartbeat is checked against its start time.
+
+**Without the column, every job fails**: `store()` writes it. Migrate before deploying.
+
+The job executions left `Running` by a process that died before the upgrade are marked as failed at the first run of
+the `FailStaleJobExecutionsJob`, from their start time. A job still run by a process with the code of 0.x sends no
+sign of life: run the detection once these processes are gone.
+
+#### Data migration — `FilesystemJobExecutionStorage`
+
+The JSON files have a new `heartbeatAt` key. Existing files load without error (a missing key is read as `null`):
+there is nothing to migrate.
+
+#### Symfony bundle
+
+- New configuration, all optional:
+
+  ```yaml
+  yokai_batch:
+    stale_executions:
+      default_threshold: 1 hour   # the default
+      jobs:
+        import_products: 3 hours  # the threshold of some jobs, by job name
+  ```
+
+- New job `yokai_batch.fail_stale_job_executions` (`Yokai\Batch\Job\FailStaleJobExecutionsJob` service), and new
+  command `yokai:batch:fail-stale` (`Yokai\Batch\Bridge\Symfony\Console\FailStaleJobExecutionsCommand`) that runs it.
+  Both exist only when the storage implements `QueryableJobExecutionStorageInterface`.
+  Nothing runs them for you: schedule the command, or the job, every few minutes for instance.
+  The job appears in the job filter of the user interface, and each run is a job execution.
+
+**Action required:** schedule the detection, and set a threshold for the jobs that can be silent for more than an
+hour while they run (a job that never calls the ticker, a long SQL query in a single call…).
