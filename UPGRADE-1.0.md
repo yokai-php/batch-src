@@ -1367,8 +1367,13 @@ The `JobExecutor` catches it, from the job or from its first store: the job stop
 components with `Failed`), the job execution in memory takes the status stored and an end time, and it is **not
 stored**, so that what the other process wrote is kept. It logs "Job execution has ended in another process, it is
 not stored" (`warning`). A child job execution lets it through, so that its parent job stops.
+Unless the status stored is `Stopped`, the root job execution in memory also gets the exception as a failure, not
+stored, so that its caller, as the `yokai:batch:run` command, tells why the job stopped.
 A job execution stopped while a worker was starting it (see "A job execution can be stopped" above) now ends this way
 with these storages: the worker does not store it as running over the stopped one.
+
+A job that does not call the ticker until its end is not told: when it ends, the `JobExecutor` stores its job
+execution, ended too (`Completed` for instance), over the failed one, and the failure is lost.
 
 **Action required:**
 
@@ -1380,6 +1385,14 @@ with these storages: the worker does not store it as running over the stopped on
   was declared dead while alive stores its job execution back as running.
   `JobExecutionStorageTestTrait::assertEndedExecutionsAreNotReopened($storage)` checks this contract in your tests.
 
+#### New interface: `ConditionalJobExecutionStorageInterface`
+
+`Yokai\Batch\Storage\ConditionalJobExecutionStorageInterface::storeIfRunning(JobExecution): bool` stores a job
+execution only if the one stored is `Running`, in the same operation, and returns whether it did. The three built-in
+storages implement it. The `FailStaleJobExecutionsJob` uses it to store a failed job execution, so that it does not
+replace one that its process has just ended. With a storage that does not implement it, it calls `store()`, and this
+race is possible. `JobExecutionStorageTestTrait::assertStoresIfRunning($storage, $date)` checks the contract.
+
 #### New criterion of `Query`: `heartbeat` (BREAKING for custom implementations)
 
 `QueryBuilder::heartbeat(?DateTimeInterface $from, ?DateTimeInterface $to)` filters the executions whose last sign of
@@ -1387,6 +1400,10 @@ life is in a frame: their heartbeat, or their start time when they have none. `Q
 and a new last constructor argument, `?TimeFilter $heartbeat = null`.
 Your own `QueryableJobExecutionStorageInterface` must handle it to be used with the `FailStaleJobExecutionsJob`:
 `JobExecutionStorageTestTrait::assertQueriesByHeartbeat($storage, $date)` checks it in your tests.
+
+The built-in storages now sort the job executions with the same date by id, so that the pages of a query neither
+repeat nor skip one (`assertSortsSameDatesById($storage, $date)` checks it). The order of such job executions may
+differ from before.
 
 #### Data migration — `DoctrineDBALJobExecutionStorage`
 

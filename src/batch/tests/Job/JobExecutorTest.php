@@ -14,6 +14,7 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Failure;
 use Yokai\Batch\Job\JobExecutionTicker;
@@ -260,7 +261,14 @@ final class JobExecutorTest extends TestCase
 
         self::assertSame(BatchStatus::Failed, $execution->getStatus());
         self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:05'), $execution->getEndTime());
-        self::assertSame([], $execution->getFailures());
+        // The cause, for the caller: in memory only
+        self::assertCount(1, $execution->getFailures());
+        self::assertSame(JobExecutionAlreadyFinishedException::class, $execution->getFailures()[0]->getClass());
+        self::assertSame(
+            'Job execution "123" of job "test.job_executor" has ended in another process, with the Failed status:'
+            . ' it is not stored again.',
+            $execution->getFailures()[0]->getMessage(),
+        );
         self::assertSame($failed, $storage->retrieve('test.job_executor', '123'), 'What was stored is kept');
         self::assertCount(1, $failed->getFailures());
         $logs = $execution->getLogger()->getLogsContent();

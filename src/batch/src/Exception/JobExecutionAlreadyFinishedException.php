@@ -28,7 +28,7 @@ final class JobExecutionAlreadyFinishedException extends RuntimeException
     ) {
         parent::__construct(
             \sprintf(
-                'Job execution "%s" of job "%s" has already ended, with the %s status: it cannot run anymore.',
+                'Job execution "%s" of job "%s" has ended in another process, with the %s status: it is not stored again.',
                 $executionId,
                 $jobName,
                 $status->name,

@@ -10,7 +10,6 @@ use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 
 /** @var QueryableJobExecutionStorageInterface $storage */
 /** @var ClockInterface $clock */
-
 $job = new FailStaleJobExecutionsJob(
     $storage,
     $clock,
