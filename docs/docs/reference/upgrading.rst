@@ -32,6 +32,7 @@ The 1.0 guide covers these topics:
 * Symfony bundle configuration: job execution log storage;
 * Symfony bundle configuration: storage DSN;
 * Symfony bundle configuration: UI pagination;
+* Symfony bundle configuration: UI templates for Bootstrap 5 and SonataAdminBundle 4 (breaking);
 * concrete classes are now ``final`` and/or ``readonly`` (breaking for subclasses);
 * ``BatchStatus`` is now a backed enum (breaking);
 * ``SortDirection`` is now a backed enum (breaking);

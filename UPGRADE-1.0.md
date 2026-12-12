@@ -284,6 +284,85 @@ yokai_batch:
 
 ---
 
+### Symfony bundle configuration — UI templates for Bootstrap 5 and SonataAdminBundle 4 (BREAKING)
+
+#### `bootstrap5` replaces `bootstrap4`, and is the default
+
+The `bootstrap4` templates and the `bootstrap4` shortcut of the `ui.templating` option are removed.
+The new `bootstrap5` templates are used by default: they have the same pages, blocks and job name dedicated
+templates.
+
+```diff
+ yokai_batch:
+     ui:
+-        templating: bootstrap4
++        templating: bootstrap5 # or remove the line: this is the default
+```
+
+The bundle still ships no assets: your base template must load Bootstrap 5.2 or later, both its CSS and
+`bootstrap.bundle.js` (the job execution page uses its tabs).
+Font Awesome is no longer needed: the templates use no icon, and every button has a label.
+The filter form is rendered with Symfony's `bootstrap_5_layout.html.twig` form theme, whatever your
+`twig.form_themes`.
+
+**Action required** if you override templates in `templates/bundles/YokaiBatchBundle/bootstrap4/`:
+move them to `templates/bundles/YokaiBatchBundle/bootstrap5/`, replace `@YokaiBatch/bootstrap4/` with
+`@YokaiBatch/bootstrap5/` in their `extends` and `include` tags, and update their markup:
+
+| `bootstrap4` | `bootstrap5` |
+|--------------|--------------|
+| `data-toggle="tab"` | `data-bs-toggle="tab"` |
+| `badge badge-{color}` | `badge text-bg-{color}` |
+| `sr-only` | `visually-hidden` |
+| `btn btn-sm btn-default` | `btn btn-sm btn-outline-secondary` |
+| `<div class="nav-tabs-custom">` around the tabs | removed: tabs are direct children of `.job-show` |
+| `<i class="fa fa-…">` in buttons | removed |
+
+To keep the Bootstrap 4 rendering, copy the
+[last `bootstrap4` templates](https://github.com/yokai-php/batch-src/tree/c08fbcf754c822f6b7ecb17195b44c5d8d140fb8/src/batch-symfony-framework/src/Resources/views/bootstrap4)
+into your application, for instance to `templates/batch/bootstrap4/`,
+replace `@YokaiBatch/bootstrap4/` with `batch/bootstrap4/` in these templates, and configure the prefix.
+The 0.8 templates do not work with 1.0: they read `BatchStatus` constants, which are gone.
+New UI features only come to the `bootstrap5` templates.
+
+```yaml
+yokai_batch:
+    ui:
+        templating:
+            prefix: 'batch/bootstrap4'
+```
+
+#### `sonata` is renamed `sonata4`
+
+The `sonata` shortcut of the `ui.templating` option is renamed after the SonataAdminBundle major version it
+supports, so that templatings for the next versions can come next to it. There is no `sonata` alias.
+
+```diff
+ yokai_batch:
+     ui:
+-        templating: sonata
++        templating: sonata4
+```
+
+The templates moved from `@YokaiBatch/sonata/` to `@YokaiBatch/sonata4/`.
+**Action required** if you override them: move `templates/bundles/YokaiBatchBundle/sonata/` to
+`templates/bundles/YokaiBatchBundle/sonata4/`, and replace `@YokaiBatch/sonata/` with
+`@YokaiBatch/sonata4/` in their `extends` and `include` tags.
+
+#### `SonataAdminTemplating` takes the templates prefix
+
+`SonataAdminTemplating` no longer hardcodes its templates location: its constructor takes the prefix as
+second argument. The service registered by the bundle passes `@YokaiBatch/sonata4`.
+
+```diff
+ new SonataAdminTemplating(
+     $templateRegistry,
++    '@YokaiBatch/sonata4',
+ );
+```
+
+---
+
 ### Concrete classes are now `final` and/or `readonly` (BREAKING for subclasses)
 
 As part of the PHP 8.2 modernization, **all concrete classes** in the codebase have been made `final`
