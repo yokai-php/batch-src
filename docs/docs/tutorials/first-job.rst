@@ -37,7 +37,7 @@ Any other product is cleaned: the name is trimmed, and the price is converted to
 
 .. literalinclude:: first-job/import.php
    :language: php
-   :lines: 25-56
+   :lines: 26-57
 
 The :doc:`error handling page </core-concepts/item-job/error-handling>` explains
 what each way to skip leaves on the job execution.
@@ -69,7 +69,7 @@ saves every job execution in a JSON file, in the directory you give it.
 
 .. literalinclude:: first-job/import.php
    :language: php
-   :lines: 58-71
+   :lines: 59-75
 
 .. note::
    | The script writes in the temporary directory of your system, so you can run it safely.
@@ -85,13 +85,13 @@ All of this is explained in :doc:`/getting-started/standalone-library`.
 
 .. literalinclude:: first-job/import.php
    :language: php
-   :lines: 73-87
+   :lines: 77-93
 
 Then, launch the job by its name, with the parameters we need.
 
 .. literalinclude:: first-job/import.php
    :language: php
-   :lines: 89-92
+   :lines: 95-98
 
 ``launch()`` returns once the job is finished, because
 `SimpleJobLauncher <https://github.com/yokai-php/batch/blob/1.x/src/Launcher/SimpleJobLauncher.php>`__
@@ -111,14 +111,14 @@ It tells you how the job went:
 
 .. literalinclude:: first-job/import.php
    :language: php
-   :lines: 94-102
+   :lines: 100-108
 
 The job execution has also been stored.
 This is what you would do from another script, or another day, knowing only the job name and the id of the execution.
 
 .. literalinclude:: first-job/import.php
    :language: php
-   :lines: 104-108
+   :lines: 110-114
 
 The complete script
 ------------------------------------------------------------

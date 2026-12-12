@@ -21,6 +21,7 @@ use Throwable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\CannotDeleteLogsException;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
@@ -28,6 +29,7 @@ use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
+use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
@@ -49,11 +51,94 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
 {
     use JobExecutionStorageTestTrait;
 
-    private function createStorage(array $options = []): DoctrineDBALJobExecutionStorage
+    private function createStorage(
+        array $options = [],
+        JobExecutionLoggerFactoryInterface|null $loggerFactory = null,
+    ): DoctrineDBALJobExecutionStorage {
+        return new DoctrineDBALJobExecutionStorage(
+            $this->doctrine,
+            $loggerFactory ?? new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+            $options,
+        );
+    }
+
+    /**
+     * A root job execution, which logs reference is given.
+     */
+    private static function createRootWithLogs(string $id, string $jobName, string $logsReference): JobExecution
     {
-        return new DoctrineDBALJobExecutionStorage($this->doctrine, new InMemoryJobExecutionLoggerFactory(
-            new SystemClock()
-        ), $options);
+        $logger = new InMemoryJobExecutionLogger(new SystemClock(), $logsReference);
+
+        return JobExecution::createRoot($id, $jobName, $logger);
+    }
+
+    /**
+     * A logger factory that records the logs it is asked to delete, and fails for the references given.
+     */
+    private static function createLogsDeletionSpy(string ...$undeletable): JobExecutionLoggerFactoryInterface
+    {
+        return new class($undeletable) implements JobExecutionLoggerFactoryInterface {
+            /**
+             * @var list<string>
+             */
+            public array $deleted = [];
+
+            /**
+             * @param list<string> $undeletable
+             */
+            public function __construct(
+                private readonly array $undeletable,
+            ) {
+            }
+
+            public function create(string $jobExecutionId): InMemoryJobExecutionLogger
+            {
+                return new InMemoryJobExecutionLogger(new SystemClock());
+            }
+
+            public function restore(string $logsReference): InMemoryJobExecutionLogger
+            {
+                return new InMemoryJobExecutionLogger(new SystemClock(), $logsReference);
+            }
+
+            public function delete(string $logsReference): void
+            {
+                if (\in_array($logsReference, $this->undeletable, true)) {
+                    throw new CannotDeleteLogsException($logsReference);
+                }
+
+                $this->deleted[] = $logsReference;
+            }
+        };
+    }
+
+    /**
+     * Use a connection which records every SQL query it executes, and return the record.
+     */
+    private function recordQueries(): \ArrayObject
+    {
+        $queries = new \ArrayObject();
+        $configuration = new Configuration();
+        $configuration->setMiddlewares([new LoggingMiddleware(new class($queries) extends AbstractLogger {
+            public function __construct(
+                private readonly \ArrayObject $queries,
+            ) {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                if (isset($context['sql'])) {
+                    $this->queries->append($context['sql']);
+                }
+            }
+        })]);
+        $this->connection = DriverManager::getConnection(
+            (new DsnParser())->parse(\getenv('DATABASE_URL')),
+            $configuration,
+        );
+        $this->doctrine = new SingleConnectionRegistry($this->connection);
+
+        return $queries;
     }
 
     public function testCreateStandardTable(): void
@@ -266,6 +351,55 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage->remove($execution);
 
         $storage->retrieve('export', '123');
+    }
+
+    public function testRemoveDeletesLogs(): void
+    {
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(loggerFactory: $logs);
+        $storage->setup();
+        $export = self::createRootWithLogs('123', 'export', '123.log');
+        $export->addChildExecution(JobExecution::createChild($export, 'extract'));
+        $storage->store($export);
+        $storage->store(self::createRootWithLogs('456', 'export', '456.log'));
+
+        $storage->remove($export);
+
+        self::assertSame(['123.log'], $logs->deleted);
+        self::assertExecutions([['export', '456']], $storage->query((new QueryBuilder())->getQuery()));
+    }
+
+    public function testRemoveChildDoesNotDeleteLogsOfTheRoot(): void
+    {
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(loggerFactory: $logs);
+        $storage->setup();
+        $export = self::createRootWithLogs('123', 'export', '123.log');
+        $export->addChildExecution($extract = JobExecution::createChild($export, 'extract'));
+        $storage->store($export);
+
+        $storage->remove($extract);
+
+        self::assertSame([], $logs->deleted);
+        self::assertExecutions([['export', '123']], $storage->query((new QueryBuilder())->getQuery()));
+    }
+
+    public function testRemoveWhenLogsCannotBeDeleted(): void
+    {
+        $storage = $this->createStorage(loggerFactory: self::createLogsDeletionSpy('123.log'));
+        $storage->setup();
+        $export = self::createRootWithLogs('123', 'export', '123.log');
+        $storage->store($export);
+
+        try {
+            $storage->remove($export);
+            self::fail('An exception should have been thrown.');
+        } catch (CannotRemoveJobExecutionException $exception) {
+            self::assertInstanceOf(CannotDeleteLogsException::class, $exception->getPrevious());
+        }
+
+        // the job execution stays, so its removal can be tried again
+        self::assertExecutions([['export', '123']], $storage->query((new QueryBuilder())->getQuery()));
     }
 
     public function testRemoveFailing(): void
@@ -662,6 +796,56 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
 
         self::assertExecutions(
             [['export', '123']],
+            $storage->query((new QueryBuilder())->getQuery()),
+        );
+    }
+
+    public function testPurgeDeletesLogs(): void
+    {
+        $queries = $this->recordQueries();
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(loggerFactory: $logs);
+        $storage->setup();
+        $inMemoryLogs = \str_repeat("[2026-12-12 10:00:00] INFO: Imported []\n", 10);
+        self::assertGreaterThan(255, \strlen($inMemoryLogs));
+        foreach ([['123', 'export'], ['456', 'import'], ['789', 'import']] as [$id, $name]) {
+            $execution = self::createRootWithLogs($id, $name, "$id.log");
+            $execution->addChildExecution(JobExecution::createChild($execution, 'child'));
+            $storage->store($execution);
+        }
+        $storage->store(self::createRootWithLogs('987', 'import', $inMemoryLogs));
+        $queries->exchangeArray([]);
+
+        $storage->purge((new QueryBuilder())->jobs(['import'])->getQuery());
+
+        // one deletion per root job execution, logs contents are not loaded
+        self::assertSame(['456.log', '789.log'], $logs->deleted);
+        self::assertExecutions([['export', '123']], $storage->query((new QueryBuilder())->getQuery()));
+        // job executions are still deleted with a single query
+        $deletes = \array_filter(
+            $queries->getArrayCopy(),
+            fn(string $sql) => \str_starts_with(\strtoupper($sql), 'DELETE'),
+        );
+        self::assertCount(1, $deletes);
+    }
+
+    public function testPurgeWhenLogsCannotBeDeleted(): void
+    {
+        $storage = $this->createStorage(loggerFactory: self::createLogsDeletionSpy('789.log'));
+        $storage->setup();
+        foreach (['456', '789'] as $id) {
+            $storage->store(self::createRootWithLogs($id, 'import', "$id.log"));
+        }
+
+        try {
+            $storage->purge((new QueryBuilder())->jobs(['import'])->getQuery());
+            self::fail('An exception should have been thrown.');
+        } catch (CannotDeleteLogsException) {
+        }
+
+        // the job executions stay, so the purge can be tried again
+        self::assertExecutions(
+            [['import', '456'], ['import', '789']],
             $storage->query((new QueryBuilder())->getQuery()),
         );
     }

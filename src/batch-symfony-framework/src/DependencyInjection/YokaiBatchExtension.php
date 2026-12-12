@@ -156,7 +156,11 @@ final class YokaiBatchExtension extends Extension
         } else {
             $container
                 ->register($defaultStorage = FilesystemJobExecutionStorage::class)
-                ->setArguments([new Reference($config['filesystem']['serializer']), $config['filesystem']['dir']])
+                ->setArguments([
+                    new Reference($config['filesystem']['serializer']),
+                    new Reference(JobExecutionLoggerFactoryInterface::class),
+                    $config['filesystem']['dir'],
+                ])
             ;
         }
 

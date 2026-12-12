@@ -19,6 +19,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ConnectionRegistry;
 use Generator;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Exception\CannotDeleteLogsException;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
@@ -34,6 +35,10 @@ use Yokai\Batch\Storage\SortDirection;
 /**
  * This {@see JobExecutionStorageInterface} will store
  * {@see JobExecution} in an SQL database using doctrine/dbal.
+ *
+ * Removing a {@see JobExecution} also deletes its logs, with the {@see JobExecutionLoggerFactoryInterface}.
+ * When purging, only logs references up to 255 characters are read: longer values are logs contents
+ * (stored by the in-memory logger), that go away with the rows.
  *
  * @phpstan-import-type RowData from JobExecutionRowNormalizer
  * @phpstan-import-type OverviewRowData from JobExecutionRowNormalizer
@@ -51,6 +56,11 @@ final class DoctrineDBALJobExecutionStorage implements
      * The columns read by {@see DoctrineDBALJobExecutionStorage::overview()}.
      */
     private const OVERVIEW_COLUMNS = ['id', 'job_name', 'status', 'start_time', 'end_time', 'launched_at'];
+
+    /**
+     * Logs references are short (a relative file path, for instance), unlike logs contents.
+     */
+    private const MAX_LOGS_REFERENCE_LENGTH = 255;
 
     private readonly Connection $connection;
     private readonly string $table;
@@ -126,8 +136,13 @@ final class DoctrineDBALJobExecutionStorage implements
     public function remove(JobExecution $execution): void
     {
         try {
+            // Logs first: if they cannot be deleted, the job execution stays, and its removal can be tried again.
+            // Child job executions share the logs of their root job execution.
+            if ($execution->getParentExecution() === null) {
+                $this->loggerFactory->delete($execution->getLogger()->getReference());
+            }
             $this->connection->delete($this->table, $this->identity($execution));
-        } catch (DBALException $exception) {
+        } catch (DBALException|CannotDeleteLogsException $exception) {
             throw new CannotRemoveJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
         }
     }
@@ -190,9 +205,31 @@ final class DoctrineDBALJobExecutionStorage implements
 
     public function purge(Query $query): void
     {
+        // Logs first: if some cannot be deleted, the job executions stay, and the purge can be tried again.
+        $qb = $this->connection->createQueryBuilder();
+        $qb->select('logs')
+            ->from($this->table);
+        [$queryParameters, $queryTypes] = $this->addWheres($query, $qb);
+        $qb->andWhere($qb->expr()->isNotNull('logs'))
+            ->andWhere($qb->expr()->lte(
+                $this->connection->getDatabasePlatform()->getLengthExpression('logs'),
+                (string)self::MAX_LOGS_REFERENCE_LENGTH,
+            ));
+
+        $statement = $this->connection->executeQuery($qb->getSQL(), $queryParameters, $queryTypes);
+
+        try {
+            while (($logsReference = $statement->fetchOne()) !== false) {
+                /** @var string $logsReference */
+                $this->loggerFactory->delete($logsReference);
+            }
+        } finally {
+            $statement->free();
+        }
+
+        // Then every job execution, with a single query.
         $qb = $this->connection->createQueryBuilder();
         $qb->delete($this->table);
-
         [$queryParameters, $queryTypes] = $this->addWheres($query, $qb);
 
         $this->connection->executeStatement($qb->getSQL(), $queryParameters, $queryTypes);

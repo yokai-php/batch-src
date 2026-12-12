@@ -35,8 +35,9 @@ interface QueryableJobExecutionStorageInterface extends ListableJobExecutionStor
     public function count(Query $query): int;
 
     /**
-     * Delete all job executions matching the given query.
+     * Delete all job executions matching the given query, and their logs.
      * Note: limit and offset from the query are ignored — all matching executions are deleted.
+     * See {@see JobExecutionStorageInterface::remove()} for how the logs are deleted.
      */
     public function purge(Query $query): void;
 }

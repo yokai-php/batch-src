@@ -82,6 +82,14 @@ final class YokaiBatchExtensionTest extends TestCase
             ['storage' => ['filesystem' => null]],
             null,
             FilesystemJobExecutionStorage::class,
+            function (Definition $definition) {
+                [$serializer, $loggerFactory, $dir] = $definition->getArguments();
+                self::assertInstanceOf(Reference::class, $serializer);
+                self::assertSame(JsonJobExecutionSerializer::class, (string)$serializer);
+                self::assertInstanceOf(Reference::class, $loggerFactory);
+                self::assertSame(JobExecutionLoggerFactoryInterface::class, (string)$loggerFactory);
+                self::assertSame('%kernel.project_dir%/var/batch', $dir);
+            },
         ];
         yield 'DBAL with default values' => [
             ['storage' => ['dbal' => null]],
@@ -121,9 +129,11 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             FilesystemJobExecutionStorage::class,
             function (Definition $definition) {
-                [$serializer, $dir] = $definition->getArguments();
+                [$serializer, $loggerFactory, $dir] = $definition->getArguments();
                 self::assertInstanceOf(Reference::class, $serializer);
                 self::assertSame(JsonJobExecutionSerializer::class, (string)$serializer);
+                self::assertInstanceOf(Reference::class, $loggerFactory);
+                self::assertSame(JobExecutionLoggerFactoryInterface::class, (string)$loggerFactory);
                 self::assertSame('%kernel.project_dir%/var/batch', $dir);
             },
         ];

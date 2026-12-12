@@ -126,6 +126,7 @@ abstract class JobTestCase extends TestCase
     {
         yield new FilesystemJobExecutionStorage(
             new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+            new InMemoryJobExecutionLoggerFactory(new SystemClock()),
             self::STORAGE_DIR,
         );
     }

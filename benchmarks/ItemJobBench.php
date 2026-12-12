@@ -91,6 +91,7 @@ final class ItemJobBench
         } else {
             $this->storage = new FilesystemJobExecutionStorage(
                 new JsonJobExecutionSerializer($this->loggerFactory),
+                $this->loggerFactory,
                 $directory . '/storage',
             );
         }
