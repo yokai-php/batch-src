@@ -119,8 +119,9 @@ In a :ref:`skip cause of your own <custom-skip-cause>`, use ``JobExecution::desc
 to build the context of the warning: it returns the index of the item and its representation,
 and only builds the representation when the warning is to be kept.
 
-A custom storage must put the warnings back with ``JobExecution::restoreWarning()``
-when it reads a job execution: unlike ``addWarning()``, it does not count, change nor log the warning.
+A custom storage must put the failures and the warnings back with the ``failures`` and ``warnings`` arguments
+of ``JobExecution::createRoot()`` and ``JobExecution::createChild()`` when it reads a job execution:
+unlike ``addFailure()`` and ``addWarning()``, they do not count, change nor log them.
 The number of warnings is restored with the summary.
 
 .. seealso::
