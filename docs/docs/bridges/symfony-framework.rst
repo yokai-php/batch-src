@@ -270,11 +270,12 @@ Configure the thresholds of this policy with the ``warnings`` key, for all jobs,
             service: App\Batch\ExportWarningPolicy
 
 Beyond the last threshold, warnings are only counted, and traces are not kept: ``thresholds: {}`` keeps no warning.
-A job that is not listed under ``jobs`` uses the global configuration,
-and a job that configures only ``thresholds`` (or only ``traces``) takes the other one from the global configuration.
+A job that is not listed under ``jobs``, or listed without any key, uses the global configuration.
+A job that configures only ``thresholds`` (or only ``traces``) takes the other one from the global configuration;
+when the global configuration is a ``service``, such a job must configure both, or a ``service`` of its own.
 
 Instead of thresholds, ``service`` points to a service of yours, implementing ``WarningPolicyInterface``.
-For instance, to keep every warning in full, as before 1.0:
+For instance, to keep every warning in full (objects of the context are still replaced by their representation):
 
 .. code-block:: yaml
 

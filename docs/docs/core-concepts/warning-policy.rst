@@ -20,7 +20,8 @@ There are three levels of
    The warning is kept with its context.
 ``Detail::Reduced``
    The warning is kept, but every value of its context is a scalar:
-   an array (the cells of a row, a list of violations...) is replaced by its representation, a short JSON string.
+   an array (the cells of a row, a list of violations...) is replaced by its representation, a short JSON string,
+   and a string is truncated to 1,024 bytes. The trace of an exception follows thresholds of its own (see below).
 ``Detail::None``
    The warning is only counted.
 
@@ -33,6 +34,9 @@ Every warning, kept or not, is counted:
 * ``JobExecution::countWarnings()`` returns the number of warnings added to the job execution,
   also stored in its summary, under the ``warnings`` key;
 * ``getAllWarnings()`` and ``countAllWarnings()`` do the same with the child executions.
+
+The warnings returned are copies of the warnings added, built as the policy decides.
+The ``warnings`` key of the summary is reserved: do not use it for anything else.
 
 What is kept by default?
 ------------------------------------------------------------
@@ -63,10 +67,16 @@ By default, it is built by
 
 * ``null``, booleans, integers and floats are kept as is;
 * a string is kept, truncated to 256 bytes;
-* an array, or a ``JsonSerializable`` object, is encoded in JSON, truncated to 1,024 bytes;
+* an array, or a ``JsonSerializable`` object, is encoded in JSON, truncated to 1,024 bytes,
+  the objects it contains being replaced by their own representation;
+* a date is formatted (``2026-12-12T10:00:00+01:00``), a backed enum is replaced by its value,
+  another enum by its name (``Suit::Hearts``);
 * a ``Stringable`` object is cast to string, truncated to 256 bytes;
 * any other object, or a resource, is replaced by its type, ``App\Entity\Product`` for instance:
   its properties are never read.
+
+An object that throws while it is cast to string or serialized in JSON is replaced by its type:
+representing an item never fails the job.
 
 Invalid UTF-8 characters are replaced, and a string is never cut in the middle of a character.
 The same representation replaces arrays, objects and resources elsewhere in the context of a warning.
@@ -90,8 +100,8 @@ use the policy of their root execution.
 With the Symfony bundle, configure the thresholds instead:
 see :ref:`how to configure the warnings kept <symfony-warnings>`.
 
-``TieredWarningPolicy::unbounded()`` keeps every warning and every trace in full, as before 1.0:
-use it only for jobs with few warnings.
+``TieredWarningPolicy::unbounded()`` keeps every warning and every trace in full, close to what was kept before 1.0
+(objects and resources are still replaced by their representation): use it only for jobs with few warnings.
 For anything else, implement
 `WarningPolicyInterface <https://github.com/yokai-php/batch/blob/1.x/src/Reporting/WarningPolicyInterface.php>`__.
 

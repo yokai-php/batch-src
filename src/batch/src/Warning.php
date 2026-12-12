@@ -73,46 +73,65 @@ final readonly class Warning implements \Stringable
     }
 
     /**
+     * Maximum length, in bytes, of a string of the context of a reduced warning (see {@see Warning::reduced()}).
+     */
+    public const REDUCED_STRING_LENGTH = 1024;
+
+    /**
      * A copy of this warning, as kept with {@see Detail::Full}:
      * every object or resource of the context (at any depth) is replaced by its {@see ScalarRepresentation}.
+     * Arrays deeper than {@see ScalarRepresentation::MAX_DEPTH} levels are replaced by their representation.
      */
     public function sanitized(): self
     {
         /** @var array<string, mixed> $context keys are left untouched */
-        $context = self::sanitizeContext($this->context);
+        $context = self::sanitizeContext($this->context, 0);
 
         return new self($this->message, $this->parameters, $context);
     }
 
     /**
      * A copy of this warning, as kept with {@see Detail::Reduced}:
-     * every value of the context is a scalar, arrays, objects and resources are replaced by their {@see ScalarRepresentation}.
+     * every value of the context is a scalar, arrays, objects and resources are replaced by their {@see ScalarRepresentation},
+     * and strings are truncated to {@see Warning::REDUCED_STRING_LENGTH} bytes.
+     * The "trace" of an exception is not truncated: it is already shortened as the warning policy decides.
      */
     public function reduced(): self
     {
         $context = [];
         foreach ($this->context as $key => $value) {
-            $context[$key] = \is_scalar($value) ? $value : ScalarRepresentation::of($value);
+            $context[$key] = match (true) {
+                $key === 'trace' && \is_string($value) => $value,
+                \is_string($value) => ScalarRepresentation::string($value, self::REDUCED_STRING_LENGTH),
+                \is_scalar($value) => $value,
+                default => ScalarRepresentation::of($value),
+            };
         }
 
         return new self($this->message, $this->parameters, $context);
     }
 
     /**
+     * Arrays are copied, never changed: an array that references itself is not altered.
+     *
      * @param array<mixed> $context
      *
      * @return array<mixed>
      */
-    private static function sanitizeContext(array $context): array
+    private static function sanitizeContext(array $context, int $depth): array
     {
+        $sanitized = [];
         foreach ($context as $key => $value) {
-            if (\is_array($value)) {
-                $context[$key] = self::sanitizeContext($value);
-            } elseif (!\is_scalar($value) && $value !== null) {
-                $context[$key] = ScalarRepresentation::of($value);
-            }
+            $sanitized[$key] = match (true) {
+                \is_array($value) && $depth < ScalarRepresentation::MAX_DEPTH => self::sanitizeContext(
+                    $value,
+                    $depth + 1
+                ),
+                \is_scalar($value), $value === null => $value,
+                default => ScalarRepresentation::of($value),
+            };
         }
 
-        return $context;
+        return $sanitized;
     }
 }

@@ -334,8 +334,28 @@ final class YokaiBatchExtension extends Extension
      */
     private function configureWarnings(ContainerBuilder $container, array $config): void
     {
+        $default = $this->warningPolicy($config);
         $warningPolicies = [];
         foreach ($config['jobs'] as $jobName => $jobConfig) {
+            if ($jobConfig['service'] === null && $jobConfig['thresholds'] === null && $jobConfig['traces'] === null) {
+                // A job that configures nothing uses the global configuration
+                $warningPolicies[$jobName] = $default;
+
+                continue;
+            }
+
+            if (
+                $config['service'] !== null
+                && $jobConfig['service'] === null
+                && ($jobConfig['thresholds'] === null || $jobConfig['traces'] === null)
+            ) {
+                throw new LogicException(\sprintf(
+                    'Cannot configure the warnings of job "%s": with a global "service", '
+                    . 'configure a "service", or both "thresholds" and "traces" for this job.',
+                    $jobName,
+                ));
+            }
+
             // What a job does not configure comes from the global configuration
             $jobConfig['thresholds'] ??= $config['thresholds'];
             $jobConfig['traces'] ??= $config['traces'];
@@ -343,7 +363,7 @@ final class YokaiBatchExtension extends Extension
         }
 
         $container->getDefinition(JobExecutionFactory::class)
-            ->setArgument('$warningPolicy', $this->warningPolicy($config))
+            ->setArgument('$warningPolicy', $default)
             ->setArgument('$warningPolicies', $warningPolicies);
     }
 

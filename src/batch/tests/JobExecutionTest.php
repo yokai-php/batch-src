@@ -300,17 +300,14 @@ final class JobExecutionTest extends TestCase
             warningPolicy: new TieredWarningPolicy([2 => Detail::Full, 4 => Detail::Reduced], []),
         );
         for ($rank = 1; $rank <= 6; $rank++) {
-            $jobExecution->addWarning(
-                new Warning("Warning $rank", [], ['rank' => $rank, 'row' => [
-                    'a',
-                    'b',
-                ], 'object' => new \ArrayObject()]),
-            );
+            $context = ['rank' => $rank, 'row' => ['a', 'b'], 'object' => new \ArrayObject()];
+            $jobExecution->addWarning(new Warning("Warning $rank", [], $context));
         }
+        $jobExecution->addWarning(new Warning('Warning 7', [], ['itemIndex' => 'SKU-007', 'row' => ['a', 'b']]));
 
-        self::assertSame(6, $jobExecution->countWarnings());
-        self::assertSame(6, $jobExecution->countAllWarnings());
-        self::assertSame(6, $jobExecution->getSummary()->get('warnings'));
+        self::assertSame(7, $jobExecution->countWarnings());
+        self::assertSame(7, $jobExecution->countAllWarnings());
+        self::assertSame(7, $jobExecution->getSummary()->get('warnings'));
         self::assertSame(
             ['Warning 1', 'Warning 2', 'Warning 3', 'Warning 4'],
             \array_map(fn(Warning $warning) => $warning->getMessage(), $jobExecution->getWarnings()),
@@ -331,6 +328,7 @@ final class JobExecutionTest extends TestCase
         );
         self::assertStringContainsString('WARNING: Warning 5 []', $logs);
         self::assertStringContainsString('WARNING: Warning 6 []', $logs);
+        self::assertStringContainsString('WARNING: Warning 7 {"itemIndex":"SKU-007"}', $logs);
     }
 
     public function testMemoryUsedByWarningsIsBounded(): void
@@ -357,6 +355,32 @@ final class JobExecutionTest extends TestCase
         }
         // Less than 2 KB per warning kept, whatever the size of the item
         self::assertLessThan(1000 * 2048, \strlen(\serialize($jobExecution->getWarnings())));
+    }
+
+    public function testWarningsDoNotKeepTheItemAlive(): void
+    {
+        foreach ([TieredWarningPolicy::unbounded(), TieredWarningPolicy::default()] as $policy) {
+            $jobExecution = JobExecution::createRoot(
+                '123456789',
+                'export',
+                new InMemoryJobExecutionLogger(new SystemClock()),
+                warningPolicy: $policy,
+            );
+            $item = new \ArrayObject(['sku' => 'SKU-001']);
+            $reference = \WeakReference::create($item);
+            $jobExecution->addWarning(
+                new Warning(
+                    'Invalid item.',
+                    [],
+                    $jobExecution->describeSkippedItem(1, $item) + ['entity' => $item, 'nested' => [$item]],
+                ),
+            );
+
+            unset($item);
+            \gc_collect_cycles();
+            self::assertNull($reference->get(), 'The item is not kept alive by the job execution');
+            self::assertCount(1, $jobExecution->getWarnings());
+        }
     }
 
     public function testRestoreWarning(): void
