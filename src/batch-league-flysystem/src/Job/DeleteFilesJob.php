@@ -42,7 +42,7 @@ final class DeleteFilesJob implements JobInterface
             try {
                 $this->filesystem->delete($location);
             } catch (UnableToDeleteFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to delete file from filesystem.',
                     ['file' => $location],
@@ -50,7 +50,7 @@ final class DeleteFilesJob implements JobInterface
 
                 continue;
             } catch (FilesystemException $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to delete file.',
                     ['file' => $location],

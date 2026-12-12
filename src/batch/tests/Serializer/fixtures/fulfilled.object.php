@@ -38,12 +38,12 @@ LOG,
     BatchStatus::Failed,
     new JobParameters($hash),
     new Summary($hash),
+    failures: [$failure],
+    warnings: [$warning],
 );
 $jobExecution->setStartTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T00:00:01+0200'));
 $jobExecution->setEndTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T01:59:59+0200'));
 $jobExecution->setLaunchedAt(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T00:00:00+0200'));
-$jobExecution->addFailure($failure, false);
-$jobExecution->restoreWarning($warning);
 $jobExecution->addChildExecution(
     $prepareChildExecution = JobExecution::createChild(
         $jobExecution,
@@ -51,11 +51,11 @@ $jobExecution->addChildExecution(
         BatchStatus::Completed,
         null,
         new Summary($hash),
+        warnings: [$warning],
     ),
 );
 $prepareChildExecution->setStartTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T00:00:01+0200'));
 $prepareChildExecution->setEndTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T00:59:59+0200'));
-$prepareChildExecution->restoreWarning($warning);
 $jobExecution->addChildExecution(
     $exportChildExecution = JobExecution::createChild(
         $jobExecution,
@@ -63,10 +63,10 @@ $jobExecution->addChildExecution(
         BatchStatus::Failed,
         null,
         new Summary($hash),
+        failures: [$failure],
     ),
 );
 $exportChildExecution->setStartTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T01:00:00+0200'));
 $exportChildExecution->setEndTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T01:59:59+0200'));
-$exportChildExecution->addFailure($failure, false);
 
 return $jobExecution;

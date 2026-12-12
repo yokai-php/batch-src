@@ -60,7 +60,7 @@ final class CopyFilesJob implements JobInterface
                     $this->source->readStream($sourceLocation),
                 );
             } catch (UnableToReadFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to read file from filesystem.',
                     ['file' => $sourceLocation],
@@ -68,7 +68,7 @@ final class CopyFilesJob implements JobInterface
 
                 continue;
             } catch (UnableToWriteFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to write file to filesystem.',
                     ['file' => $destinationLocation],
@@ -76,7 +76,7 @@ final class CopyFilesJob implements JobInterface
 
                 continue;
             } catch (FilesystemException $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to copy file.',
                     ['source' => $sourceLocation, 'destination' => $destinationLocation],

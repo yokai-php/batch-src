@@ -124,9 +124,19 @@ final class JsonJobExecutionSerializer implements JobExecutionSerializerInterfac
         $status = BatchStatus::from($jobExecutionData['status']);
         $parameters = new JobParameters($jobExecutionData['parameters']);
         $summary = new Summary($jobExecutionData['summary']);
+        $failures = \array_map([$this, 'failureFromArray'], $jobExecutionData['failures']);
+        $warnings = \array_map([$this, 'warningFromArray'], $jobExecutionData['warnings']);
 
         if ($parentExecution !== null) {
-            $jobExecution = JobExecution::createChild($parentExecution, $name, $status, $parameters, $summary);
+            $jobExecution = JobExecution::createChild(
+                $parentExecution,
+                $name,
+                $status,
+                $parameters,
+                $summary,
+                $failures,
+                $warnings,
+            );
             $parentExecution->addChildExecution($jobExecution);
         } else {
             $jobExecution = JobExecution::createRoot(
@@ -136,19 +146,14 @@ final class JsonJobExecutionSerializer implements JobExecutionSerializerInterfac
                 $status,
                 $parameters,
                 $summary,
+                failures: $failures,
+                warnings: $warnings,
             );
         }
 
         $jobExecution->setStartTime($this->stringToDate($jobExecutionData['startTime']));
         $jobExecution->setEndTime($this->stringToDate($jobExecutionData['endTime']));
         $jobExecution->setLaunchedAt($this->stringToDate($jobExecutionData['launchedAt']));
-
-        foreach ($jobExecutionData['failures'] as $failureData) {
-            $jobExecution->addFailure($this->failureFromArray($failureData), false);
-        }
-        foreach ($jobExecutionData['warnings'] as $warningData) {
-            $jobExecution->restoreWarning($this->warningFromArray($warningData));
-        }
 
         /** @var ExecutionData $childExecutionData */
         foreach ($jobExecutionData['childExecutions'] as $childExecutionData) {

@@ -10,7 +10,9 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Yokai\Batch\Bridge\Symfony\Validator\SkipItemOnViolations;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Reporting\TieredWarningPolicy;
@@ -22,11 +24,16 @@ final class SkipItemOnViolationsTest extends TestCase
     #[DataProvider('provider')]
     public function test(array $violations, array $expectedViolations): void
     {
-        $execution = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger());
+        $execution = JobExecution::createRoot('123', 'testing', new InMemoryJobExecutionLogger(new SystemClock()));
         $cause = new SkipItemOnViolations(new ConstraintViolationList($violations));
         $cause->report($execution, 'itemIndex', 'item');
 
         self::assertSame(1, $execution->getSummary()->get('invalid'));
+        // The warning is logged as a short mention, the violations are only in the warning
+        self::assertStringEndsWith(
+            'WARNING: Violations were detected by validator on item itemIndex. []' . \PHP_EOL,
+            $execution->getLogger()->getLogsContent(),
+        );
         self::assertCount(1, $execution->getWarnings());
         self::assertSame('Violations were detected by validator.', $execution->getWarnings()[0]->getMessage());
         self::assertSame([], $execution->getWarnings()[0]->getParameters());

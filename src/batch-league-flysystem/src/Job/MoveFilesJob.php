@@ -62,7 +62,7 @@ final class MoveFilesJob implements JobInterface
                 );
                 $this->source->delete($sourceLocation);
             } catch (UnableToReadFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to read file from filesystem.',
                     ['file' => $sourceLocation],
@@ -70,7 +70,7 @@ final class MoveFilesJob implements JobInterface
 
                 continue;
             } catch (UnableToWriteFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to write file to filesystem.',
                     ['file' => $destinationLocation],
@@ -78,7 +78,7 @@ final class MoveFilesJob implements JobInterface
 
                 continue;
             } catch (UnableToDeleteFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to delete file from filesystem.',
                     ['file' => $sourceLocation],
@@ -86,7 +86,7 @@ final class MoveFilesJob implements JobInterface
 
                 continue;
             } catch (FilesystemException $exception) {
-                $jobExecution->addFailureException($exception, [], false);
+                $jobExecution->addFailureException($exception);
                 $jobExecution->getLogger()->error(
                     'Unable to move file.',
                     ['source' => $sourceLocation, 'destination' => $destinationLocation],
