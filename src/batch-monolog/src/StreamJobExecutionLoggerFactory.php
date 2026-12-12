@@ -7,6 +7,8 @@ namespace Yokai\Batch\Bridge\Monolog;
 use Monolog\Formatter\FormatterInterface;
 use Monolog\Processor\ProcessorInterface;
 use Psr\Clock\ClockInterface;
+use Yokai\Batch\Exception\CannotDeleteLogsException;
+use Yokai\Batch\Exception\FilesystemException;
 use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
@@ -17,6 +19,8 @@ use Yokai\Batch\Logger\JobExecutionLoggerInterface;
  *
  * Each job execution gets its own file named after the job execution id.
  * Processors and an optional formatter allow the caller to customise the Monolog stack.
+ *
+ * The reference of the logs is the path of the file, relative to the directory, with "/" as separator.
  */
 final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLoggerFactoryInterface
 {
@@ -68,21 +72,65 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
     public function create(string $jobExecutionId): JobExecutionLoggerInterface
     {
         $subdir = $this->subdir($jobExecutionId);
-        $reference = ($subdir !== '' ? $subdir . \DIRECTORY_SEPARATOR : '') . $jobExecutionId . self::EXTENSION;
+        $reference = ($subdir !== '' ? $subdir . '/' : '') . $jobExecutionId . self::EXTENSION;
 
         return $this->buildLogger($reference);
     }
 
     public function restore(string $logsReference): JobExecutionLoggerInterface
     {
-        // References created by this factory are always paths to a ".log" file.
-        // Anything else was created by another factory, for instance logs stored by the in-memory logger
-        // before the application switched to this one: keep these job executions readable and writable.
-        if (!\str_ends_with($logsReference, self::EXTENSION) || \str_contains($logsReference, "\n")) {
+        // Anything else than a file reference was created by another factory, for instance logs stored
+        // by the in-memory logger before the application switched to this one:
+        // keep these job executions readable and writable.
+        if (!$this->isFileReference($logsReference)) {
             return new InMemoryJobExecutionLogger($this->clock, $logsReference);
         }
 
         return $this->buildLogger($logsReference);
+    }
+
+    /**
+     * Deletes the log file.
+     * Subdirectories are kept, even when empty: removing them would race with the creation of another log file.
+     */
+    public function delete(string $logsReference): void
+    {
+        // Not a file reference: logs were stored by another factory, with the job execution.
+        if (!$this->isFileReference($logsReference)) {
+            return;
+        }
+
+        $path = $this->directory . \DIRECTORY_SEPARATOR . $logsReference;
+        if (@\unlink($path) || !\file_exists($path)) {
+            return;
+        }
+
+        throw new CannotDeleteLogsException($logsReference, FilesystemException::cannotRemoveFile($path));
+    }
+
+    /**
+     * Whether a logs reference designates a file of this factory.
+     * References created by this factory are always relative paths to a ".log" file, with "/" as separator.
+     * A reference is read from the storage of job executions: it is refused if it could designate a file
+     * outside the directory, so a modified job execution cannot make this factory read or delete another file.
+     */
+    private function isFileReference(string $reference): bool
+    {
+        if (
+            !\str_ends_with($reference, self::EXTENSION)
+            || \str_contains($reference, "\n")
+            || \str_contains($reference, "\0")
+        ) {
+            return false;
+        }
+
+        // absolute paths: "/var/log/x.log", "\\server\share\x.log", "C:\x.log", "C:x.log"
+        if (\preg_match('#^([/\\\\]|[a-zA-Z]:)#', $reference) === 1) {
+            return false;
+        }
+
+        // ".." segments: "../x.log", "ab/../../x.log"
+        return !\in_array('..', \explode('/', \str_replace('\\', '/', $reference)), true);
     }
 
     private function buildLogger(string $reference): StreamJobExecutionLogger
@@ -119,6 +167,6 @@ final readonly class StreamJobExecutionLoggerFactory implements JobExecutionLogg
             $parts[] = \substr($hash, $level * $this->charsPerDirectory, $this->charsPerDirectory);
         }
 
-        return \implode(\DIRECTORY_SEPARATOR, $parts);
+        return \implode('/', $parts);
     }
 }
