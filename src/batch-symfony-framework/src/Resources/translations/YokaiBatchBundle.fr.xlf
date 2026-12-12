@@ -94,6 +94,10 @@
                 <source>job.field.warning.context</source>
                 <target>Contexte</target>
             </trans-unit>
+            <trans-unit id="job.field.warning.not_detailed">
+                <source>job.field.warning.not_detailed</source>
+                <target>Un autre avertissement a été compté, sans détail.|%count% autres avertissements ont été comptés, sans détail.</target>
+            </trans-unit>
             <trans-unit id="job.status.pending">
                 <source>job.status.pending</source>
                 <target>En attente</target>

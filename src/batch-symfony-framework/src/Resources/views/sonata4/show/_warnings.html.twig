@@ -2,21 +2,27 @@
 
 {# @var execution \Yokai\Batch\JobExecution #}
 {# @var warning \Yokai\Batch\Warning #}
-<table class="table">
-    <thead>
-    <tr>
-        <th>{{ 'job.field.warning.message'|trans }}</th>
-        <th>{{ 'job.field.warning.context'|trans }}</th>
-    </tr>
-    <tbody>
-    {% for warning in warnings %}
+{% if warnings|length > 0 %}
+    <table class="table">
+        <thead>
         <tr>
-            <td>{{ warning }}</td>
-            <td>
-                {% if warning.context %}
-                    {% include '@YokaiBatch/sonata4/_json.html.twig' with {value: warning.context} only %}
-                {% endif %}
-            </td>
+            <th>{{ 'job.field.warning.message'|trans }}</th>
+            <th>{{ 'job.field.warning.context'|trans }}</th>
         </tr>
-    {% endfor %}
-</table>
+        <tbody>
+        {% for warning in warnings %}
+            <tr>
+                <td>{{ warning }}</td>
+                <td>
+                    {% if warning.context %}
+                        {% include '@YokaiBatch/sonata4/_json.html.twig' with {value: warning.context} only %}
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+    </table>
+{% endif %}
+{% set notDetailedCount = execution.countWarnings - warnings|length %}
+{% if notDetailedCount > 0 %}
+    <p class="text-muted">{{ 'job.field.warning.not_detailed'|trans({'%count%': notDetailedCount}) }}</p>
+{% endif %}

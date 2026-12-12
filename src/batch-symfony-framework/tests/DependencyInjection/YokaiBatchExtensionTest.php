@@ -29,6 +29,7 @@ use Yokai\Batch\Bridge\Symfony\Messenger\DispatchMessageJobLauncher;
 use Yokai\Batch\Bridge\Symfony\Uid\Factory\RandomBasedUuidJobExecutionIdGenerator;
 use Yokai\Batch\Bridge\Symfony\Uid\Factory\TimeBasedUuidJobExecutionIdGenerator;
 use Yokai\Batch\Bridge\Symfony\Uid\Factory\UlidJobExecutionIdGenerator;
+use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
@@ -42,6 +43,8 @@ use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Launcher\RoutingJobLauncher;
 use Yokai\Batch\Launcher\SimpleJobLauncher;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
@@ -600,6 +603,42 @@ final class YokaiBatchExtensionTest extends TestCase
                 'Invalid configuration for path "yokai_batch.parameters.per_job.job.foo": Should be an array<string, mixed>.',
             ),
         ];
+        yield 'Warnings : rank must be a positive integer' => [
+            ['warnings' => ['thresholds' => [0 => 'full']]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.warnings.thresholds": The rank of a threshold must be a positive integer, got "0".',
+            ),
+        ];
+        yield 'Warnings : rank must be an integer' => [
+            ['warnings' => ['traces' => ['full' => 'full']]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.warnings.traces": The rank of a threshold must be a positive integer, got "full".',
+            ),
+        ];
+        yield 'Warnings : unknown detail' => [
+            ['warnings' => ['thresholds' => [10 => 'all']]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.warnings.thresholds": The detail of a threshold must be one of "full", "reduced", "none", got "all".',
+            ),
+        ];
+        yield 'Warnings : thresholds must be a map' => [
+            ['warnings' => ['thresholds' => 'full']],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.warnings.thresholds": Should be a map of rank => detail.',
+            ),
+        ];
+        yield 'Warnings : service and thresholds' => [
+            ['warnings' => ['service' => 'app.policy', 'thresholds' => [10 => 'full']]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.warnings": Configure either a "service", or "thresholds" and "traces".',
+            ),
+        ];
+        yield 'Warnings : service and traces for a job' => [
+            ['warnings' => ['jobs' => ['import' => ['service' => 'app.policy', 'traces' => [10 => 'full']]]]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.warnings.jobs.import": Configure either a "service", or "thresholds" and "traces".',
+            ),
+        ];
         yield 'Per job parameters value must be a string indexed array' => [
             ['parameters' => ['per_job' => ['job.foo' => [1, 2, 3]]]],
             new InvalidConfigurationException(
@@ -810,6 +849,85 @@ final class YokaiBatchExtensionTest extends TestCase
             [DummyJobWithName::NAME, 'manual.name'],
             $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
         );
+    }
+
+    #[DataProvider('warnings')]
+    public function testWarnings(array $config, \Closure $assertDefault, array $assertPerJob): void
+    {
+        $container = $this->createContainer(
+            $config,
+            fn(ContainerBuilder $container) => $container->register('app.policy')
+        );
+
+        $factory = $container->getDefinition(JobExecutionFactory::class);
+        $assertDefault($factory->getArgument('$warningPolicy'));
+        $perJob = $factory->getArgument('$warningPolicies');
+        self::assertSame(\array_keys($assertPerJob), \array_keys($perJob));
+        foreach ($assertPerJob as $jobName => $assert) {
+            $assert($perJob[$jobName]);
+        }
+    }
+
+    public static function warnings(): \Generator
+    {
+        $tiered = fn(array $warnings, array $traces) => function (Definition $definition) use ($warnings, $traces) {
+            self::assertSame(TieredWarningPolicy::class, $definition->getClass());
+            self::assertSame([$warnings, $traces], $definition->getArguments());
+        };
+        $service = fn(string $id) => function (Reference $reference) use ($id) {
+            self::assertSame($id, (string)$reference);
+        };
+
+        yield 'Default config' => [
+            [],
+            $tiered(TieredWarningPolicy::DEFAULT_WARNINGS, TieredWarningPolicy::DEFAULT_TRACES),
+            [],
+        ];
+        yield 'Thresholds' => [
+            ['warnings' => ['thresholds' => [100 => 'full', '1000' => 'reduced']]],
+            $tiered([100 => Detail::Full, 1000 => Detail::Reduced], TieredWarningPolicy::DEFAULT_TRACES),
+            [],
+        ];
+        yield 'Explicit null' => [
+            ['warnings' => ['thresholds' => null, 'traces' => null, 'service' => null]],
+            $tiered(TieredWarningPolicy::DEFAULT_WARNINGS, TieredWarningPolicy::DEFAULT_TRACES),
+            [],
+        ];
+        yield 'Traces' => [
+            ['warnings' => ['traces' => [5 => 'reduced']]],
+            $tiered(TieredWarningPolicy::DEFAULT_WARNINGS, [5 => Detail::Reduced]),
+            [],
+        ];
+        yield 'Only counted' => [
+            ['warnings' => ['thresholds' => [], 'traces' => []]],
+            $tiered([], []),
+            [],
+        ];
+        yield 'Service' => [
+            ['warnings' => ['service' => 'app.policy']],
+            $service('app.policy'),
+            [],
+        ];
+        yield 'Per job' => [
+            [
+                'warnings' => [
+                    'thresholds' => [10 => 'full'],
+                    'jobs' => [
+                        'import.products' => ['traces' => [1 => 'full']],
+                        'export_orders' => ['thresholds' => [20 => 'none']],
+                        'import.users' => ['service' => 'app.policy'],
+                        'import.inherit' => [],
+                    ],
+                ],
+            ],
+            $tiered([10 => Detail::Full], TieredWarningPolicy::DEFAULT_TRACES),
+            [
+                'import.products' => $tiered([10 => Detail::Full], [1 => Detail::Full]),
+                'export_orders' => $tiered([20 => Detail::None], TieredWarningPolicy::DEFAULT_TRACES),
+                'import.users' => $service('app.policy'),
+                'import.inherit' => $tiered([10 => Detail::Full], TieredWarningPolicy::DEFAULT_TRACES),
+            ],
+        ];
     }
 
     private function createContainer(
