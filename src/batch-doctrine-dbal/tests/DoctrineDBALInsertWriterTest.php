@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests\Bridge\Doctrine\DBAL;
 
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Schema\Exception\TableDoesNotExist;
 use Doctrine\DBAL\Types\Types;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALInsertWriter;
@@ -108,6 +109,116 @@ final class DoctrineDBALInsertWriterTest extends DoctrineDBALTestCase
         ]);
     }
 
+    public function testWritesEachBatchInATransaction(): void
+    {
+        $this->createPersonsTableWithPrimaryKey();
+        $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons');
+
+        $writer->write([
+            ['id' => 1, 'name' => 'John'],
+            ['id' => 2, 'name' => 'Jane'],
+        ]);
+        self::assertSame(0, $this->connection->getTransactionNestingLevel());
+
+        try {
+            $writer->write([
+                ['id' => 3, 'name' => 'Jack'],
+                ['id' => 4, 'name' => 'Jill'],
+                ['id' => 1, 'name' => 'John again'],
+            ]);
+            self::fail('The batch should have failed.');
+        } catch (UniqueConstraintViolationException) {
+        }
+
+        self::assertSame(0, $this->connection->getTransactionNestingLevel());
+        self::assertSame([
+            ['id' => '1', 'name' => 'John'],
+            ['id' => '2', 'name' => 'Jane'],
+        ], $this->findAll('persons'));
+    }
+
+    public function testInvalidItemRollsBackTheBatch(): void
+    {
+        $this->createPersonsTableWithPrimaryKey();
+        $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons');
+
+        try {
+            $writer->write([
+                ['id' => 1, 'name' => 'John'],
+                'not an array',
+            ]);
+            self::fail('The batch should have failed.');
+        } catch (UnexpectedValueException) {
+        }
+
+        self::assertSame(0, $this->connection->getTransactionNestingLevel());
+        self::assertSame([], $this->findAll('persons'));
+    }
+
+    public function testWithoutTransaction(): void
+    {
+        $this->createPersonsTableWithPrimaryKey();
+        $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons', transactional: false);
+
+        try {
+            $writer->write([
+                ['id' => 1, 'name' => 'John'],
+                ['id' => 2, 'name' => 'Jane'],
+                ['id' => 1, 'name' => 'John again'],
+            ]);
+            self::fail('The batch should have failed.');
+        } catch (UniqueConstraintViolationException) {
+        }
+
+        self::assertSame(0, $this->connection->getTransactionNestingLevel());
+        self::assertSame([
+            ['id' => '1', 'name' => 'John'],
+            ['id' => '2', 'name' => 'Jane'],
+        ], $this->findAll('persons'));
+    }
+
+    public function testJoinsTheTransactionOfTheCaller(): void
+    {
+        $this->createPersonsTableWithPrimaryKey();
+        $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons');
+
+        $this->connection->beginTransaction();
+        $writer->write([
+            ['id' => 1, 'name' => 'John'],
+            ['id' => 2, 'name' => 'Jane'],
+        ]);
+        self::assertSame(1, $this->connection->getTransactionNestingLevel());
+        self::assertCount(2, $this->findAll('persons'));
+        $this->connection->rollBack();
+
+        self::assertSame([], $this->findAll('persons'));
+    }
+
+    public function testFailureInTheTransactionOfTheCaller(): void
+    {
+        $this->createPersonsTableWithPrimaryKey();
+        $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons');
+
+        $this->connection->beginTransaction();
+
+        try {
+            $writer->write([
+                ['id' => 1, 'name' => 'John'],
+                ['id' => 1, 'name' => 'John again'],
+            ]);
+            self::fail('The batch should have failed.');
+        } catch (UniqueConstraintViolationException) {
+        }
+
+        // the transaction belongs to the caller: the writer neither rolled it back nor marked it rollback only
+        self::assertSame(1, $this->connection->getTransactionNestingLevel());
+        self::assertFalse($this->connection->isRollbackOnly());
+        $this->connection->rollBack();
+
+        self::assertSame(0, $this->connection->getTransactionNestingLevel());
+        self::assertSame([], $this->findAll('persons'));
+    }
+
     public function testItemWithNonStringColumnName(): void
     {
         $this->createTable('persons', [
@@ -118,5 +229,12 @@ final class DoctrineDBALInsertWriterTest extends DoctrineDBALTestCase
         $this->expectExceptionMessage('Column names must be strings.');
         $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons');
         $writer->write([['John', 'Doe']]);
+    }
+
+    private function createPersonsTableWithPrimaryKey(): void
+    {
+        $this->connection->executeStatement(
+            'CREATE TABLE persons (id INTEGER NOT NULL PRIMARY KEY, name VARCHAR(255) NOT NULL)',
+        );
     }
 }

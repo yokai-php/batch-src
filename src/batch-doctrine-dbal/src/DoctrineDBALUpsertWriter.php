@@ -16,6 +16,7 @@ use Yokai\Batch\Warning;
  * This {@see ItemWriterInterface} will insert/update items to one or multiple tables,
  * via a Doctrine {@see Connection}.
  * All items must instance of {@see DoctrineDBALUpsert}.
+ * Each batch of items is written in a transaction: every item of the batch is written, or none.
  */
 final class DoctrineDBALUpsertWriter implements
     ItemWriterInterface,
@@ -25,8 +26,17 @@ final class DoctrineDBALUpsertWriter implements
 
     private Connection $connection;
 
-    public function __construct(ConnectionRegistry $doctrine, string|null $connection = null)
-    {
+    /**
+     * @param bool $transactional
+     *   Whether each batch of items is written in a transaction.
+     *   When a transaction is already active on the connection, items are written in it, without savepoint.
+     *   Disable it for databases or tables that do not support transactions.
+     */
+    public function __construct(
+        ConnectionRegistry $doctrine,
+        string|null $connection = null,
+        private readonly bool $transactional = true,
+    ) {
         $connection ??= $doctrine->getDefaultConnectionName();
         /** @var Connection $connection */
         $connection = $doctrine->getConnection($connection);
@@ -34,6 +44,20 @@ final class DoctrineDBALUpsertWriter implements
     }
 
     public function write(iterable $items): void
+    {
+        ConnectionTransaction::run(
+            $this->connection,
+            $this->transactional,
+            function () use ($items): void {
+                $this->upsert($items);
+            },
+        );
+    }
+
+    /**
+     * @param iterable<mixed> $items
+     */
+    private function upsert(iterable $items): void
     {
         foreach ($items as $item) {
             if (!$item instanceof DoctrineDBALUpsert) {
