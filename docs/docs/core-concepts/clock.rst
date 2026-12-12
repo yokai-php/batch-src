@@ -16,6 +16,9 @@ an implementation of ``Psr\Clock\ClockInterface``, which has a single method, ``
 These classes, and the ones that build them, require a clock in their constructor.
 The library never reads the time of the system behind your back.
 
+The clock gives the instant, the dates are set in the default timezone of PHP, whatever the timezone of the clock.
+Storages that write dates without their timezone (Doctrine DBAL) read them back in this same timezone.
+
 Which clock should I use?
 ------------------------------------------------------------
 
@@ -42,7 +45,7 @@ How long did a job execution last?
 
 ``JobExecution::getDuration()`` returns the interval between the start time and the end time.
 It is ``null`` until the job execution has ended: it does not read the current time.
-For a job execution that is still running, ask the clock: ``$clock->now()->diff($execution->getStartTime())``.
+For a job execution that is still running, ask the clock: ``$execution->getStartTime()?->diff($clock->now())``.
 
 Which clock does the Symfony bundle use?
 ------------------------------------------------------------
@@ -50,6 +53,7 @@ Which clock does the Symfony bundle use?
 The :doc:`Symfony Framework bridge </bridges/symfony-framework>` uses the clock of your application when there is one:
 the ``clock`` service, or else the ``Psr\Clock\ClockInterface`` service.
 Otherwise, it uses a ``SystemClock``.
+To give the bundle a clock of its own, define the ``yokai_batch.clock`` service (or alias) yourself.
 
 The clock used by the bundle is the ``yokai_batch.clock`` service.
 Inject it in the components you build yourself, a ``TimeScheduler`` for instance:

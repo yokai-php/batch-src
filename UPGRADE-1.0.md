@@ -266,19 +266,23 @@ It no longer reads the current time for a job execution that has not started or 
 +public function getDuration(): ?DateInterval
 ```
 
-For the duration of a running job execution, ask the clock: `$clock->now()->diff($execution->getStartTime())`.
+For the duration of a running job execution, ask the clock: `$execution->getStartTime()?->diff($clock->now())`.
 
-#### In-memory log dates
+#### Timezone of the dates
 
-The `InMemoryJobExecutionLogger` writes the date of the clock, in the timezone that is the default timezone of PHP
-when the line is written (it used to keep the first default timezone it read, for the whole process).
+As before, the dates set by the library are in the default timezone of PHP, whatever the timezone of the clock:
+the instant comes from the clock, the timezone from `date_default_timezone_get()`.
+Storages that write dates without their timezone (Doctrine DBAL) keep reading them back correctly.
+
+The `InMemoryJobExecutionLogger` reads the default timezone of PHP when a line is written
+(it used to keep the first default timezone it read, for the whole process).
 
 #### Symfony bundle
 
 The bundle wires the clock automatically: it uses the clock of the application when there is one
 (the `clock` service, or else the `Psr\Clock\ClockInterface` service), and a `SystemClock` otherwise.
 The chosen clock is the `yokai_batch.clock` service, for the components you build yourself
-(a `TimeScheduler` in a job, for instance).
+(a `TimeScheduler` in a job, for instance). Define this service (or alias) yourself to give the bundle a clock of its own.
 No configuration change is required.
 
 ---

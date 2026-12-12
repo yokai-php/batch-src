@@ -8,6 +8,7 @@ use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Throwable;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
@@ -54,7 +55,7 @@ final readonly class JobExecutor
         // Considering async execution monitoring,
         // JobExecution needs to be stored before job is actually executed,
         // right after setting start time and status.
-        $jobExecution->setStartTime($startTime = $this->clock->now());
+        $jobExecution->setStartTime($startTime = DefaultTimezone::now($this->clock));
         $jobExecution->setStatus(BatchStatus::Running);
         $this->jobExecutionStorage->store($rootExecution);
 
@@ -71,7 +72,7 @@ final readonly class JobExecutor
             $jobExecution->addFailureException($exception);
         }
 
-        $jobExecution->setEndTime($endTime = $this->clock->now());
+        $jobExecution->setEndTime($endTime = DefaultTimezone::now($this->clock));
         $jobExecution->setStatus($status);
 
         $duration = $startTime->diff($endTime)->format('%Hh %Im %Ss');

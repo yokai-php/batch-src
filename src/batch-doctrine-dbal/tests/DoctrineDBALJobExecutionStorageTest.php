@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Bridge\Doctrine\DBAL;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Schema\Sequence;
@@ -22,12 +23,20 @@ use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Exception\UnexpectedValueException;
+use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
+use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
+use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
+use Yokai\Batch\Job\JobExecutor;
+use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
+use Yokai\Batch\Test\Clock\FrozenClock;
+use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait;
 use Yokai\Batch\Tests\Bridge\Doctrine\DBAL\Dummy\SingleConnectionRegistry;
 use Yokai\Batch\Warning;
@@ -181,6 +190,43 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertCount(0, $retrievedUpload->getWarnings());
         self::assertCount(1, $retrievedUpload->getFailures());
         self::assertSame('Test failure', $retrievedUpload->getFailures()[0]->getMessage());
+    }
+
+    public function testStoreDatesOfAClockInAnotherTimezone(): void
+    {
+        $timezone = \date_default_timezone_get();
+        \date_default_timezone_set('Europe/Paris');
+
+        try {
+            $storage = $this->createStorage();
+            $storage->setup();
+            $clock = new FrozenClock(new DateTimeImmutable('2026-12-12 10:00:00', new DateTimeZone('UTC')));
+            $factory = new JobExecutionFactory(
+                new SequenceJobExecutionIdGenerator(['123']),
+                new NullJobExecutionParametersBuilder(),
+                new NullJobExecutionLoggerFactory(),
+                $clock,
+            );
+            $executor = new JobExecutor(
+                JobRegistry::fromJobArray(['export' => new class implements JobInterface {
+                    public function execute(JobExecution $jobExecution): void
+                    {
+                    }
+                }]),
+                $storage,
+                null,
+                $clock,
+            );
+
+            $executor->execute($factory->create('export'));
+
+            $retrieved = $storage->retrieve('export', '123');
+            self::assertSame($clock->now()->getTimestamp(), $retrieved->getLaunchedAt()?->getTimestamp());
+            self::assertSame($clock->now()->getTimestamp(), $retrieved->getStartTime()?->getTimestamp());
+            self::assertSame($clock->now()->getTimestamp(), $retrieved->getEndTime()?->getTimestamp());
+        } finally {
+            \date_default_timezone_set($timezone);
+        }
     }
 
     public function testStoreUpdate(): void

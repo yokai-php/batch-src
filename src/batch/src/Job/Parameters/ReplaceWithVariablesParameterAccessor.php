@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Job\Parameters;
 
 use Psr\Clock\ClockInterface;
+use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\JobExecution;
 
 /**
@@ -41,7 +42,7 @@ final class ReplaceWithVariablesParameterAccessor implements JobParameterAccesso
         return [
             '{job}' => $execution->getJobName(),
             '{id}' => $execution->getId(),
-            '{date}' => ($execution->getStartTime() ?? $this->clock->now())->format('YmdHis'),
+            '{date}' => ($execution->getStartTime() ?? DefaultTimezone::now($this->clock))->format('YmdHis'),
             '{seed}' => \uniqid(),
         ];
     }

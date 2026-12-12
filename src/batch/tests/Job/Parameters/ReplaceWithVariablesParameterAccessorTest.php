@@ -48,6 +48,23 @@ final class ReplaceWithVariablesParameterAccessorTest extends TestCase
             '20261212131415',
             $accessor->get(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger())),
         );
+
+        // the date is written in the default timezone of PHP, whatever the timezone of the clock
+        $timezone = \date_default_timezone_get();
+        \date_default_timezone_set('Europe/Paris');
+
+        try {
+            $accessor = new ReplaceWithVariablesParameterAccessor(
+                new StaticValueParameterAccessor('{date}'),
+                new FrozenClock(new DateTimeImmutable('2026-12-12 13:14:15', new \DateTimeZone('UTC'))),
+            );
+            self::assertSame(
+                '20261212141415',
+                $accessor->get(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger())),
+            );
+        } finally {
+            \date_default_timezone_set($timezone);
+        }
     }
 
     public function testConstructorOverride(): void

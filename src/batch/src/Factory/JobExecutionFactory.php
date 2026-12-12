@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Factory;
 
 use Psr\Clock\ClockInterface;
+use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 
@@ -38,7 +39,7 @@ final readonly class JobExecutionFactory
             logger: $this->loggerFactory->create($id),
             parameters: new JobParameters($configuration),
         );
-        $jobExecution->setLaunchedAt($this->clock->now());
+        $jobExecution->setLaunchedAt(DefaultTimezone::now($this->clock));
 
         return $jobExecution;
     }

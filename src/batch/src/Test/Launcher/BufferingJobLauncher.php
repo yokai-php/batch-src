@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Test\Launcher;
 
 use Psr\Clock\ClockInterface;
+use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
@@ -39,7 +40,7 @@ final class BufferingJobLauncher implements JobLauncherInterface
             logger: new InMemoryJobExecutionLogger($this->clock),
             parameters: new JobParameters($configuration),
         );
-        $execution->setLaunchedAt($this->clock->now());
+        $execution->setLaunchedAt(DefaultTimezone::now($this->clock));
         $this->executions[] = $execution;
 
         return $execution;

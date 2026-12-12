@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Logger;
 
-use DateTimeZone;
 use Psr\Clock\ClockInterface;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
+use Yokai\Batch\Clock\DefaultTimezone;
 
 /**
  * Default {@see JobExecutionLoggerInterface} implementation.
@@ -71,8 +71,6 @@ final class InMemoryJobExecutionLogger extends AbstractLogger implements JobExec
      */
     private function date(): string
     {
-        return $this->clock->now()
-            ->setTimezone(new DateTimeZone(\date_default_timezone_get()))
-            ->format('Y-m-d H:i:s');
+        return DefaultTimezone::now($this->clock)->format('Y-m-d H:i:s');
     }
 }
