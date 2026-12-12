@@ -137,7 +137,7 @@ final class FileJobExecutionLoggerTest extends TestCase
         self::assertSame($handles - 1, \count(\get_resources('stream')));
     }
 
-    public function testTwoLoggersOnTheSameFileDoNotMixTheirLines(): void
+    public function testLinesOfTwoLoggersAreAppendedToTheSameFile(): void
     {
         $first = $this->logger('exec.log');
         $second = $this->logger('exec.log');
@@ -180,9 +180,20 @@ final class FileJobExecutionLoggerTest extends TestCase
         self::assertSame(['[2026-12-12 13:14:15] INFO: Logged []'], \iterator_to_array($logger->getLogs()));
     }
 
+    public function testMissingDirectoryIsCreated(): void
+    {
+        // the logger was created on another server, or its directory was removed since
+        $logger = $this->logger('ab/cd/exec.log');
+
+        $logger->info('Logged');
+
+        self::assertSame(['[2026-12-12 13:14:15] INFO: Logged []'], \iterator_to_array($logger->getLogs()));
+    }
+
     public function testFileThatCannotBeOpenedWarnsOnceAndNeverThrows(): void
     {
-        // the subdirectory does not exist: the file cannot be opened
+        // a file stands where the directory should be: the directory cannot be created, the file cannot be opened
+        \file_put_contents($this->tmpDir . '/missing', 'not a directory');
         $logger = $this->logger('missing/exec.log');
 
         $warnings = $this->collectWarnings(function () use ($logger): void {
@@ -199,10 +210,11 @@ final class FileJobExecutionLoggerTest extends TestCase
 
     public function testFileOpenedLaterAfterAFailure(): void
     {
+        \file_put_contents($this->tmpDir . '/later', 'not a directory');
         $logger = $this->logger('later/exec.log');
 
         $this->collectWarnings(fn() => $logger->info('Lost'));
-        \mkdir($this->tmpDir . '/later');
+        \unlink($this->tmpDir . '/later');
         $warnings = $this->collectWarnings(fn() => $logger->info('Written'));
 
         self::assertSame([], $warnings);
@@ -230,9 +242,11 @@ final class FileJobExecutionLoggerTest extends TestCase
         );
     }
 
-    public function testWarningTurnedIntoAnExceptionIsCaught(): void
+    public function testWarningTurnedIntoAnExceptionIsCaughtAndSentToTheErrorLog(): void
     {
+        \file_put_contents($this->tmpDir . '/missing', 'not a directory');
         $logger = $this->logger('missing/exec.log');
+        $errorLog = \ini_set('error_log', $this->tmpDir . '/php-errors.log');
 
         // like the one of Symfony in debug mode, the handler turns warnings into exceptions, unless silenced
         $thrown = [];
@@ -252,11 +266,26 @@ final class FileJobExecutionLoggerTest extends TestCase
         } finally {
             \error_reporting($errorReporting);
             \restore_error_handler();
+            \ini_set('error_log', (string)$errorLog);
         }
 
+        $message = \sprintf('Cannot open job execution log file "%s/missing/exec.log".', $this->tmpDir);
+        self::assertSame([$message], $thrown);
+        self::assertStringContainsString($message, (string)\file_get_contents($this->tmpDir . '/php-errors.log'));
+    }
+
+    public function testClonedLoggerOpensTheFileOnItsOwn(): void
+    {
+        $logger = $this->logger('exec.log');
+        $logger->info('Original');
+        $clone = clone $logger;
+
+        unset($logger);
+        $clone->info('Clone');
+
         self::assertSame(
-            [\sprintf('Cannot open job execution log file "%s/missing/exec.log".', $this->tmpDir)],
-            $thrown,
+            ['[2026-12-12 13:14:15] INFO: Original []', '[2026-12-12 13:14:15] INFO: Clone []'],
+            \iterator_to_array($clone->getLogs()),
         );
     }
 
