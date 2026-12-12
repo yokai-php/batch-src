@@ -701,6 +701,11 @@ public function overview(Query $query): iterable
 The built-in `DoctrineDBALJobExecutionStorage`, `FilesystemJobExecutionStorage` and `InMemoryJobExecutionStorage`
 already implement this method — no action required if you use one of them.
 
+`FilesystemJobExecutionStorage::query()` now returns a generator instead of an array:
+it reads the files of the requested page one at a time, while you iterate it.
+It can be iterated only once, and it cannot be counted or accessed by index:
+wrap it with `iterator_to_array()` if you need an array (`DoctrineDBALJobExecutionStorage::query()` already returned a generator).
+
 #### Symfony bundle: the list of executions shows overviews
 
 The list of the user interface now calls `overview()` instead of `query()`.
@@ -710,6 +715,12 @@ The list of the user interface now calls `overview()` instead of `query()`.
   A voter that checks `$subject instanceof JobExecution` denies access to every execution of the list:
   check `$subject instanceof JobExecutionOverviewInterface` instead, and only use its getters
   (`getId()`, `getJobName()`, `getStatus()`, `getStartTime()`, `getEndTime()`, `getLaunchedAt()`).
+  Check the **interface**, not the `JobExecutionOverview` class: a `JobExecution` is not a `JobExecutionOverview`,
+  so a voter checking the class would grant access in the list, and deny it on the page of the execution.
+  If your voter decides on something else, like the parameters of the execution
+  (`$subject->getParameters()`), either retrieve the complete execution in the voter
+  (`$storage->retrieve($subject->getJobName(), $subject->getId())`, one read per listed execution),
+  or deny access in the list and decide on the page of the execution, where the subject is the `JobExecution`.
 - **Twig functions**: `yokai_batch_grant_view()` and `yokai_batch_grant_logs()` accept a `JobExecutionOverviewInterface`.
   `yokai_batch_grant_traces()` still requires a `JobExecution`.
 - **`JobSecurity`**: `denyAccessUnlessGrantedView()` and `denyAccessUnlessGrantedLogs()` accept a

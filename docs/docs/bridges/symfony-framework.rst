@@ -433,6 +433,14 @@ in the list of executions, it is a ``JobExecutionOverview``, that knows only the
 on the page of an execution, it is the complete ``JobExecution``.
 The ``traces`` attribute is only checked on the page of an execution, with the ``JobExecution``.
 
+.. warning::
+   Check the ``JobExecutionOverviewInterface`` interface, not the ``JobExecutionOverview`` class:
+   a ``JobExecution`` is not a ``JobExecutionOverview``, so your voter would deny access on the page of an execution.
+
+If your voter decides on something the overview does not know, like the parameters of the execution,
+either retrieve the complete execution from the storage in the voter, at the cost of one read per listed execution,
+or deny access in the list and decide on the page of the execution, where the subject is the complete ``JobExecution``.
+
 .. literalinclude:: symfony-framework/ui-voter.php
    :language: php
 
