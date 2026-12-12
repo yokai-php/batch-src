@@ -20,6 +20,9 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
  * A job execution that is running stops at its next safe point, when the {@see JobExecutionTicker} checks the request:
  * after a batch for an {@see ItemJob}, before a child for a {@see JobWithChildJobs}.
  * A job that never calls the ticker runs until its end.
+ *
+ * The storage decides from the execution it has stored, not from the copy given here,
+ * that a worker may have started, or even ended, since it was read.
  */
 final readonly class JobExecutionStopper
 {
@@ -32,6 +35,7 @@ final readonly class JobExecutionStopper
     /**
      * Stop a job execution, or request it to stop if it is running.
      * The request is about the root execution: stopping a child execution stops its root, and every child.
+     * The execution given is updated: it has the Stopped status if it was stopped at once.
      *
      * @throws CannotStopJobExecutionException If the job execution has already ended.
      * @throws CannotStoreJobExecutionException If the request cannot be stored.
@@ -45,14 +49,18 @@ final readonly class JobExecutionStopper
         }
 
         $now = DefaultTimezone::now($this->clock);
-        // Even a job execution that has not started yet: a worker may be starting it at this very moment
-        $this->storage->requestStop($execution->getJobName(), $execution->getId(), $now);
+        // The storage stops a pending execution at once, and keeps the request: a worker that has started it
+        // meanwhile reads the request when it starts it, and the job stops
+        $stopped = $this->storage->requestStop($execution->getJobName(), $execution->getId(), $now);
 
-        if ($status === BatchStatus::Pending) {
+        if (!$execution->isStopRequested()) {
+            $execution->setStopRequestedAt($now);
+        }
+        if ($stopped) {
             $execution->setStatus(BatchStatus::Stopped);
-            $execution->setEndTime($now);
-            $execution->getLogger()->info('Job stopped before it started', ['job' => $execution->getJobName()]);
-            $this->storage->store($execution);
+            if ($execution->getEndTime() === null) {
+                $execution->setEndTime($now);
+            }
         }
     }
 }

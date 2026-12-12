@@ -42,9 +42,11 @@ final class SpyJobExecutionStorage implements StoppableJobExecutionStorageInterf
     {
     }
 
-    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): void
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool
     {
         $this->stopRequested = true;
+
+        return false;
     }
 
     public function isStopRequested(string $jobName, string $executionId): bool

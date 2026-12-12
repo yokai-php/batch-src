@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests\Bridge\Doctrine\DBAL;
 
+use DateTime;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Configuration;
@@ -286,54 +287,25 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
     }
 
-    public function testRequestStop(): void
+    public function testStopRequests(): void
     {
         $storage = $this->createStorage();
         $storage->setup();
-        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Running));
-        $storage->store(JobExecution::createRoot('456', 'export', new NullJobExecutionLogger(), BatchStatus::Running));
-        self::assertFalse($storage->isStopRequested('export', '123'));
 
-        $storage->requestStop('export', '123', new DateTimeImmutable('2026-12-12 10:00:00'));
-        // A request already recorded is kept, with its date
-        $storage->requestStop('export', '123', new DateTimeImmutable('2026-12-12 10:05:00'));
-
-        self::assertTrue($storage->isStopRequested('export', '123'));
-        self::assertFalse($storage->isStopRequested('export', '456'));
-        $retrieved = $storage->retrieve('export', '123');
-        self::assertTrue($retrieved->isStopRequested());
-        self::assertSame('2026-12-12 10:00:00', $retrieved->getStopRequestedAt()?->format('Y-m-d H:i:s'));
-        self::assertSame(BatchStatus::Running, $retrieved->getStatus());
+        self::assertStopRequests($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
     }
 
-    public function testStoreKeepsTheStopRequest(): void
+    public function testRequestStopWithAMutableDate(): void
     {
         $storage = $this->createStorage();
         $storage->setup();
-        // The process that runs the job keeps the execution in memory, and stores it while it runs
-        $running = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Running);
-        $storage->store($running);
+        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Pending));
 
-        // Another process requests a stop
-        $storage->requestStop('export', '123', new DateTimeImmutable('2026-12-12 10:00:00'));
+        self::assertTrue($storage->requestStop('export', '123', new DateTime('2026-12-12 10:00:00')));
 
-        // The execution in memory, without the request, is stored again
-        $running->getSummary()->set('write', 100);
-        $storage->store($running);
-
-        self::assertTrue($storage->isStopRequested('export', '123'));
         $retrieved = $storage->retrieve('export', '123');
-        self::assertSame(100, $retrieved->getSummary()->get('write'));
         self::assertSame('2026-12-12 10:00:00', $retrieved->getStopRequestedAt()?->format('Y-m-d H:i:s'));
-    }
-
-    public function testRequestStopNotStored(): void
-    {
-        $this->expectException(CannotStoreJobExecutionException::class);
-
-        $storage = $this->createStorage();
-        $storage->setup();
-        $storage->requestStop('export', '123', new DateTimeImmutable());
+        self::assertSame('2026-12-12 10:00:00', $retrieved->getEndTime()?->format('Y-m-d H:i:s'));
     }
 
     public function testRequestStopFailing(): void
