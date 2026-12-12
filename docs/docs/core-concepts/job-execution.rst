@@ -18,7 +18,7 @@ What kind of information does it hold?
 * ``JobExecution::$startTime``: Start time
 * ``JobExecution::$endTime``: End time
 * ``JobExecution::$failures``: A list of failures (usually exceptions)
-* ``JobExecution::$warnings``: A list of warnings (usually skipped items)
+* ``JobExecution::$warnings``: A list of warnings (usually skipped items), bounded by a :doc:`warning policy </core-concepts/warning-policy>`
 * ``JobExecution::$summary``: A summary (can contain any data you wish to store)
 * ``JobExecution::$logger``: The associated logger
 * ``JobExecution::$childExecutions``: Some child execution
@@ -31,3 +31,4 @@ The dates come from a :doc:`clock </core-concepts/clock>`.
    | :doc:`How can I retrieve a job execution afterwards? </core-concepts/job-execution-storage>`
    | :doc:`How are job execution logs stored? </core-concepts/job-execution-logger>`
    | :doc:`Where do the dates come from? </core-concepts/clock>`
+   | :doc:`How many warnings are kept? </core-concepts/warning-policy>`

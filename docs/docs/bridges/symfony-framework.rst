@@ -244,6 +244,54 @@ If none of the built-in types fit your needs, you can point to your own service:
         type: service
         service: App\Batch\MyJobExecutionLoggerFactory
 
+.. _symfony-warnings:
+
+Configure the warnings kept
+------------------------------------------------------------
+
+A job execution counts every warning, but only keeps some of them,
+as its :doc:`warning policy </core-concepts/warning-policy>` decides.
+Configure the thresholds of this policy with the ``warnings`` key, for all jobs, and for some jobs:
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      warnings:
+        # rank of the last warning kept with each detail (full, reduced, none), defaults to { 1000: reduced }
+        thresholds: { 100: full, 1000: reduced }
+        # the same for the traces of the exceptions, defaults to { 10: full, 1000: reduced }
+        traces: { 10: full, 1000: reduced }
+        jobs:
+          import_products:
+            # traces come from the global configuration above
+            thresholds: { 10000: reduced }
+          export_orders:
+            service: App\Batch\ExportWarningPolicy
+
+Beyond the last threshold, warnings are only counted, and traces are not kept: ``thresholds: {}`` keeps no warning.
+A job that is not listed under ``jobs`` uses the global configuration,
+and a job that configures only ``thresholds`` (or only ``traces``) takes the other one from the global configuration.
+
+Instead of thresholds, ``service`` points to a service of yours, implementing ``WarningPolicyInterface``.
+For instance, to keep every warning in full, as before 1.0:
+
+.. code-block:: yaml
+
+    # config/services.yaml
+    services:
+      app.unbounded_warning_policy:
+        class: Yokai\Batch\Reporting\TieredWarningPolicy
+        factory: ['Yokai\Batch\Reporting\TieredWarningPolicy', 'unbounded']
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      warnings:
+        service: app.unbounded_warning_policy
+
+The user interface shows the number of warnings of a job execution,
+and below the warnings that were kept, how many were only counted.
+
 
 User interface to visualize ``JobExecution``
 ------------------------------------------------------------
