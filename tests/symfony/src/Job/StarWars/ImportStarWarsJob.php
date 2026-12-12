@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Sources\Tests\Symfony\App\Job\StarWars;
 
-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\AbstractDecoratedJob;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobWithChildJobs;
@@ -16,21 +16,19 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  *  - {@see ImportStarWarsSpecieJob} : import species
  *  - {@see ImportStarWarsCharacterJob} : import characters
  */
-final class ImportStarWarsJob extends AbstractDecoratedJob implements JobWithStaticNameInterface
+#[AsJob(self::NAME)]
+final class ImportStarWarsJob extends AbstractDecoratedJob
 {
-    public static function getJobName(): string
-    {
-        return 'star-wars.import';
-    }
+    public const NAME = 'star-wars.import';
 
     public function __construct(JobExecutionStorageInterface $executionStorage, JobExecutor $jobExecutor)
     {
         parent::__construct(
             new JobWithChildJobs($executionStorage, $jobExecutor, [
                 // in that case, job order matters
-                ImportStarWarsPlanetJob::getJobName(),
-                ImportStarWarsSpecieJob::getJobName(),
-                ImportStarWarsCharacterJob::getJobName(),
+                ImportStarWarsPlanetJob::NAME,
+                ImportStarWarsSpecieJob::NAME,
+                ImportStarWarsCharacterJob::NAME,
             ]),
         );
     }

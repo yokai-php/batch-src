@@ -19,7 +19,7 @@ final class RickAndMortyJobSet
     public static function sets(): Generator
     {
         yield 'Rick and Morty Import' => [
-            ImportRickAndMortyJob::getJobName(),
+            ImportRickAndMortyJob::NAME,
             static function (JobExecution $execution, ContainerInterface $container) {
                 /** @var Connection $connection */
                 $connection = $container->get('doctrine.dbal.default_connection');
@@ -29,15 +29,15 @@ final class RickAndMortyJobSet
 
                 JobAssert::assertIsSuccessful($execution);
 
-                $episodesExecution = $execution->getChildExecution(ImportRickAndMortyEpisodeJob::getJobName());
+                $episodesExecution = $execution->getChildExecution(ImportRickAndMortyEpisodeJob::NAME);
                 JobAssert::assertItemJobStats($episodesExecution, 51, 51, 51);
                 Assert::assertSame(51, $count('rick_and_morty_episode'));
 
-                $locationsExecution = $execution->getChildExecution(ImportRickAndMortyLocationJob::getJobName());
+                $locationsExecution = $execution->getChildExecution(ImportRickAndMortyLocationJob::NAME);
                 JobAssert::assertItemJobStats($locationsExecution, 126, 126, 126);
                 Assert::assertSame(126, $count('rick_and_morty_location'));
 
-                $charactersExecution = $execution->getChildExecution(ImportRickAndMortyCharacterJob::getJobName());
+                $charactersExecution = $execution->getChildExecution(ImportRickAndMortyCharacterJob::NAME);
                 JobAssert::assertItemJobStats($charactersExecution, 826, 796, 796, 30);
                 Assert::assertSame(796, $count('rick_and_morty_character'));
 

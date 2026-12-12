@@ -90,7 +90,7 @@ final class UserInterfaceTest extends WebTestCase
     public static function view(): \Generator
     {
         yield [
-            CountryJob::getJobName(),
+            CountryJob::NAME,
             static function () {
                 self::assertSelectorTextContains('.job-show', 'Job name Country import');
                 self::assertSelectorTextContains('.job-show', 'Status Completed');
@@ -102,7 +102,7 @@ final class UserInterfaceTest extends WebTestCase
             },
         ];
         yield [
-            ImportStarWarsJob::getJobName(),
+            ImportStarWarsJob::NAME,
             static function (Crawler $page) {
                 self::assertSelectorTextContains('.job-show', 'Job name Star Wars import');
                 self::assertSelectorTextContains('.job-show', 'Status Completed');
@@ -129,7 +129,7 @@ final class UserInterfaceTest extends WebTestCase
     public static function logs(): \Generator
     {
         yield [
-            CountryJob::getJobName(),
+            CountryJob::NAME,
             static function (string $content) {
                 self::assertStringContainsString('Starting job {"job":"country"}', $content);
                 self::assertStringContainsString('Job produced summary', $content);
@@ -138,7 +138,7 @@ final class UserInterfaceTest extends WebTestCase
             },
         ];
         yield [
-            ImportStarWarsJob::getJobName(),
+            ImportStarWarsJob::NAME,
             static function (string $content) {
                 self::assertStringContainsString('Starting job {"job":"star-wars.import"}', $content);
 

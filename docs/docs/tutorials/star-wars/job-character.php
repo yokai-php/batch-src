@@ -7,14 +7,13 @@ use App\Entity\Planet;
 use App\Entity\Specie;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
+#[AsJob(self::NAME)]
 final class ImportStarWarsCharacterJob extends AbstractImportStartWarsEntityJob
 {
-    public static function getJobName(): string
-    {
-        return 'starwars_import-character';
-    }
+    public const NAME = 'starwars_import-character';
 
     public function __construct(
         ValidatorInterface $validator,

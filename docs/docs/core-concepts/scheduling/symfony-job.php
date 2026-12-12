@@ -7,19 +7,17 @@ namespace App\Job;
 use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\AbstractDecoratedJob;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Trigger\Scheduler\CallbackScheduler;
 use Yokai\Batch\Trigger\Scheduler\TimeScheduler;
 use Yokai\Batch\Trigger\TriggerScheduledJobsJob;
 
-final class TriggerScheduledJobs extends AbstractDecoratedJob implements JobWithStaticNameInterface
+#[AsJob(self::NAME)]
+final class TriggerScheduledJobs extends AbstractDecoratedJob
 {
-    public static function getJobName(): string
-    {
-        return 'trigger-scheduled-jobs';
-    }
+    public const NAME = 'trigger-scheduled-jobs';
 
     public function __construct(
         JobLauncherInterface $jobLauncher, // the default job launcher is autowired

@@ -17,8 +17,10 @@ use Symfony\Component\DependencyInjection\Reference;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 use Yokai\Batch\Bridge\Symfony\Console\RunCommandJobLauncher;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureClockPass;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\YokaiBatchExtension;
+use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Form\JobFilterType;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
@@ -36,6 +38,7 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\PerJobJobExecutionParamete
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\JobExecutionParametersBuilderInterface;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
+use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Launcher\RoutingJobLauncher;
 use Yokai\Batch\Launcher\SimpleJobLauncher;
@@ -44,6 +47,9 @@ use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Launcher\BufferingJobLauncher;
+use Yokai\Batch\Tests\Bridge\Symfony\Framework\Fixtures\DummyJob;
+use Yokai\Batch\Tests\Bridge\Symfony\Framework\Fixtures\DummyJobWithName;
+use Yokai\Batch\Tests\Bridge\Symfony\Framework\Fixtures\DummyJobWithoutName;
 
 final class YokaiBatchExtensionTest extends TestCase
 {
@@ -733,6 +739,58 @@ final class YokaiBatchExtensionTest extends TestCase
             fn(ContainerBuilder $container) => $container->register(NullJobExecutionLoggerFactory::class),
             NullJobExecutionLoggerFactory::class,
         ];
+    }
+
+    public function testJobAttribute(): void
+    {
+        $container = $this->createContainer(
+            ['ui' => ['enabled' => true]],
+            function (ContainerBuilder $container): void {
+                $container->register(DummyJobWithName::class, DummyJobWithName::class)
+                    ->setAutoconfigured(true);
+                $container->register(DummyJobWithoutName::class, DummyJobWithoutName::class)
+                    ->setAutoconfigured(true);
+                $container->register(DummyJob::class, DummyJob::class)
+                    ->setAutoconfigured(true);
+            },
+        );
+
+        self::assertArrayHasKey(AsJob::class, $container->getAttributeAutoconfigurators());
+        self::assertSame(
+            [['job' => DummyJobWithName::NAME]],
+            $container->getDefinition(DummyJobWithName::class)->getTag('yokai_batch.job'),
+        );
+        self::assertSame(
+            [[]],
+            $container->getDefinition(DummyJobWithoutName::class)->getTag('yokai_batch.job'),
+        );
+        self::assertSame([], $container->getDefinition(DummyJob::class)->getTag('yokai_batch.job'));
+        self::assertSame(
+            [DummyJobWithName::NAME, DummyJobWithoutName::class],
+            $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
+        );
+    }
+
+    public function testJobAttributeWithEveryJobAutoconfigured(): void
+    {
+        $container = $this->createContainer(
+            ['ui' => ['enabled' => true]],
+            function (ContainerBuilder $container): void {
+                $container->registerForAutoconfiguration(JobInterface::class)
+                    ->addTag('yokai_batch.job');
+                $container->register(DummyJobWithName::class, DummyJobWithName::class)
+                    ->setAutoconfigured(true);
+                $container->register(DummyJobWithoutName::class, DummyJobWithoutName::class)
+                    ->setAutoconfigured(true);
+                $container->register(DummyJob::class, DummyJob::class)
+                    ->setAutoconfigured(true);
+            },
+        );
+
+        self::assertSame(
+            [DummyJobWithName::NAME, DummyJobWithoutName::class, DummyJob::class],
+            $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
+        );
     }
 
     private function createContainer(

@@ -19,7 +19,7 @@ final class StarWarsJobSet
     public static function sets(): Generator
     {
         yield 'Star Wars Import' => [
-            ImportStarWarsJob::getJobName(),
+            ImportStarWarsJob::NAME,
             static function (JobExecution $execution, ContainerInterface $container) {
                 /** @var Connection $connection */
                 $connection = $container->get('doctrine.dbal.default_connection');
@@ -29,15 +29,15 @@ final class StarWarsJobSet
 
                 JobAssert::assertIsSuccessful($execution);
 
-                $planetsExecution = $execution->getChildExecution(ImportStarWarsPlanetJob::getJobName());
+                $planetsExecution = $execution->getChildExecution(ImportStarWarsPlanetJob::NAME);
                 JobAssert::assertItemJobStats($planetsExecution, 61, 60, 60, 1);
                 Assert::assertSame(60, $count('star_wars_planet'));
 
-                $speciesExecution = $execution->getChildExecution(ImportStarWarsSpecieJob::getJobName());
+                $speciesExecution = $execution->getChildExecution(ImportStarWarsSpecieJob::NAME);
                 JobAssert::assertItemJobStats($speciesExecution, 37, 37, 37);
                 Assert::assertSame(37, $count('star_wars_specie'));
 
-                $charactersExecution = $execution->getChildExecution(ImportStarWarsCharacterJob::getJobName());
+                $charactersExecution = $execution->getChildExecution(ImportStarWarsCharacterJob::NAME);
                 JobAssert::assertItemJobStats($charactersExecution, 87, 87, 87);
                 Assert::assertSame(87, $count('star_wars_character'));
 

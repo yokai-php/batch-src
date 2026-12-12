@@ -708,3 +708,52 @@ Some components used to accept invalid values silently. They now throw an
 **Action required:** none if your jobs only use valid values. Otherwise, make the `FilterUniqueProcessor`
 closure return a scalar, a `Stringable` or `null`, only increment numeric summary values, and pass a JSON
 object to `yokai:batch:run`.
+
+---
+
+### Symfony bundle — `JobWithStaticNameInterface` replaced by the `#[AsJob]` attribute (BREAKING)
+
+`Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface` has been removed.
+Name your jobs with the `Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob` attribute instead,
+and keep the name in a constant of the class, so that the code launching the job can still read it.
+
+```diff
+-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
++use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
+
+-final class ImportProductsJob implements JobInterface, JobWithStaticNameInterface
++#[AsJob(self::NAME)]
++final class ImportProductsJob implements JobInterface
+ {
+-    public static function getJobName(): string
+-    {
+-        return 'import-products';
+-    }
++    public const NAME = 'import-products';
+ }
+
+-$launcher->launch(ImportProductsJob::getJobName());
++$launcher->launch(ImportProductsJob::NAME);
+```
+
+The attribute registers the class as a job through autoconfiguration: the `_instanceof` rule tagging every
+`JobInterface` with `yokai_batch.job` is no longer needed, but it keeps working.
+A job both tagged by this rule and named by the attribute is registered once, under the name of the attribute.
+Without a name, `#[AsJob]` names the job after its service id, as before.
+
+The attribute is not inherited: if your jobs got their name from a parent class or an interface,
+add the attribute to every job class.
+
+---
+
+### Symfony bundle — stricter job registration (BREAKING for invalid configurations)
+
+The services tagged with `yokai_batch.job` are now checked when the container is compiled.
+Both cases below throw a `Symfony\Component\DependencyInjection\Exception\LogicException`.
+
+| Invalid configuration | Before |
+|-----------------------|--------|
+| two services registered under the same job name | the last one silently replaced the other in the `JobRegistry` |
+| a tagged service whose class does not implement `JobInterface` | a `TypeError` was thrown only when the job was launched |
+
+**Action required:** give every job a unique name, and only tag services implementing `JobInterface`.
