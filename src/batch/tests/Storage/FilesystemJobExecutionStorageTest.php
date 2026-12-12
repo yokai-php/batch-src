@@ -14,6 +14,7 @@ use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\FilesystemException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
+use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
@@ -596,5 +597,95 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         }
 
         self::assertFileExists($dir . '/export/20210920.json');
+    }
+
+    public function testRequestStop(): void
+    {
+        $storage = $this->createJsonStorage();
+        $storage->store(
+            JobExecution::createRoot('requested', 'stop', new NullJobExecutionLogger(), BatchStatus::Running)
+        );
+        $storage->store(JobExecution::createRoot('other', 'stop', new NullJobExecutionLogger(), BatchStatus::Running));
+        self::assertFalse($storage->isStopRequested('stop', 'requested'));
+
+        $storage->requestStop('stop', 'requested', new \DateTimeImmutable('2026-12-12T10:00:00+0000'));
+        // A request already recorded is kept, with its date
+        $storage->requestStop('stop', 'requested', new \DateTimeImmutable('2026-12-12T10:05:00+0000'));
+
+        self::assertTrue($storage->isStopRequested('stop', 'requested'));
+        self::assertFalse($storage->isStopRequested('stop', 'other'));
+        self::assertFalse($storage->isStopRequested('stop', 'not_stored'));
+        $retrieved = $storage->retrieve('stop', 'requested');
+        self::assertSame('2026-12-12T10:00:00+0000', $retrieved->getStopRequestedAt()?->format(DATE_ISO8601));
+        self::assertSame(BatchStatus::Running, $retrieved->getStatus());
+    }
+
+    public function testStoreKeepsTheStopRequest(): void
+    {
+        $storage = $this->createJsonStorage();
+        // The process that runs the job keeps the execution in memory, and stores it while it runs
+        $running = JobExecution::createRoot('kept', 'stop', new NullJobExecutionLogger(), BatchStatus::Running);
+        $storage->store($running);
+
+        // Another process requests a stop
+        $storage->requestStop('stop', 'kept', new \DateTimeImmutable('2026-12-12T10:00:00+0000'));
+
+        // The execution in memory, without the request, is stored again
+        $running->getSummary()->set('write', 100);
+        $storage->store($running);
+
+        self::assertTrue($storage->isStopRequested('stop', 'kept'));
+        $retrieved = $storage->retrieve('stop', 'kept');
+        self::assertSame(100, $retrieved->getSummary()->get('write'));
+        self::assertSame('2026-12-12T10:00:00+0000', $retrieved->getStopRequestedAt()?->format(DATE_ISO8601));
+        // The execution in memory knows it too
+        self::assertTrue($running->isStopRequested());
+    }
+
+    public function testStoreReplacesAFileThatCannotBeRead(): void
+    {
+        $storage = $this->createJsonStorage();
+        \file_put_contents(self::STORAGE_DIR . '/stop/unreadable.json', 'not JSON');
+
+        $storage->store(JobExecution::createRoot('unreadable', 'stop', new NullJobExecutionLogger()));
+
+        self::assertFalse($storage->retrieve('stop', 'unreadable')->isStopRequested());
+        // Written aside, then renamed: no file is left behind
+        self::assertSame(['unreadable.json'], \array_values(\array_filter(
+            \scandir(self::STORAGE_DIR . '/stop') ?: [],
+            fn(string $file) => \str_starts_with($file, 'unreadable'),
+        )));
+    }
+
+    public function testRequestStopNotStored(): void
+    {
+        $this->expectException(CannotStoreJobExecutionException::class);
+
+        $this->createJsonStorage()->requestStop('stop', 'not_stored', new \DateTimeImmutable());
+    }
+
+    public function testIsStopRequestedFileCannotBeRead(): void
+    {
+        $storage = $this->createJsonStorage();
+        \file_put_contents(self::STORAGE_DIR . '/stop/corrupted.json', 'not JSON');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            \sprintf('Cannot read job execution file "%s/stop/corrupted.json". An error occurred.', self::STORAGE_DIR),
+        );
+
+        $storage->isStopRequested('stop', 'corrupted');
+    }
+
+    private function createJsonStorage(): FilesystemJobExecutionStorage
+    {
+        if (!\is_dir(self::STORAGE_DIR . '/stop')) {
+            \mkdir(self::STORAGE_DIR . '/stop', 0777, true);
+        }
+
+        return $this->createStorage(
+            self::STORAGE_DIR,
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
     }
 }

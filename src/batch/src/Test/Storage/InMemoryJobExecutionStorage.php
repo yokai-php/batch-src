@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Test\Storage;
 
+use DateTimeInterface;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
+use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\SortDirection;
+use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 /**
  * This {@see QueryableJobExecutionStorageInterface} should be used in tests.
  * It stores executions in memory and allows fetching them for assertions.
+ * A stop request is put in the execution stored: the instance that the job runs, most of the time.
  */
-final class InMemoryJobExecutionStorage implements QueryableJobExecutionStorageInterface
+final class InMemoryJobExecutionStorage implements
+    QueryableJobExecutionStorageInterface,
+    StoppableJobExecutionStorageInterface
 {
     /**
      * @var array<string, JobExecution>
@@ -53,6 +59,20 @@ final class InMemoryJobExecutionStorage implements QueryableJobExecutionStorageI
         }
 
         return $this->executions[$key];
+    }
+
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): void
+    {
+        $execution = $this->executions[self::buildKey($jobName, $executionId)]
+            ?? throw new CannotStoreJobExecutionException($jobName, $executionId);
+        if (!$execution->isStopRequested()) {
+            $execution->setStopRequestedAt($requestedAt);
+        }
+    }
+
+    public function isStopRequested(string $jobName, string $executionId): bool
+    {
+        return ($this->executions[self::buildKey($jobName, $executionId)] ?? null)?->isStopRequested() ?? false;
     }
 
     public function list(string $jobName): iterable
