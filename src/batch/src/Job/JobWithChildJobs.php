@@ -35,7 +35,9 @@ final class JobWithChildJobs implements JobInterface
      *
      * @param array<string, JobInterface> $children
      * @param JobExecutionTicker|null $ticker Stores the progress between children,
-     *                                        defaults to a ticker with the default interval.
+     *                                        defaults to a ticker with the default interval, on $executionStorage.
+     *                                        Give the ticker of your application to apply its intervals,
+     *                                        the JobExecutionTicker service with the Symfony bundle.
      */
     public static function withAnonymousChildren(
         array $children,

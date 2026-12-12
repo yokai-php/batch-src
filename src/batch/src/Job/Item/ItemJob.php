@@ -100,6 +100,7 @@ final class ItemJob implements JobInterface
             $summary->increment('processed');
 
             // Every item to write keeps the index of the item read, expanded items included
+            $written = false;
             foreach ($this->getItemsToWrite($processedItem) as $item) {
                 $batch->add($readIndex, $item);
 
@@ -109,9 +110,13 @@ final class ItemJob implements JobInterface
                     $this->writer->write($batch);
                     $summary->increment('write', $writeCount);
                     $batch = new ItemBatch();
-
-                    $this->ticker->tick($jobExecution);
+                    $written = true;
                 }
+            }
+
+            // Between two items read, never in the middle of the items expanded from one item
+            if ($written) {
+                $this->ticker->tick($jobExecution);
             }
         }
 

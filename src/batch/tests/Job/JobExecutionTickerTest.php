@@ -179,6 +179,45 @@ final class JobExecutionTickerTest extends TestCase
         self::assertSame(['import@04.000000', 'import@10.000000'], $this->storage->getStored());
     }
 
+    public function testClockGoingBackInTime(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, $this->clock);
+        $execution = self::execution('import');
+        // The execution started 1 second after the time of the clock of the ticker
+        $execution->setStartTime(new DateTimeImmutable('2026-01-01T00:00:01+00:00'));
+
+        // Stored, and counted from now
+        $ticker->tick($execution);
+        $this->clock->advance('PT4S');
+        $ticker->tick($execution);
+        $this->clock->advance('PT1S');
+        $ticker->tick($execution);
+        // The clock goes back 1 hour: stored, and counted from now
+        $this->clock->set(new DateTimeImmutable('2025-12-31T23:00:00+00:00'));
+        $ticker->tick($execution);
+        $this->clock->advance('PT2S');
+        $ticker->tick($execution);
+        $this->clock->advance('PT3S');
+        $ticker->tick($execution);
+
+        self::assertSame(
+            ['import@00.000000', 'import@05.000000', 'import@00.000000', 'import@05.000000'],
+            $this->storage->getStored(),
+        );
+    }
+
+    public function testIntervalZeroWithAClockGoingBackInTime(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, $this->clock, 0);
+        $execution = self::execution('import');
+        $execution->setStartTime(new DateTimeImmutable('2026-01-01T00:00:01+00:00'));
+
+        $ticker->tick($execution);
+        $ticker->tick($execution);
+
+        self::assertSame(['import@00.000000', 'import@00.000000'], $this->storage->getStored());
+    }
+
     public function testDoesNotRetainExecutions(): void
     {
         $ticker = new JobExecutionTicker($this->storage, $this->clock, 0);
@@ -203,8 +242,18 @@ final class JobExecutionTickerTest extends TestCase
 
     public static function negativeIntervals(): \Generator
     {
-        yield 'Default' => [-1, [], 'The interval must be positive or 0, got -1.'];
-        yield 'Per job' => [5, ['import' => 1, 'export' => -0.5], 'The interval of job "export" must be positive or 0, got -0.5.'];
+        yield 'Default' => [-1, [], 'The interval must be a finite number of seconds, positive or 0, got -1.'];
+        yield 'Per job' => [
+            5,
+            ['import' => 1, 'export' => -0.5],
+            'The interval of job "export" must be a finite number of seconds, positive or 0, got -0.5.',
+        ];
+        yield 'Infinite' => [\INF, [], 'The interval must be a finite number of seconds, positive or 0, got INF.'];
+        yield 'Not a number' => [
+            5,
+            ['import' => \NAN],
+            'The interval of job "import" must be a finite number of seconds, positive or 0, got NAN.',
+        ];
     }
 
     private static function execution(string $jobName): JobExecution

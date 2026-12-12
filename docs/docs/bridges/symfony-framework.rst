@@ -315,6 +315,7 @@ Configure this interval with the ``progress`` key, in seconds, for all jobs, and
 
 A job that is not listed under ``jobs`` uses ``interval``.
 A child job that is not listed uses the interval of its closest parent that is.
+Unlike ``warnings.jobs``, where only the name of the job launched counts, a child job can have an interval of its own.
 The interval is a matter of performance: storing a job execution costs more as it grows,
 and a short interval makes a long job slower.
 
