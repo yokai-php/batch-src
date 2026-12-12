@@ -1094,4 +1094,8 @@ What changes in built-in components:
 - `RoutingWriter` and `ConditionalWriter` give an `ItemBatch` to the writers they decorate, keeping the index of each item.
 - `LaunchJobForItemsBatchWriter` with a parameter name still gives a list of the items to the launched job.
   With a closure, the closure receives the `ItemBatch`.
+- The OpenSpout `FlatFileReader` yields the row number of each item in the sheet (starting at 1) as its index,
+  instead of its rank among the items read: the item of the second row, after the header, has the index `2`,
+  as in the warnings of the reader. When several sheets are read, an index is found once per sheet.
+  `iterator_to_array($reader->read())` loses items: use `iterator_to_array($reader->read(), false)`.
 - The test helper `InMemoryWriter` has a new `getBatchIndexes()` method, the indexes of the items of `getBatchItems()`.

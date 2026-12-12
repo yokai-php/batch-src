@@ -25,6 +25,9 @@ use Yokai\Batch\Warning;
 /**
  * This {@see ItemReaderInterface} will read from CSV/ODS/XLSX file
  * and return each line as an array.
+ * The index of each item is its row number in the sheet, starting at 1:
+ * the first item is at index 2 when the first row is a header.
+ * Reading several sheets, an index is found once per sheet.
  */
 final class FlatFileReader implements
     ItemReaderInterface,
@@ -84,7 +87,8 @@ final class FlatFileReader implements
                     continue;
                 }
 
-                yield $item;
+                // The index of the item is its row number in the sheet, as in warnings
+                yield $rowIndex => $item;
             }
         } finally {
             // Also runs when the generator is destroyed before its end, for instance when the job fails.
