@@ -76,10 +76,10 @@
                                 {% endif %}
                             </td>
                             <td class="sonata-ba-list-field sonata-ba-list-field-text">
-                                {% include '@YokaiBatch/sonata/_job-name.html.twig' with { execution: execution } only %}
+                                {% include '@YokaiBatch/sonata4/_job-name.html.twig' with { execution: execution } only %}
                             </td>
                             <td class="sonata-ba-list-field sonata-ba-list-field-text">
-                                {% include '@YokaiBatch/sonata/_status.html.twig' with { execution: execution } only %}
+                                {% include '@YokaiBatch/sonata4/_status.html.twig' with { execution: execution } only %}
                             </td>
                             <td class="sonata-ba-list-field sonata-ba-list-field-datetime">
                                 {%- include '@SonataAdmin/CRUD/display_datetime.html.twig' with { value: execution.startTime } only -%}

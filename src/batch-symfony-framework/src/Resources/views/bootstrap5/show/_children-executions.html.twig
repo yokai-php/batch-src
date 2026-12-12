@@ -2,7 +2,7 @@
 
 {# @var execution \Yokai\Batch\JobExecution #}
 {# @var childExecution \Yokai\Batch\JobExecution #}
-<table class="table">
+<table class="table table-striped">
     <thead>
     <tr>
         <th>{{ 'job.field.job_name'|trans }}</th>
@@ -17,40 +17,39 @@
     {% for childExecution in execution.childExecutions %}
         <tr>
             <td>
-                {% include '@YokaiBatch/sonata/_job-name.html.twig' with {execution: childExecution} only %}
+                {% include '@YokaiBatch/bootstrap5/_job-name.html.twig' with {execution: childExecution} only %}
             </td>
             <td>
-                {% include '@YokaiBatch/sonata/_status.html.twig' with {execution: childExecution} only %}
+                {% include '@YokaiBatch/bootstrap5/_status.html.twig' with {execution: childExecution} only %}
             </td>
             <td>
                 {% if childExecution.failures|length > 0 %}
-                    <span class="label label-danger">{{ childExecution.failures|length }}</span>
+                    <span class="badge text-bg-danger">{{ childExecution.failures|length }}</span>
                 {% else %}
-                    <span class="label label-default">0</span>
+                    <span class="badge text-bg-light">0</span>
                 {% endif %}
             </td>
             <td>
                 {% if childExecution.warnings|length > 0 %}
-                    <span class="label label-warning">{{ childExecution.warnings|length }}</span>
+                    <span class="badge text-bg-warning">{{ childExecution.warnings|length }}</span>
                 {% else %}
-                    <span class="label label-default">0</span>
+                    <span class="badge text-bg-light">0</span>
                 {% endif %}
             </td>
             <td>
-                {%- include '@SonataAdmin/CRUD/display_datetime.html.twig' with {value: childExecution.startTime} only -%}
+                {% include '@YokaiBatch/bootstrap5/_datetime.html.twig' with {value: childExecution.startTime} only %}
             </td>
             <td>
-                {%- include '@SonataAdmin/CRUD/display_datetime.html.twig' with {value: childExecution.endTime} only -%}
+                {% include '@YokaiBatch/bootstrap5/_datetime.html.twig' with {value: childExecution.endTime} only %}
             </td>
             <td>
                 <div class="btn-group">
                     <a
                         href="{{ path('yokai_batch.job_view_child', { job: childExecution.rootExecution.jobName, id: childExecution.rootExecution.id, path: pathPrefix ~ childExecution.jobName }) }}"
-                        class="btn btn-sm btn-default view_link"
-                        title="{{ 'action_show'|trans({}, 'SonataAdminBundle') }}"
+                        class="btn btn-sm btn-outline-secondary"
+                        title="{{ 'job.action.view'|trans }}"
                     >
-                        <i class="fa fa-eye" aria-hidden="true"></i>
-                        {{ 'action_show'|trans({}, 'SonataAdminBundle') }}
+                        {{ 'job.action.view'|trans }}
                     </a>
                 </div>
             </td>

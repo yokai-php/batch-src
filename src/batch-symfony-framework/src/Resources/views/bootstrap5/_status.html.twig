@@ -9,6 +9,6 @@
     'Abandoned': 'info',
     'Failed': 'danger',
 } %}
-<span class="badge badge-{{ classMap[execution.status.name] }}">
+<span class="badge text-bg-{{ classMap[execution.status.name] }}">
     {{ ('job.status.'~execution.status.name|lower)|trans }}
 </span>

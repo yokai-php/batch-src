@@ -4,10 +4,10 @@
 <div class="box box-primary">
     <div class="box-header">
         <h4 class="box-title">
-            {{ 'job.fieldset.summary'|trans }}
+            {{ 'job.fieldset.parameters'|trans }}
         </h4>
     </div>
     <div class="box-body">
-        {% include '@YokaiBatch/sonata/_json.html.twig' with {value: execution.summary.iterator} only %}
+        {% include '@YokaiBatch/sonata4/_json.html.twig' with {value: execution.parameters.iterator} only %}
     </div>
 </div>

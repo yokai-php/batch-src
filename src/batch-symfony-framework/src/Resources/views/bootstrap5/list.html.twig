@@ -23,6 +23,7 @@
 
 {% block filter %}
     {% if form is not null %}
+        {% form_theme form 'bootstrap_5_layout.html.twig' %}
         {{ form_start(form) }}
             {{ form_widget(form) }}
             <button type="submit" class="btn btn-primary">{{ 'job.action.filter'|trans }}</button>
@@ -69,36 +70,34 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% include '@YokaiBatch/bootstrap4/_job-name.html.twig' with { execution: execution } only %}
+                    {% include '@YokaiBatch/bootstrap5/_job-name.html.twig' with { execution: execution } only %}
                 </td>
                 <td>
-                    {% include '@YokaiBatch/bootstrap4/_status.html.twig' with { execution: execution } only %}
+                    {% include '@YokaiBatch/bootstrap5/_status.html.twig' with { execution: execution } only %}
                 </td>
                 <td>
-                    {% include '@YokaiBatch/bootstrap4/_datetime.html.twig' with {value: execution.startTime} only %}
+                    {% include '@YokaiBatch/bootstrap5/_datetime.html.twig' with {value: execution.startTime} only %}
                 </td>
                 <td>
-                    {% include '@YokaiBatch/bootstrap4/_datetime.html.twig' with {value: execution.endTime} only %}
+                    {% include '@YokaiBatch/bootstrap5/_datetime.html.twig' with {value: execution.endTime} only %}
                 </td>
                 <td>
                     <div class="btn-group">
                         {% if yokai_batch_grant_view(execution) %}
                             <a
                                 href="{{ path('yokai_batch.job_view', { job: execution.jobName, id: execution.id }) }}"
-                                class="btn btn-sm btn-default"
+                                class="btn btn-sm btn-outline-secondary"
                                 title="{{ 'job.action.view'|trans }}"
                             >
-                                <i class="fa fa-eye" aria-hidden="true"></i>
                                 {{ 'job.action.view'|trans }}
                             </a>
                         {% endif %}
                         {% if yokai_batch_grant_logs(execution) %}
                             <a
                                 href="{{ path('yokai_batch.job_logs', { job: execution.jobName, id: execution.id }) }}"
-                                class="btn btn-sm btn-default"
+                                class="btn btn-sm btn-outline-secondary"
                                 title="{{ 'job.action.download_logs'|trans }}"
                             >
-                                <i class="fa fa-download" aria-hidden="true"></i>
                                 {{ 'job.action.download_logs'|trans }}
                             </a>
                         {% endif %}
@@ -121,7 +120,7 @@
                        class="page-link"
                        title="{{ 'job.action.pagination_prev'|trans }}">
                         <span aria-hidden="true">&lsaquo;</span>
-                        <span class="sr-only">{{ 'job.action.pagination_prev'|trans }}</span>
+                        <span class="visually-hidden">{{ 'job.action.pagination_prev'|trans }}</span>
                     </a>
                 </li>
             {% endif %}
@@ -159,7 +158,7 @@
                        class="page-link"
                        title="{{ 'job.action.pagination_next'|trans }}">
                         <span aria-hidden="true">&rsaquo;</span>
-                        <span class="sr-only">{{ 'job.action.pagination_next'|trans }}</span>
+                        <span class="visually-hidden">{{ 'job.action.pagination_next'|trans }}</span>
                     </a>
                 </li>
             {% endif %}

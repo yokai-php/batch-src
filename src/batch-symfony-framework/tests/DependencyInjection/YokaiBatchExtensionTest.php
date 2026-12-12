@@ -343,7 +343,7 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             function (Definition $templating) {
                 self::assertSame(ConfigurableTemplating::class, $templating->getClass());
-                self::assertSame('@YokaiBatch/bootstrap4', $templating->getArgument(0));
+                self::assertSame('@YokaiBatch/bootstrap5', $templating->getArgument(0));
                 self::assertSame(['base_template' => 'base.html.twig'], $templating->getArgument(1));
             },
             [
@@ -353,12 +353,12 @@ final class YokaiBatchExtensionTest extends TestCase
                 'logs' => 'IS_AUTHENTICATED',
             ],
         ];
-        yield 'Bootstrap4 shortcut' => [
-            ['ui' => ['enabled' => true, 'templating' => 'bootstrap4']],
+        yield 'Bootstrap5 shortcut' => [
+            ['ui' => ['enabled' => true, 'templating' => 'bootstrap5']],
             null,
             function (Definition $templating) {
                 self::assertSame(ConfigurableTemplating::class, $templating->getClass());
-                self::assertSame('@YokaiBatch/bootstrap4', $templating->getArgument(0));
+                self::assertSame('@YokaiBatch/bootstrap5', $templating->getArgument(0));
                 self::assertSame(['base_template' => 'base.html.twig'], $templating->getArgument(1));
             },
             [
@@ -404,11 +404,11 @@ final class YokaiBatchExtensionTest extends TestCase
                 'logs' => 'IS_AUTHENTICATED',
             ],
         ];
-        yield 'Sonata with custom roles' => [
+        yield 'Sonata4 with custom roles' => [
             [
                 'ui' => [
                     'enabled' => true,
-                    'templating' => 'sonata',
+                    'templating' => 'sonata4',
                     'security' => [
                         'attributes' => [
                             'list' => 'ROLE_ADMIN',
@@ -422,6 +422,10 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             function (Definition $templating) {
                 self::assertSame(SonataAdminTemplating::class, $templating->getClass());
+                self::assertEquals(
+                    [new Reference('sonata.admin.global_template_registry'), '@YokaiBatch/sonata4'],
+                    $templating->getArguments(),
+                );
             },
             [
                 'list' => 'ROLE_ADMIN',
@@ -495,10 +499,14 @@ final class YokaiBatchExtensionTest extends TestCase
 
     public static function errors(): \Generator
     {
-        yield 'Templating : Unknown shortcut' => [
-            ['ui' => ['enabled' => true, 'templating' => 'unknown']],
-            new \InvalidArgumentException('Unknown templating shortcut "unknown".'),
-        ];
+        foreach (['unknown', 'bootstrap4', 'sonata'] as $shortcut) {
+            yield 'Templating : Unknown shortcut "' . $shortcut . '"' => [
+                ['ui' => ['enabled' => true, 'templating' => $shortcut]],
+                new \InvalidArgumentException(
+                    'Unknown templating shortcut "' . $shortcut . '", expected one of "bootstrap5", "sonata4".',
+                ),
+            ];
+        }
         yield 'Templating : Not configured' => [
             ['ui' => ['enabled' => true, 'templating' => []]],
             new \InvalidArgumentException('You must either configure "service" or "prefix".'),

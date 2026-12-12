@@ -98,6 +98,8 @@ final class JobControllerTest extends TestCase
             $page = new Crawler((string)$response->getContent());
             self::assertCount($expectedCountExecutions, $page->filter('.job-list > tbody > tr'));
             self::assertCount($expectedCountPages, $page->filter('.pagination a[href]'));
+            // the filter form is rendered with the theme chosen by the template, not the application default theme
+            self::assertCount($formFactory === null ? 0 : 2, $page->filter('form select.form-select'));
         }
     }
 
@@ -324,6 +326,51 @@ final class JobControllerTest extends TestCase
         }
     }
 
+    public function testBootstrap5Markup(): void
+    {
+        self::fixtures(50);
+        $execution = JobExecution::createRoot('64edbe399b58e', 'export', BatchStatus::Failed);
+        $execution->addWarning(new Warning('Skipped suspicious record'));
+        $execution->addFailure(new Failure('RuntimeException', 'Missing record #2', 0));
+        $execution->addChildExecution(JobExecution::createChild($execution, 'download', BatchStatus::Completed));
+        self::$storage->store($execution);
+
+        [$security] = \iterator_to_array(self::securities(), false)[0];
+        $templating = new ConfigurableTemplating('@YokaiBatch/bootstrap5', ['base_template' => 'base.html.twig']);
+
+        $list = new Crawler((string)$this->response(
+            fn(JobController $controller) => $controller->list(Request::create('/jobs?page=2')),
+            null,
+            $security,
+            $templating,
+        )->getContent());
+        self::assertCount(2, $list->filter('.pagination .visually-hidden'));
+        self::assertCount(0, $list->filter('.sr-only'));
+        self::assertGreaterThan(0, $list->filter('.job-list .btn-outline-secondary')->count());
+        self::assertGreaterThan(0, $list->filter('.job-list .badge[class*="text-bg-"]')->count());
+        self::assertBootstrap4MarkupAbsent($list);
+
+        $show = new Crawler((string)$this->response(
+            fn(JobController $controller) => $controller->view('export', '64edbe399b58e', null),
+            null,
+            $security,
+            $templating,
+        )->getContent());
+        $tabs = $show->filter('.nav-tabs [data-bs-toggle="tab"]');
+        self::assertSame(
+            ['#general', '#failures', '#warnings', '#children'],
+            $tabs->each(fn(Crawler $tab) => $tab->attr('href')),
+        );
+        foreach (['general', 'failures', 'warnings', 'children'] as $pane) {
+            self::assertCount(1, $show->filter('.tab-content > .tab-pane#' . $pane));
+        }
+        self::assertSame('Failed', \trim($show->filter('.job-show-field-status .badge.text-bg-danger')->text()));
+        self::assertCount(2, $show->filter('#children .badge.text-bg-light'));
+        self::assertCount(1, $show->filter('#children .btn-outline-secondary'));
+        self::assertCount(0, $show->filter('.nav-tabs-custom'));
+        self::assertBootstrap4MarkupAbsent($show);
+    }
+
     #[DataProvider('logs')]
     public function testLogs(
         \Closure $fixtures,
@@ -446,7 +493,7 @@ final class JobControllerTest extends TestCase
      */
     private static function templatings(): \Generator
     {
-        yield new ConfigurableTemplating('@YokaiBatch/bootstrap4', ['base_template' => 'base.html.twig']);
+        yield new ConfigurableTemplating('@YokaiBatch/bootstrap5', ['base_template' => 'base.html.twig']);
         // todo one day, test with sonata, but it is too much pain to setup actually
     }
 
@@ -504,7 +551,7 @@ final class JobControllerTest extends TestCase
         $twig->addExtension(new TwigExtension($security));
         $twig->addRuntimeLoader(new FactoryRuntimeLoader([
             FormRenderer::class => fn() => new FormRenderer(
-                new TwigRendererEngine(['bootstrap_4_layout.html.twig'], $twig),
+                new TwigRendererEngine(['form_div_layout.html.twig'], $twig),
                 new CsrfTokenManager(),
             ),
         ]));
@@ -562,6 +609,14 @@ final class JobControllerTest extends TestCase
             new DomCrawlerConstraint\CrawlerSelectorExists($selector),
             new DomCrawlerConstraint\CrawlerSelectorTextContains($selector, $text),
         ));
+    }
+
+    private static function assertBootstrap4MarkupAbsent(Crawler $page): void
+    {
+        self::assertCount(0, $page->filter('[data-toggle]'));
+        self::assertCount(0, $page->filter('[class*="badge-"]'));
+        self::assertCount(0, $page->filter('.btn-default'));
+        self::assertCount(0, $page->filter('i, .fa'));
     }
 
     private static function assertResponseStatusCodeSame(Response $response, int $expectedCode): void

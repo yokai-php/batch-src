@@ -6,7 +6,7 @@
 {# @var executionInPath \Yokai\Batch\JobExecution #}
 
 {% set executionName %}
-    {% include '@YokaiBatch/sonata/_job-name.html.twig' with {execution: execution} only %}
+    {% include '@YokaiBatch/sonata4/_job-name.html.twig' with {execution: execution} only %}
     {% if execution.parentExecution is null %}
         (#{{ execution.id }})
     {% endif %}
@@ -63,15 +63,15 @@
             <li {% if loop.last %}class="active"{% endif %}>
                 {% if loop.last %}
                     <span>
-                        {%- include '@YokaiBatch/sonata/show/_job-name-and-id.html.twig' with {execution: executionInPath} only -%}
+                        {%- include '@YokaiBatch/sonata4/show/_job-name-and-id.html.twig' with {execution: executionInPath} only -%}
                     </span>
                 {% elseif executionInPath.parentExecution is null %}
                     <a href="{{ path('yokai_batch.job_view', { job: executionInPath.jobName, id: executionInPath.id }) }}">
-                        {%- include '@YokaiBatch/sonata/show/_job-name-and-id.html.twig' with {execution: executionInPath} only -%}
+                        {%- include '@YokaiBatch/sonata4/show/_job-name-and-id.html.twig' with {execution: executionInPath} only -%}
                     </a>
                 {% else %}
                     <a href="{{ path('yokai_batch.job_view_child', { job: rootExecution.jobName, id: rootExecution.id, path: parentPath }) }}">
-                        {%- include '@YokaiBatch/sonata/show/_job-name-and-id.html.twig' with {execution: executionInPath} only -%}
+                        {%- include '@YokaiBatch/sonata4/show/_job-name-and-id.html.twig' with {execution: executionInPath} only -%}
                     </a>
                 {% endif %}
             </li>
@@ -124,8 +124,8 @@
                 <div class="tab-pane fade in active" id="tab_job_general">
                     <div class="job-show-general">
                         {% include [
-                            '@YokaiBatch/sonata/show/'~jobName~'/_general.html.twig',
-                            '@YokaiBatch/sonata/show/_general.html.twig'
+                            '@YokaiBatch/sonata4/show/'~jobName~'/_general.html.twig',
+                            '@YokaiBatch/sonata4/show/_general.html.twig'
                         ] %}
                     </div>
                 </div>
@@ -133,8 +133,8 @@
                     <div class="tab-pane fade" id="tab_job_failures">
                         <div class="job-show-failures">
                             {% include [
-                                '@YokaiBatch/sonata/show/'~jobName~'/_failures.html.twig',
-                                '@YokaiBatch/sonata/show/_failures.html.twig'
+                                '@YokaiBatch/sonata4/show/'~jobName~'/_failures.html.twig',
+                                '@YokaiBatch/sonata4/show/_failures.html.twig'
                             ] %}
                         </div>
                     </div>
@@ -143,8 +143,8 @@
                     <div class="tab-pane fade" id="tab_job_warnings">
                         <div class="job-show-warnings">
                             {% include [
-                                '@YokaiBatch/sonata/show/'~jobName~'/_warnings.html.twig',
-                                '@YokaiBatch/sonata/show/_warnings.html.twig'
+                                '@YokaiBatch/sonata4/show/'~jobName~'/_warnings.html.twig',
+                                '@YokaiBatch/sonata4/show/_warnings.html.twig'
                             ] %}
                         </div>
                     </div>
@@ -153,8 +153,8 @@
                     <div class="tab-pane fade" id="tab_job_children">
                         <div class="job-show-children_executions">
                             {% include [
-                                '@YokaiBatch/sonata/show/'~jobName~'/_children-executions.html.twig',
-                                '@YokaiBatch/sonata/show/_children-executions.html.twig'
+                                '@YokaiBatch/sonata4/show/'~jobName~'/_children-executions.html.twig',
+                                '@YokaiBatch/sonata4/show/_children-executions.html.twig'
                             ] %}
                         </div>
                     </div>

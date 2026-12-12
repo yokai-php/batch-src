@@ -101,7 +101,7 @@ final class Kernel extends BaseKernel implements CompilerPassInterface
         ]);
         $container->extension('twig', [
             'default_path' => __DIR__ . '/../templates',
-            'form_themes' => ['bootstrap_4_layout.html.twig'],
+            'form_themes' => ['bootstrap_5_layout.html.twig'],
         ]);
         $container->extension('yokai_batch', [
             'storage' => [

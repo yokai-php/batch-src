@@ -262,11 +262,12 @@ final class Configuration implements ConfigurationInterface
                         ->always(function (string|array $value) {
                             if (\is_string($value)) {
                                 $value = match ($value) {
-                                    'bootstrap4' => ['prefix' => '@YokaiBatch/bootstrap4', 'service' => null],
-                                    'sonata' => ['service' => SonataAdminTemplating::class, 'prefix' => null],
-                                    default => throw new \InvalidArgumentException(
-                                        \sprintf('Unknown templating shortcut "%s".', $value),
-                                    ),
+                                    'bootstrap5' => ['prefix' => '@YokaiBatch/bootstrap5', 'service' => null],
+                                    'sonata4' => ['service' => SonataAdminTemplating::class, 'prefix' => null],
+                                    default => throw new \InvalidArgumentException(\sprintf(
+                                        'Unknown templating shortcut "%s", expected one of "bootstrap5", "sonata4".',
+                                        $value,
+                                    )),
                                 };
                             }
 
@@ -287,7 +288,7 @@ final class Configuration implements ConfigurationInterface
                     ->end()
                     ->children()
                         ->scalarNode('service')->defaultNull()->end()
-                        ->scalarNode('prefix')->defaultValue('@YokaiBatch/bootstrap4')->end()
+                        ->scalarNode('prefix')->defaultValue('@YokaiBatch/bootstrap5')->end()
                         ->scalarNode('base_template')->defaultValue('base.html.twig')->end()
                     ->end()
                 ->end()

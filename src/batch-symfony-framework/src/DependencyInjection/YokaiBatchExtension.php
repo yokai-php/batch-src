@@ -232,7 +232,8 @@ final class YokaiBatchExtension extends Extension
         }
         if (\interface_exists(TemplateRegistryInterface::class)) {
             $container->register(SonataAdminTemplating::class)
-                ->addArgument(new Reference('sonata.admin.global_template_registry'));
+                ->addArgument(new Reference('sonata.admin.global_template_registry'))
+                ->addArgument('@YokaiBatch/sonata4');
         }
 
         $attributes = $config['security']['attributes'];

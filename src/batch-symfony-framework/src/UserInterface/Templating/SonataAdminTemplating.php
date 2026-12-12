@@ -7,18 +7,20 @@ namespace Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating;
 use Sonata\AdminBundle\Templating\TemplateRegistryInterface;
 
 /**
- * Add all variables required by a SonataAdminBundle template to the context.
+ * Apply a prefix to every template names,
+ * and add all variables required by a SonataAdminBundle template to the context.
  */
 final readonly class SonataAdminTemplating implements TemplatingInterface
 {
     public function __construct(
         private TemplateRegistryInterface $templates,
+        private string $prefix,
     ) {
     }
 
     public function name(string $name): string
     {
-        return '@YokaiBatch/sonata/' . \ltrim($name, '/');
+        return \rtrim($this->prefix, '/') . '/' . \ltrim($name, '/');
     }
 
     public function context(array $context): array
