@@ -84,6 +84,7 @@ use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
  *              view: string,
  *              traces: string,
  *              logs: string,
+ *              stop: string,
  *          },
  *      },
  *      templating: array{
@@ -350,6 +351,9 @@ final class Configuration implements ConfigurationInterface
                                     ->defaultValue('IS_AUTHENTICATED')
                                 ->end()
                                 ->scalarNode('logs')
+                                    ->defaultValue('IS_AUTHENTICATED')
+                                ->end()
+                                ->scalarNode('stop')
                                     ->defaultValue('IS_AUTHENTICATED')
                                 ->end()
                             ->end()

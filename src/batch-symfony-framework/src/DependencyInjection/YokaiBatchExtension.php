@@ -268,6 +268,7 @@ final class YokaiBatchExtension extends Extension
         $container->setParameter('yokai_batch.ui.security_view_attribute', $attributes['view']);
         $container->setParameter('yokai_batch.ui.security_traces_attribute', $attributes['traces']);
         $container->setParameter('yokai_batch.ui.security_logs_attribute', $attributes['logs']);
+        $container->setParameter('yokai_batch.ui.security_stop_attribute', $attributes['stop']);
 
         $templating = $config['templating'];
         if ($templating['service'] !== null) {

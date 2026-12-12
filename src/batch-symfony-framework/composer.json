@@ -18,6 +18,7 @@
         "symfony/dependency-injection": "^7.4|^8.0",
         "symfony/http-kernel": "^7.4|^8.0",
         "symfony/framework-bundle": "^7.4|^8.0",
+        "symfony/routing": "^7.4|^8.0",
         "yokai/batch": "^1.0.0",
         "psr/clock": "^1.0",
         "psr/log": "^1.0|^2.0|^3.0"
@@ -41,6 +42,7 @@
         "symfony/form": "If you want the JobExecution form filter in the user interface",
         "symfony/messenger": "If you to launch jobs via messenger",
         "symfony/security-bundle": "If you want to secure the access to JobExecution in the user interface",
+        "symfony/security-csrf": "If you want to stop a JobExecution from the user interface",
         "symfony/translation": "Required if you want to enable the user interface",
         "symfony/twig-bundle": "Required if you want to enable the user interface"
     },

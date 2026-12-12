@@ -36,6 +36,15 @@
                     {%- include '@YokaiBatch/bootstrap5/_datetime.html.twig' with {value: execution.endTime} only -%}
                 </td>
             </tr>
+            {# shown while the job execution has not ended: it stops at its next safe point #}
+            {% if execution.stopRequestedAt is not null and execution.status.name in ['Pending', 'Running'] %}
+                <tr class="job-show-field-stopRequestedAt">
+                    <th>{{ 'job.field.stop_requested_at'|trans }}</th>
+                    <td>
+                        {%- include '@YokaiBatch/bootstrap5/_datetime.html.twig' with {value: execution.stopRequestedAt} only -%}
+                    </td>
+                </tr>
+            {% endif %}
             </tbody>
         </table>
     </div>

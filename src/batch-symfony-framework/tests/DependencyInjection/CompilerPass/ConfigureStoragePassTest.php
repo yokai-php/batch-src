@@ -8,10 +8,13 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Exception\LogicException;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureStoragePass;
+use Yokai\Batch\Job\JobExecutionStopper;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 use Yokai\Batch\Storage\ListableJobExecutionStorageInterface;
+use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
+use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 final class ConfigureStoragePassTest extends TestCase
 {
@@ -20,10 +23,25 @@ final class ConfigureStoragePassTest extends TestCase
         $container = $this->process(function (ContainerBuilder $container) {
             $container->register('yokai_batch.storage.filesystem', FilesystemJobExecutionStorage::class);
             $container->setAlias(JobExecutionStorageInterface::class, 'yokai_batch.storage.filesystem');
+            $container->register(JobExecutionStopper::class);
         });
 
         self::assertTrue($container->hasAlias(ListableJobExecutionStorageInterface::class));
         self::assertTrue($container->hasAlias(QueryableJobExecutionStorageInterface::class));
+        self::assertTrue($container->hasAlias(StoppableJobExecutionStorageInterface::class));
+        self::assertTrue($container->hasDefinition(JobExecutionStopper::class));
+    }
+
+    public function testStorageThatDoesNotKeepTheStopRequests(): void
+    {
+        $container = $this->process(function (ContainerBuilder $container) {
+            $container->register('app.yokai_batch_storage', NullJobExecutionStorage::class);
+            $container->setAlias(JobExecutionStorageInterface::class, 'app.yokai_batch_storage');
+            $container->register(JobExecutionStopper::class);
+        });
+
+        self::assertFalse($container->hasAlias(StoppableJobExecutionStorageInterface::class));
+        self::assertFalse($container->hasDefinition(JobExecutionStopper::class));
     }
 
     public function testMissingService(): void

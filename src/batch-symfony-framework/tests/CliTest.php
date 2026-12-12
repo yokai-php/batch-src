@@ -19,6 +19,7 @@ final class CliTest extends KernelTestCase
             [
                 'yokai:batch:run',
                 'yokai:batch:setup-storage',
+                'yokai:batch:stop',
             ],
             $names,
         );
