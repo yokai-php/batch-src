@@ -102,7 +102,7 @@ final class CopyFilesJobTest extends TestCase
 
     public function testCannotReadSource(): void
     {
-        $source = new Filesystem(new CannotReadMemoryAdapter(new UnableToReadFile()));
+        $source = new Filesystem(new CannotReadMemoryAdapter(UnableToReadFile::fromLocation('file.txt')));
         $destination = new Filesystem(new InMemoryFilesystemAdapter());
         $location = new StaticValueParameterAccessor('file.txt');
 
@@ -118,10 +118,10 @@ final class CopyFilesJobTest extends TestCase
 
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
         self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString(
-            'Unable to read file from filesystem.',
-            $execution->getLogger()->getReference(),
-        );
+        // The message of the failure is logged, then the line of the job, with the file
+        $logs = $execution->getLogger()->getLogsContent();
+        self::assertStringContainsString('ERROR: Unable to read file from location: file.txt. []', $logs);
+        self::assertStringContainsString('ERROR: Unable to read file from filesystem. {"file":"file.txt"}', $logs);
     }
 
     public function testFilesystemExceptionOnRead(): void

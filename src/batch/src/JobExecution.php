@@ -133,8 +133,8 @@ final class JobExecution
         $this->summary = $summary ?: new Summary();
         $this->logger = $logger;
         $this->warningPolicy = $warningPolicy;
-        $this->failures = $failures;
-        $this->warnings = $warnings;
+        $this->failures = \array_values($failures);
+        $this->warnings = \array_values($warnings);
     }
 
     /**
@@ -504,15 +504,17 @@ final class JobExecution
     /**
      * The message of the warning, followed by the index of its item when it is about one:
      * "An error occurred." about the item 120 is mentioned as "An error occurred on item 120.".
+     * The message is left as is when the index is unknown or empty.
      */
     private static function mentionWarning(Warning $warning): string
     {
         $message = (string)$warning;
         $index = $warning->getItemIndex();
-        if ($index === null) {
+        if ($index === null || $index === '') {
             return $message;
         }
 
+        $message = \rtrim($message);
         if (\str_ends_with($message, '.')) {
             $message = \substr($message, 0, -1);
         }

@@ -1169,7 +1169,7 @@ New classes and methods:
   and `ScalarRepresentation`;
 - `JobExecutionFactory` accepts a default warning policy and a warning policy per job name (two new optional arguments),
   and `JobExecutionAccessor` gives a job execution read from the storage the warning policy of its job;
-- `JobExecution::createRoot()` accepts a warning policy (new optional last argument); child executions use the one of
+- `JobExecution::createRoot()` accepts a warning policy (new optional argument, after the summary); child executions use the one of
   their parent; `getWarningPolicy()` and `setWarningPolicy()`;
 - `JobExecution::countWarnings()`, `countAllWarnings()` and `describeSkippedItem()`;
 - `Warning::getItemIndex()`, `sanitized()` and `reduced()`.
@@ -1203,7 +1203,7 @@ What changes:
 | Before | After |
 |--------|-------|
 | `addWarning()` logs the message of the warning with its context | it logs the message, without context, followed by the index of the item when the warning is about one (`Warning::getItemIndex()`): `An error occurred.` becomes `An error occurred on item 120.` |
-| `ItemJob` logs every skipped item, `Skipping item <index>.`, with your context and the item | the line has your context only, never the item, and is written only for `SkipItemException::justSkip()` or when you gave a context: otherwise, the line of the warning mentions the item |
+| `ItemJob` logs every skipped item, `Skipping item <index>.`, with your context and the item | the line has your context only, never the item, and is written only for `SkipItemException::justSkip()` or when you gave a context: otherwise, the item is only mentioned by the line of the warning its cause leaves (see below) |
 | `TransformingWriter` logs `Skipping item in writer transformation <index>.` the same way | same change |
 | `addWarning(Warning $warning, bool $log = true)` | `addWarning(Warning $warning)`: the warning is always logged |
 | `addFailure(Failure $failure, bool $log = true)` | `addFailure(Failure $failure)`: the message of the failure is always logged |
@@ -1213,6 +1213,14 @@ What changes:
 
 **Action required** if you read the details of warnings in the logs (the item, the trace of the exception):
 read them from the job execution, with `$execution->getWarnings()`, or in the user interface of the Symfony bundle.
+
+**Action required** for your own skip causes (`SkipItemCauseInterface`), when an item skipped with them and without
+a context must still be found in the logs:
+
+- the line of a warning names the item only when the context of the warning has its index (`itemIndex`): build the
+  context with `$execution->describeSkippedItem($index, $item)`;
+- a cause that leaves no warning (one that only increments a value of the summary, for instance) leaves no line in the
+  logs anymore: log one yourself in `report()`, or give a context to the `SkipItemException`.
 
 **Action required** if you call `addWarning()`, `addFailure()` or `addFailureException()` with the `$log` argument:
 remove it. To put back the failures and warnings of a job execution you read from a storage, without logging them:
@@ -1235,5 +1243,14 @@ remove it. To put back the failures and warnings of a job execution you read fro
 +    failures: $failures,
 +    warnings: $warnings,
 +);
-+$child = JobExecution::createChild($execution, $childName, $status, $parameters, $summary, $failures, $warnings);
++// each child execution with its own failures and warnings
++$child = JobExecution::createChild(
++    $execution,
++    $childName,
++    $childStatus,
++    $childParameters,
++    $childSummary,
++    $childFailures,
++    $childWarnings,
++);
 ```

@@ -63,8 +63,12 @@ Besides what your own components log, the job execution logs:
 * each failure, at the ``error`` level: its message only, the failure keeps the class and the trace of the exception;
 * each warning, at the ``warning`` level: its message, followed by the index of the item when the warning is about
   a skipped item (``An error occurred on item 120.``); the warning keeps its context (the item, the exception…);
-* each item skipped without a warning (``SkipItemException::justSkip()``), or with a context you provided,
+* each item skipped without a cause (``SkipItemException::justSkip()``), or with a context you provided,
   at the ``debug`` level: ``Skipping item 120.``, with your context, never with the item.
+
+An item skipped with a cause and without a context is only mentioned by the warning its cause leaves,
+when the context of this warning has the index of the item (see ``JobExecution::describeSkippedItem()``).
+A cause of your own that leaves no warning leaves no line in the logs.
 
 To read the details of failures and warnings, use ``JobExecution::getFailures()`` and ``JobExecution::getWarnings()``,
 or the user interface of the :doc:`Symfony bundle </bridges/symfony-framework>`.

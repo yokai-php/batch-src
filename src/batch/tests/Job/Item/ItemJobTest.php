@@ -151,13 +151,21 @@ final class ItemJobTest extends TestCase
         self::assertStringEndsWith("\n…", $warnings[10]->getContext()['trace']);
 
         // Each skipped item is mentioned in one short line, without the item nor the trace
+        $lines = [...$execution->getLogger()->getLogs()];
+        self::assertCount(10000, $lines);
+        foreach ([0, 999, 1000, 9999] as $index) {
+            // A kept warning (rank 1,000 at most) and a warning only counted are mentioned the same way
+            self::assertSame(
+                \sprintf('WARNING: An error occurred on item %d. []', $index),
+                \substr($lines[$index], \strpos($lines[$index], ']') + 2),
+            );
+        }
         $logs = $execution->getLogger()->getLogsContent();
-        self::assertSame(10000, \substr_count($logs, 'WARNING: An error occurred on item '));
-        self::assertStringContainsString('WARNING: An error occurred on item 9999. []', $logs);
-        self::assertStringNotContainsString('SKU-', $logs);
+        self::assertStringNotContainsString('ArrayObject', $logs);
         self::assertStringNotContainsString('#0 ', $logs);
         self::assertStringNotContainsString('DEBUG', $logs);
-        self::assertLessThan(10000 * 80, \strlen($logs));
+        // About 66 bytes per line, the date included
+        self::assertLessThan(10000 * 70, \strlen($logs));
     }
 
     public function testLogsOfSkippedItems(): void
