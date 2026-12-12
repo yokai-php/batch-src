@@ -45,7 +45,7 @@ final readonly class FileFoundScheduler implements SchedulerInterface
                 return [];
             }
         } catch (FilesystemException $exception) {
-            $execution->addFailureException($exception, [], false);
+            $execution->addFailureException($exception);
             $execution->getLogger()->error(
                 'Unable to assert that location exists on filesystem.',
                 ['file' => $location],

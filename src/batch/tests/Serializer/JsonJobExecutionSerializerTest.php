@@ -59,6 +59,8 @@ final class JsonJobExecutionSerializerTest extends TestCase
         $jobExecution->addWarning(new Warning('Kept', [], ['itemIndex' => 1, 'row' => ['a', 'b']]));
         $jobExecution->addWarning(new Warning('Counted'));
         $child->addWarning(new Warning('Kept in child'));
+        $jobExecution->addFailureException(new \RuntimeException('Failed'));
+        $child->addFailureException(new \RuntimeException('Failed in child'));
 
         $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
         $restored = $serializer->unserialize($serializer->serialize($jobExecution));
@@ -68,7 +70,9 @@ final class JsonJobExecutionSerializerTest extends TestCase
         self::assertEquals($jobExecution->getWarnings(), $restored->getWarnings());
         self::assertEquals($child->getWarnings(), $restored->getChildExecution('child')?->getWarnings());
         self::assertSame(1, $restored->getWarnings()[0]->getItemIndex());
-        // Restored warnings are not logged
+        self::assertEquals($jobExecution->getFailures(), $restored->getFailures());
+        self::assertEquals($child->getFailures(), $restored->getChildExecution('child')?->getFailures());
+        // Restored warnings and failures are not logged
         self::assertSame('', $restored->getLogger()->getLogsContent());
     }
 

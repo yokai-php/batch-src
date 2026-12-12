@@ -14,8 +14,10 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Bridge\OpenSpout\Reader\FlatFileReader;
 use Yokai\Batch\Bridge\OpenSpout\Reader\HeaderStrategy;
 use Yokai\Batch\Bridge\OpenSpout\Reader\SheetFilter;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\OpenSpout\OpenSpoutCompat;
 
@@ -261,7 +263,11 @@ final class FlatFileReaderTest extends TestCase
     public function testReadWrongLineSize(): void
     {
         $file = __DIR__ . '/fixtures/wrong-line-size.csv';
-        $jobExecution = JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger());
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'parent',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+        );
         $reader = new FlatFileReader(
             new StaticValueParameterAccessor($file),
             null,
@@ -290,6 +296,11 @@ final class FlatFileReaderTest extends TestCase
             // The default warning policy reduces the context: arrays are encoded in JSON
             ['headers' => '["firstName","lastName"]', 'row' => '["Jane","Doe","too much data"]'],
             $jobExecution->getWarnings()[0]->getContext(),
+        );
+        // Not about an item (the row number is in the message): the warning is logged with its message only
+        self::assertStringEndsWith(
+            'WARNING: Expecting row 3 to have exactly 2 columns(s), but got 3. []' . \PHP_EOL,
+            $jobExecution->getLogger()->getLogsContent(),
         );
     }
 
