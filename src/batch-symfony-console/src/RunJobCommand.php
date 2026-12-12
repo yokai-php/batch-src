@@ -87,6 +87,8 @@ final class RunJobCommand extends Command
             } else {
                 $output->writeln(\sprintf('<info>%s has been successfully executed.</info>', $jobName));
             }
+        } elseif ($jobExecution->getStatus() === BatchStatus::Stopped && $jobExecution->getAllFailures() === []) {
+            $output->writeln(\sprintf('<comment>%s was stopped on request.</comment>', $jobName));
         } else {
             $output->writeln(\sprintf('<error>An error occurred during the %s execution.</error>', $jobName));
             foreach ($jobExecution->getAllFailures() as $failure) {

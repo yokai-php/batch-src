@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotStopJobExecutionException;
+use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Job\JobExecutionStopper;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
@@ -69,7 +70,9 @@ EOF,
         try {
             $execution = $this->storage->retrieve($jobName, $id);
             $this->stopper->stop($execution);
-        } catch (JobExecutionNotFoundException|CannotStopJobExecutionException $exception) {
+        } catch (
+            JobExecutionNotFoundException|CannotStopJobExecutionException|CannotStoreJobExecutionException $exception
+        ) {
             $io->error($exception->getMessage());
 
             return self::FAILURE;
