@@ -26,6 +26,9 @@ It depends on its status:
 
 * ``Pending``: it has not started yet, it is stopped at once.
   Its status is ``Stopped``, its end time is now, and a worker that receives it later does not execute it.
+  The storage decides from the job execution it has stored, not from the copy given to the stopper:
+  if a worker has started it since the copy was read, it is requested to stop, as a running one,
+  and the worker does not execute its job.
 * ``Running``: the stop is requested, and the job stops at its next safe point.
   Its job execution then ends with the ``Stopped`` status, without failure,
   and its logs say "Job stopped on request".
@@ -68,8 +71,8 @@ and if so, it throws a ``JobExecutionStoppedException``, that the job lets throu
 .. literalinclude:: stopping-a-job/stoppable-job.php
    :language: php
 
-Call ``tick($jobExecution, stoppable: false)`` when your job has nothing left to do:
-it stores the job execution, without stopping the job.
+When your job has nothing left to do, call ``tick($jobExecution, force: true, stoppable: false)``:
+it stores the job execution, whatever the interval, and never stops the job, as it did all its work.
 
 A job that never calls the ticker runs until its end, as does a job whose storage does not keep the requests.
 
@@ -93,11 +96,25 @@ the process that runs the job keeps storing the job execution it has in memory, 
 
 * The DBAL storage keeps it in the ``stop_requested_at`` column, that storing a job execution never writes.
 * The filesystem storage keeps it in the file of the job execution, and reads the file before writing it.
-  Two processes that write the file at the same moment can lose the request: request it again.
+  It reads and writes while holding a lock (``flock``) on a ``.lock`` file of the job directory,
+  so that two processes never write over each other.
+  On a filesystem without locks, some network filesystems for instance, two processes that write the file
+  at the same moment can lose what the first one wrote: the request, or the end of the job.
+  A network filesystem can also show the request a few seconds late.
+
+The filesystem storage writes a file aside, then renames it: a process never reads a file that is half written.
+The file then belongs to the last process that wrote it, and every process that stores job executions,
+a web server and a worker for instance, needs the right to write in the directory,
+which must not have the sticky bit when they run as different users.
+A process killed while it writes leaves a ``<id>.json.<random>.tmp`` file, that you can remove.
 
 With any other storage, a job cannot be stopped: the user interface has no "Stop" button,
 and the command tells that the storage does not support it.
-To stop a job with a storage of yours, implement ``StoppableJobExecutionStorageInterface``.
+To stop a job with a storage of yours, implement ``StoppableJobExecutionStorageInterface``:
+its ``requestStop()`` decides from the status stored, in one operation,
+and stops at once a job execution that is still pending.
+Call ``assertStopRequests($storage, $requestedAt)``, from the ``Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait``,
+in a test of your storage, to check that it keeps this contract.
 
 .. seealso::
    | :doc:`What is a job execution? </core-concepts/job-execution>`

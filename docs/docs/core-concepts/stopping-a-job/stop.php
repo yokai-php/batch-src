@@ -17,7 +17,8 @@ $execution = $storage->retrieve('import', '6e2b4c5d8a1f3');
 try {
     $stopper->stop($execution);
 } catch (CannotStopJobExecutionException $exception) {
-    // the job execution has already ended
+    // the job execution has already ended: there is nothing to stop
+    throw $exception;
 }
 
 if ($execution->getStatus() === BatchStatus::Stopped) {

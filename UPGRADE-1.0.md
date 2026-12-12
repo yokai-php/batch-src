@@ -1220,6 +1220,11 @@ and throws a `Yokai\Batch\Exception\JobExecutionStoppedException` if so.
 The `JobExecutor` catches it: the job execution ends `Stopped`, without failure,
 and it logs "Job stopped on request" (`info`), instead of "Job did not executed successfully" (`error`).
 No `ExceptionEvent` is dispatched for it.
+Right after it stores a root execution as `Running`, the `JobExecutor` also checks whether a stop was requested
+while it was pending, by a stopper that read it before the worker started it: if so, the job is not executed,
+and the job execution ends `Stopped` the same way.
+`yokai:batch:run` tells "<job> was stopped on request." instead of "An error occurred during the <job> execution.",
+and still exits with the error code: the job did not complete.
 
 | Before | After |
 |--------|-------|
@@ -1251,9 +1256,13 @@ Only a root job execution has one. To request a stop, use the `JobExecutionStopp
 
 A storage that keeps the stop requests implements the new
 `Yokai\Batch\Storage\StoppableJobExecutionStorageInterface`:
-`requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt)` and
-`isStopRequested(string $jobName, string $executionId)`.
+`requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool` and
+`isStopRequested(string $jobName, string $executionId): bool`.
+`requestStop()` decides from the status stored, in one operation: it records the request of a pending or running
+execution, and stops a pending one at once (status `Stopped`, end time), returning `true` then.
+The stopper never stores its copy of the execution, that a worker may have started since it was read.
 Its `store()` must never remove a request: the process that runs the job keeps storing the job execution it has in memory.
+`JobExecutionStorageTestTrait::assertStopRequests($storage, $requestedAt)` checks this contract on your storage, in your tests.
 `FilesystemJobExecutionStorage`, `DoctrineDBALJobExecutionStorage` and `InMemoryJobExecutionStorage` implement it.
 With another storage, nothing changes, and job executions cannot be stopped.
 
@@ -1276,6 +1285,11 @@ ALTER TABLE yokai_batch_job_execution
 
 Adapt the column type to your database platform. There is nothing to backfill.
 
+**Without the column, every job fails**: `store()`, `retrieve()` and `query()` work, but the `JobExecutionTicker`
+reads the column each time it stores the progress, and `isStopRequested()` throws a `RuntimeException`
+("Cannot read the stop request of a job execution."): an `ItemJob` fails at its first progress store,
+a `JobWithChildJobs` before its first child. Migrate before deploying, as for `launched_at`.
+
 #### Data migration — `FilesystemJobExecutionStorage`
 
 The JSON files have a new `stopRequestedAt` key. Existing files load without error (a missing key is read as `null`):
@@ -1284,6 +1298,18 @@ there is nothing to migrate.
 `FilesystemJobExecutionStorage::store()` now reads the file of the job execution before writing it, to keep a stop
 request written meanwhile by another process, and writes a temporary file (`<id>.json.<random>.tmp`), renamed to
 `<id>.json`: another process never reads a file that is half written.
+`store()` and `requestStop()` read and write while holding an exclusive lock (`flock`) on a `.lock` file,
+created in the directory of each job. On a filesystem without locks, or if the `.lock` file cannot be opened,
+they run unlocked, and two processes that write the file at the same moment can lose what the first one wrote.
+
+Side effects of the rename, to check if several users write the same directory (a web server and a worker):
+
+- the file belongs to the last process that wrote it, with its umask;
+- writing needs the right to write in the directory, not in the file;
+- a directory with the sticky bit refuses to replace the file of another user: remove the sticky bit;
+- a process killed between the write and the rename leaves a `.tmp` file, never read as a job execution: remove it;
+- on NFS, the rename is atomic in a directory, but the attribute cache of a client can delay the stop of a job
+  by a few seconds.
 
 #### Symfony bundle
 
