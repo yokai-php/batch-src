@@ -30,6 +30,7 @@ use Yokai\Batch\Bridge\Symfony\Uid\Factory\RandomBasedUuidJobExecutionIdGenerato
 use Yokai\Batch\Bridge\Symfony\Uid\Factory\TimeBasedUuidJobExecutionIdGenerator;
 use Yokai\Batch\Bridge\Symfony\Uid\Factory\UlidJobExecutionIdGenerator;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
+use Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
@@ -42,6 +43,7 @@ use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Launcher\RoutingJobLauncher;
 use Yokai\Batch\Launcher\SimpleJobLauncher;
+use Yokai\Batch\Logger\File\LogDirectory;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
@@ -592,6 +594,18 @@ final class YokaiBatchExtensionTest extends TestCase
             new LogicException('Cannot configure stream logging: install "yokai/batch-monolog" first.'),
             static fn(string $package): bool => false,
         ];
+        yield 'Logging : File with no chars per directory' => [
+            ['logging' => ['file' => ['sub_directories' => 2, 'chars_per_directory' => 0]]],
+            new InvalidConfigurationException(
+                'The value 0 is too small for path "yokai_batch.logging.file.chars_per_directory". Should be greater than or equal to 1',
+            ),
+        ];
+        yield 'Logging : File subdirectories longer than the hash' => [
+            ['logging' => ['file' => ['sub_directories' => 5, 'chars_per_directory' => 7]]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.logging.file": "sub_directories" * "chars_per_directory" must not exceed 32.',
+            ),
+        ];
         yield 'Logging : Stream with no chars per directory' => [
             ['logging' => ['type' => 'stream', 'stream' => ['sub_directories' => 2, 'chars_per_directory' => 0]]],
             new InvalidConfigurationException(
@@ -669,10 +683,42 @@ final class YokaiBatchExtensionTest extends TestCase
         }
     }
 
+    public function testDefaultLoggingDoesNotNeedMonolog(): void
+    {
+        $container = $this->createContainer([], null, static fn(string $package): bool => false);
+
+        $definition = $this->getDefinition($container, JobExecutionLoggerFactoryInterface::class);
+        self::assertNotNull($definition);
+        self::assertSame(FileJobExecutionLoggerFactory::class, $definition->getClass());
+    }
+
     public static function logging(): \Generator
     {
         yield 'Default config' => [
             [],
+            null,
+            FileJobExecutionLoggerFactory::class,
+            function (Definition $definition) {
+                [$directory, $clock] = $definition->getArguments();
+                self::assertInstanceOf(Definition::class, $directory);
+                self::assertSame(LogDirectory::class, $directory->getClass());
+                self::assertSame(['%kernel.logs_dir%/batch', 0, 2], $directory->getArguments());
+                self::assertInstanceOf(Reference::class, $clock);
+                self::assertSame(ConfigureClockPass::CLOCK, (string)$clock);
+            },
+        ];
+        yield 'File with options' => [
+            ['logging' => ['type' => 'file', 'file' => ['directory' => '/custom/logs', 'sub_directories' => 2, 'chars_per_directory' => 3]]],
+            null,
+            FileJobExecutionLoggerFactory::class,
+            function (Definition $definition) {
+                [$directory] = $definition->getArguments();
+                self::assertInstanceOf(Definition::class, $directory);
+                self::assertSame(['/custom/logs', 2, 3], $directory->getArguments());
+            },
+        ];
+        yield 'Memory' => [
+            ['logging' => ['type' => 'memory']],
             null,
             InMemoryJobExecutionLoggerFactory::class,
             function (Definition $definition) {
@@ -680,11 +726,6 @@ final class YokaiBatchExtensionTest extends TestCase
                 self::assertInstanceOf(Reference::class, $clock);
                 self::assertSame(ConfigureClockPass::CLOCK, (string)$clock);
             },
-        ];
-        yield 'Memory explicit' => [
-            ['logging' => ['type' => 'memory']],
-            null,
-            InMemoryJobExecutionLoggerFactory::class,
         ];
         yield 'Null' => [
             ['logging' => ['type' => 'null']],
@@ -696,12 +737,14 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             StreamJobExecutionLoggerFactory::class,
             function (Definition $definition) {
-                [$directory, $clock, , , $subDirectories, $charsPerDirectory] = $definition->getArguments();
-                self::assertSame('%kernel.logs_dir%/batch', $directory);
+                [$directory, $clock, $processors, $formatter] = $definition->getArguments();
+                self::assertInstanceOf(Definition::class, $directory);
+                self::assertSame(LogDirectory::class, $directory->getClass());
+                self::assertSame(['%kernel.logs_dir%/batch', 0, 2], $directory->getArguments());
                 self::assertInstanceOf(Reference::class, $clock);
                 self::assertSame(ConfigureClockPass::CLOCK, (string)$clock);
-                self::assertSame(0, $subDirectories);
-                self::assertSame(2, $charsPerDirectory);
+                self::assertSame([], $processors);
+                self::assertNull($formatter);
             },
         ];
         yield 'Stream custom directory' => [
@@ -710,7 +753,8 @@ final class YokaiBatchExtensionTest extends TestCase
             StreamJobExecutionLoggerFactory::class,
             function (Definition $definition) {
                 [$directory] = $definition->getArguments();
-                self::assertSame('/custom/logs', $directory);
+                self::assertInstanceOf(Definition::class, $directory);
+                self::assertSame(['/custom/logs', 0, 2], $directory->getArguments());
             },
         ];
         yield 'Stream with subdirectories' => [
@@ -718,9 +762,9 @@ final class YokaiBatchExtensionTest extends TestCase
             null,
             StreamJobExecutionLoggerFactory::class,
             function (Definition $definition) {
-                [, , , , $subDirectories, $charsPerDirectory] = $definition->getArguments();
-                self::assertSame(2, $subDirectories);
-                self::assertSame(3, $charsPerDirectory);
+                [$directory] = $definition->getArguments();
+                self::assertInstanceOf(Definition::class, $directory);
+                self::assertSame(['/tmp', 2, 3], $directory->getArguments());
             },
         ];
         yield 'Stream with processors' => [
