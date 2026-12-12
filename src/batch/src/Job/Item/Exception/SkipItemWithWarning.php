@@ -19,6 +19,6 @@ final readonly class SkipItemWithWarning implements SkipItemCauseInterface
 
     public function report(JobExecution $execution, int|string $index, mixed $item): void
     {
-        $execution->addWarning(new Warning($this->message, [], ['itemIndex' => $index, 'item' => $item]));
+        $execution->addWarning(new Warning($this->message, [], $execution->describeSkippedItem($index, $item)));
     }
 }

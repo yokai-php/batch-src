@@ -42,7 +42,7 @@ final readonly class SkipItemOnViolations implements SkipItemCauseInterface
             new Warning(
                 'Violations were detected by validator.',
                 [],
-                ['itemIndex' => $index, 'item' => $item, 'violations' => $violations],
+                $execution->describeSkippedItem($index, $item) + ['violations' => $violations],
             ),
         );
     }

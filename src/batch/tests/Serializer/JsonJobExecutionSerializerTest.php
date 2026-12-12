@@ -11,7 +11,10 @@ use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
+use Yokai\Batch\Warning;
 
 final class JsonJobExecutionSerializerTest extends TestCase
 {
@@ -42,6 +45,31 @@ final class JsonJobExecutionSerializerTest extends TestCase
             require __DIR__ . '/fixtures/fulfilled.object.php',
             \json_encode(require __DIR__ . '/fixtures/fulfilled.array.php'),
         ];
+    }
+
+    public function testWarningsThatWereOnlyCountedRemainCounted(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123',
+            'test',
+            new NullJobExecutionLogger(),
+            warningPolicy: new TieredWarningPolicy([1 => Detail::Full], []),
+        );
+        $jobExecution->addChildExecution($child = $jobExecution->createChildExecution('child'));
+        $jobExecution->addWarning(new Warning('Kept', [], ['itemIndex' => 1, 'row' => ['a', 'b']]));
+        $jobExecution->addWarning(new Warning('Counted'));
+        $child->addWarning(new Warning('Kept in child'));
+
+        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
+        $restored = $serializer->unserialize($serializer->serialize($jobExecution));
+
+        self::assertSame(2, $restored->countWarnings());
+        self::assertSame(3, $restored->countAllWarnings());
+        self::assertEquals($jobExecution->getWarnings(), $restored->getWarnings());
+        self::assertEquals($child->getWarnings(), $restored->getChildExecution('child')?->getWarnings());
+        self::assertSame(1, $restored->getWarnings()[0]->getItemIndex());
+        // Restored warnings are not logged
+        self::assertSame('', $restored->getLogger()->getLogsContent());
     }
 
     #[DataProvider('invalidJobExecutions')]

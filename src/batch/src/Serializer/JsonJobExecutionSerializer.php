@@ -147,7 +147,7 @@ final class JsonJobExecutionSerializer implements JobExecutionSerializerInterfac
             $jobExecution->addFailure($this->failureFromArray($failureData), false);
         }
         foreach ($jobExecutionData['warnings'] as $warningData) {
-            $jobExecution->addWarning($this->warningFromArray($warningData), false);
+            $jobExecution->restoreWarning($this->warningFromArray($warningData));
         }
 
         /** @var ExecutionData $childExecutionData */

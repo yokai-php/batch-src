@@ -22,6 +22,8 @@ use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 use Yokai\Batch\Warning;
 
@@ -127,6 +129,27 @@ final class RunJobCommandTest extends TestCase
                 self::assertStringNotContainsString('2nd warning', $display);
             }
         }
+    }
+
+    public function testRunWithWarningsThatWereOnlyCounted(): void
+    {
+        $this->job->expects($this->once())
+            ->method('execute')
+            ->willReturnCallback(function (JobExecution $jobExecution) {
+                $jobExecution->setWarningPolicy(new TieredWarningPolicy([1 => Detail::Full], []));
+                $jobExecution->addChildExecution($child = $jobExecution->createChildExecution('child'));
+                $jobExecution->addWarning(new Warning('1st warning'));
+                $jobExecution->addWarning(new Warning('2nd warning'));
+                $child->addWarning(new Warning('3rd warning'));
+            });
+
+        [$code, $display] = $this->execute(null, OutputInterface::VERBOSITY_VERBOSE);
+
+        self::assertSame(RunJobCommand::EXIT_WARNING_CODE, $code);
+        self::assertStringContainsString('testing has been executed with 3 warnings.', $display);
+        self::assertStringContainsString('1st warning', $display);
+        self::assertStringNotContainsString('2nd warning', $display);
+        self::assertStringContainsString('3rd warning', $display);
     }
 
     #[DataProvider('verbosity')]
