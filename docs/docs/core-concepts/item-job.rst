@@ -46,9 +46,38 @@ How many items are written at once?
 The first argument of the ``ItemJob`` is the batch size.
 Processed items are written by the item writer in batches of this size,
 and the last batch contains what remains.
-The job execution is stored after each batch.
 
 In the example above, the 3 items are written in two batches: the first two, then the last one.
+
+.. _item-job-progress:
+
+How often is the progress stored?
+------------------------------------------------------------
+
+The last argument of the ``ItemJob`` is a
+`JobExecutionTicker <https://github.com/yokai-php/batch/tree/1.x/src/Job/JobExecutionTicker.php>`__.
+After each batch, it stores the job execution, but only if an interval of time has elapsed since it last stored it:
+5 seconds by default.
+Storing a job execution costs more as the job execution grows, with its summary, its warnings and its logs:
+storing it after each batch would make a long job slower and slower.
+
+The job execution is always stored after the last batch, even when no item was written.
+While the job is running, the progress you read from the storage, in the user interface for instance,
+can be one interval late: reload the page to see it move.
+A batch that lasts longer than the interval is followed by a store after each batch.
+
+The interval is configurable, for all jobs and for some jobs, by name:
+
+.. code-block:: php
+
+    use Yokai\Batch\Job\JobExecutionTicker;
+
+    // 10 seconds for all jobs, 60 seconds for the "import" job, after each batch for the "export" job
+    $ticker = new JobExecutionTicker($executionStorage, $clock, 10, ['import' => 60, 'export' => 0]);
+
+A child job that has no interval of its own uses the one of its closest parent that has one.
+An interval of ``0`` stores the job execution after each batch.
+With the Symfony bundle, see :ref:`the progress configuration <symfony-progress>`.
 
 What happens when something goes wrong?
 ------------------------------------------------------------

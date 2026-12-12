@@ -293,6 +293,34 @@ For instance, to keep every warning in full (objects of the context are still re
 The user interface shows the number of warnings of a job execution,
 and below the warnings that were kept, how many were only counted.
 
+.. _symfony-progress:
+
+Configure how often the progress is stored
+------------------------------------------------------------
+
+A running job stores its progress at most once per interval of time,
+see :ref:`how often an item job stores its progress <item-job-progress>`.
+Configure this interval with the ``progress`` key, in seconds, for all jobs, and for some jobs:
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      progress:
+        # defaults to 5, 0 stores the progress after each batch
+        interval: 10
+        jobs:
+          import_products: 60
+          export_orders: 0
+
+A job that is not listed under ``jobs`` uses ``interval``.
+A child job that is not listed uses the interval of its closest parent that is.
+The interval is a matter of performance: storing a job execution costs more as it grows,
+and a short interval makes a long job slower.
+
+The interval applies to the jobs built with the ``Yokai\Batch\Job\JobExecutionTicker`` service:
+inject it to build an ``ItemJob`` or a ``JobWithChildJobs``, and in a job of yours that stores its progress.
+
 
 User interface to visualize ``JobExecution``
 ------------------------------------------------------------
