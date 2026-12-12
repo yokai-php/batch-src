@@ -83,7 +83,7 @@ It depends on who dispatches the event:
 How do I plug an event dispatcher without a framework?
 ------------------------------------------------------------
 
-The ``JobExecutor`` takes an optional dispatcher as its last constructor argument.
+The ``JobExecutor`` takes an optional dispatcher as its third constructor argument.
 This is the only way to get the 3 execution events.
 Without any dispatcher (``null``), nothing is dispatched.
 ``JobWithChildJobs::withAnonymousChildren()`` also accepts it, to build the executor of its children.

@@ -23,7 +23,11 @@ What kind of information does it hold?
 * ``JobExecution::$logger``: The associated logger
 * ``JobExecution::$childExecutions``: Some child execution
 
+The dates come from a :doc:`clock </core-concepts/clock>`.
+``JobExecution::getDuration()`` returns the time between the start and the end, or ``null`` until the job execution has ended.
+
 .. seealso::
    | :doc:`How is a job execution created? </core-concepts/job-launcher>`
    | :doc:`How can I retrieve a job execution afterwards? </core-concepts/job-execution-storage>`
    | :doc:`How are job execution logs stored? </core-concepts/job-execution-logger>`
+   | :doc:`Where do the dates come from? </core-concepts/clock>`

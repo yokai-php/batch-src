@@ -28,6 +28,7 @@ Then, run the job with a
 Calling ``execute()`` on the item job directly is enough to fill the summary and the warnings,
 but only the job executor sets the status, the start time and the end time of the
 :doc:`job execution </core-concepts/job-execution>`.
+Give it a ``FrozenClock`` to control these dates, see :doc:`the clock </core-concepts/clock>`.
 
 .. literalinclude:: testing/item-job-test.php
    :language: php
@@ -57,6 +58,9 @@ This is the purpose of two classes:
   is an ID generator that returns the IDs you gave it, one after the other.
   The ``BufferingJobLauncher`` needs one, and it makes the IDs of the executions predictable.
   Once all IDs have been used, it returns an empty string.
+* `FrozenClock <https://github.com/yokai-php/batch/blob/1.x/src/Test/Clock/FrozenClock.php>`__
+  is a clock that returns the date you gave it.
+  The ``BufferingJobLauncher`` needs a clock too, and this one makes the launch date of the executions predictable.
 
 The configuration you pass to ``launch()`` is available as the parameters of the job execution.
 The launcher also adds the ``_id`` parameter, unless you provided one.
