@@ -102,7 +102,7 @@ foreach ($execution->getSummary()->all() as $name => $value) {
 }
 
 foreach ($execution->getWarnings() as $warning) {
-    echo 'Warning: ', $warning, ' (item ', $warning->getContext()['itemIndex'], ')', PHP_EOL;
+    echo 'Warning: ', $warning, ' (item ', $warning->getItemIndex(), ')', PHP_EOL;
 }
 
 $stored = $executionStorage->retrieve('import-products', $execution->getId());

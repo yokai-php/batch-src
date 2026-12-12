@@ -1,0 +1,118 @@
+Warning policy
+============================================================
+
+What happens to the warnings of a job execution?
+------------------------------------------------------------
+
+Items skipped by an :doc:`item job </core-concepts/item-job/error-handling>`,
+rows that a reader cannot read, records that a writer updates twice:
+each of them leaves a `Warning <https://github.com/yokai-php/batch/blob/1.x/src/Warning.php>`__
+on the :doc:`job execution </core-concepts/job-execution>`.
+A job may leave thousands of warnings: keeping every one of them in full would use more and more memory,
+and make the job execution heavier to store after each batch.
+
+So the job execution counts every warning, and asks its warning policy how much of it to keep,
+depending on its rank (the 1st warning of the job execution, the 2nd...).
+There are three levels of
+`Detail <https://github.com/yokai-php/batch/blob/1.x/src/Reporting/Detail.php>`__:
+
+``Detail::Full``
+   The warning is kept with its context.
+``Detail::Reduced``
+   The warning is kept, but every value of its context is a scalar:
+   an array (the cells of a row, a list of violations...) is replaced by its representation, a short JSON string.
+``Detail::None``
+   The warning is only counted.
+
+Whatever the detail, a warning never keeps an object nor a resource: each is replaced by its representation.
+A Doctrine entity is not kept alive by a warning, even after the entity manager is cleared.
+
+Every warning, kept or not, is counted:
+
+* ``JobExecution::getWarnings()`` returns the warnings that were kept;
+* ``JobExecution::countWarnings()`` returns the number of warnings added to the job execution,
+  also stored in its summary, under the ``warnings`` key;
+* ``getAllWarnings()`` and ``countAllWarnings()`` do the same with the child executions.
+
+What is kept by default?
+------------------------------------------------------------
+
+The default policy is ``TieredWarningPolicy::default()``:
+
+* warnings: none is kept in full, the first 1,000 are reduced, the following ones are only counted;
+* traces of the exceptions of ``SkipItemException::onError()``: the first 10 are kept whole,
+  the following ones are reduced to their first 10 lines up to the 1,000th error, then not kept.
+
+Take an import of 200,000 products, where one product in ten has an invalid email,
+and is skipped with ``SkipItemException::onError()``:
+
+* the summary counts the 20,000 products in ``skipped`` and ``errored``, and the 20,000 warnings in ``warnings``;
+* the first 1,000 warnings are kept, with the index of the product, its representation, and the exception;
+* the first 10 of them have the whole trace of the exception, the next ones its first 10 lines;
+* the 19,000 other warnings are only counted.
+
+The memory used by warnings stays the same, whether 2,000 or 200,000 products are invalid.
+
+How is a skipped item represented?
+------------------------------------------------------------
+
+A warning about a skipped item keeps the index of the item in the reader (``itemIndex``),
+and a scalar representation of the item (``item``).
+By default, it is built by
+`ScalarRepresentation <https://github.com/yokai-php/batch/blob/1.x/src/Reporting/ScalarRepresentation.php>`__:
+
+* ``null``, booleans, integers and floats are kept as is;
+* a string is kept, truncated to 256 bytes;
+* an array, or a ``JsonSerializable`` object, is encoded in JSON, truncated to 1,024 bytes;
+* a ``Stringable`` object is cast to string, truncated to 256 bytes;
+* any other object, or a resource, is replaced by its type, ``App\Entity\Product`` for instance:
+  its properties are never read.
+
+Invalid UTF-8 characters are replaced, and a string is never cut in the middle of a character.
+The same representation replaces arrays, objects and resources elsewhere in the context of a warning.
+
+How do I change what is kept?
+------------------------------------------------------------
+
+Build a
+`TieredWarningPolicy <https://github.com/yokai-php/batch/blob/1.x/src/Reporting/TieredWarningPolicy.php>`__
+with your own thresholds: each threshold is the rank of the last warning (or trace) kept with this detail.
+Beyond the last threshold, warnings are only counted, and traces are not kept.
+You can also change the number of lines of a reduced trace, and how a skipped item is represented.
+
+Then give it to the ``JobExecutionFactory``, for all jobs, or for some jobs only:
+
+.. literalinclude:: warning-policy/tiered-policy.php
+   :language: php
+
+The child executions of a :doc:`job with children </core-concepts/job-with-children>`
+use the policy of their root execution.
+With the Symfony bundle, configure the thresholds instead:
+see :ref:`how to configure the warnings kept <symfony-warnings>`.
+
+``TieredWarningPolicy::unbounded()`` keeps every warning and every trace in full, as before 1.0:
+use it only for jobs with few warnings.
+For anything else, implement
+`WarningPolicyInterface <https://github.com/yokai-php/batch/blob/1.x/src/Reporting/WarningPolicyInterface.php>`__.
+
+.. note::
+   ``JobExecution::createRoot()`` also accepts a warning policy, ``TieredWarningPolicy::default()`` when none is given.
+   A job execution read from a storage has the default policy:
+   the ``JobExecutionAccessor``, used by the launchers to execute a job execution that was stored beforehand,
+   gives it the policy of its job.
+
+How do I keep my own warnings bounded?
+------------------------------------------------------------
+
+Any warning added with ``JobExecution::addWarning()`` follows the policy: there is nothing to do.
+In a :ref:`skip cause of your own <custom-skip-cause>`, use ``JobExecution::describeSkippedItem()``
+to build the context of the warning: it returns the index of the item and its representation,
+and only builds the representation when the warning is to be kept.
+
+A custom storage must put the warnings back with ``JobExecution::restoreWarning()``
+when it reads a job execution: unlike ``addWarning()``, it does not count, change nor log the warning.
+The number of warnings is restored with the summary.
+
+.. seealso::
+   | :doc:`What is a job execution? </core-concepts/job-execution>`
+   | :doc:`How does an item job handle errors? </core-concepts/item-job/error-handling>`

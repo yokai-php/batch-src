@@ -106,7 +106,7 @@ It tells you how the job went:
 * the status: ``Completed`` here, even if some items were skipped;
   an exception thrown by the reader or the writer would have made it ``Failed``;
 * the summary: counters left by the item job (``read``, ``processed``, ``skipped``, ``write``),
-  and ``errored``, because we used ``onError()``;
+  ``errored``, because we used ``onError()``, and ``warnings``, the number of warnings;
 * the warnings: one for the invalid price, and one for the invalid date.
 
 .. literalinclude:: first-job/import.php
@@ -138,6 +138,7 @@ The id of the execution changes every time.
       read = 6
       processed = 3
       skipped = 3
+      warnings = 2
       errored = 1
       write = 3
     Warning: Product CAM-002 has an invalid price. (item 1)
