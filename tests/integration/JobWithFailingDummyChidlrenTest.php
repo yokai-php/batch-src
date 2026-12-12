@@ -15,7 +15,7 @@ final class JobWithFailingDummyChidlrenTest extends JobTestCase
     protected function createJob(JobExecutionStorageInterface $executionStorage): JobInterface
     {
         return new JobWithChildJobs(
-            $executionStorage,
+            self::ticker($executionStorage),
             self::createJobExecutor($executionStorage, [
                 'prepare' => new class implements JobInterface {
                     public function execute(JobExecution $jobExecution): void

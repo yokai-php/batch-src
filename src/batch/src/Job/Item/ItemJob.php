@@ -8,9 +8,9 @@ use Throwable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
-use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
 /**
  * This job is at the very center of batch processing.
@@ -20,6 +20,9 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  * Items are Extracted using an {@see ItemReaderInterface}.
  * Then Transformed using an {@see ItemProcessorInterface}.
  * And finally Loaded using an {@see ItemWriterInterface}.
+ *
+ * Its progress is stored by a {@see JobExecutionTicker}: at most once per interval of time,
+ * and always after the last batch.
  */
 final class ItemJob implements JobInterface
 {
@@ -35,7 +38,7 @@ final class ItemJob implements JobInterface
         private ItemReaderInterface $reader,
         private ItemProcessorInterface $processor,
         private ItemWriterInterface $writer,
-        private JobExecutionStorageInterface $executionStorage,
+        private JobExecutionTicker $ticker,
     ) {
         $this->elements = [$reader, $processor, $writer];
     }
@@ -62,7 +65,6 @@ final class ItemJob implements JobInterface
      */
     private function processItems(JobExecution $jobExecution): BatchStatus
     {
-        $rootExecution = $jobExecution->getRootExecution();
         $summary = $jobExecution->getSummary();
         $logger = $jobExecution->getLogger();
 
@@ -108,7 +110,7 @@ final class ItemJob implements JobInterface
                     $summary->increment('write', $writeCount);
                     $batch = new ItemBatch();
 
-                    $this->executionStorage->store($rootExecution);
+                    $this->ticker->tick($jobExecution);
                 }
             }
         }
@@ -117,9 +119,10 @@ final class ItemJob implements JobInterface
         if ($writeCount > 0) {
             $this->writer->write($batch);
             $summary->increment('write', $writeCount);
-
-            $this->executionStorage->store($rootExecution);
         }
+
+        // The progress is always stored after the last batch, even if it was stored a moment ago
+        $this->ticker->tick($jobExecution, force: true);
 
         return BatchStatus::Completed;
     }

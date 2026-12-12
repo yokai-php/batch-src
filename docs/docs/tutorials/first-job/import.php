@@ -13,6 +13,7 @@ use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\Reader\Filesystem\JsonLinesReader;
 use Yokai\Batch\Job\Item\Writer\Filesystem\JsonLinesWriter;
 use Yokai\Batch\Job\JobExecutionAccessor;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\Parameters\JobExecutionParameterAccessor;
 use Yokai\Batch\Launcher\SimpleJobLauncher;
@@ -71,7 +72,7 @@ $importProducts = new ItemJob(
     new JsonLinesReader(new JobExecutionParameterAccessor('input')),
     new ProductProcessor(),
     new JsonLinesWriter(new JobExecutionParameterAccessor('output')),
-    $executionStorage,
+    new JobExecutionTicker($executionStorage, $clock),
 );
 
 $launcher = new SimpleJobLauncher(

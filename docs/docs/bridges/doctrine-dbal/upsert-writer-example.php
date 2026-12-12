@@ -8,11 +8,11 @@ use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALUpsertWriter;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemReaderInterface;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
-use Yokai\Batch\Storage\JobExecutionStorageInterface;
+use Yokai\Batch\Job\JobExecutionTicker;
 
 /** @var ConnectionRegistry $connectionRegistry */
 /** @var ItemReaderInterface $reader */
-/** @var JobExecutionStorageInterface $executionStorage */
+/** @var JobExecutionTicker $ticker */
 
 new ItemJob(
     batchSize: 500,
@@ -26,5 +26,5 @@ new ItemJob(
         ),
     ),
     writer: new DoctrineDBALUpsertWriter($connectionRegistry),
-    executionStorage: $executionStorage,
+    ticker: $ticker,
 );

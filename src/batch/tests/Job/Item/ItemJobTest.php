@@ -6,6 +6,7 @@ namespace Yokai\Batch\Tests\Job\Item;
 
 use ArrayIterator;
 use Closure;
+use DateTimeImmutable;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -26,14 +27,17 @@ use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Reader\CallbackReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\Job\Item\Writer\CallbackWriter;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
+use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
 use Yokai\Batch\Tests\Dummy\FailingComponent;
+use Yokai\Batch\Tests\Dummy\SpyJobExecutionStorage;
 
 final class ItemJobTest extends TestCase
 {
@@ -58,7 +62,13 @@ final class ItemJobTest extends TestCase
 
         $debugWriter = new TestDebugWriter($writer = new InMemoryWriter());
 
-        $job = new ItemJob(4, $reader, $processor, $debugWriter, new NullJobExecutionStorage());
+        $job = new ItemJob(
+            4,
+            $reader,
+            $processor,
+            $debugWriter,
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
+        );
         $job->execute(
             $execution = JobExecution::createRoot(
                 '123456789',
@@ -117,7 +127,7 @@ final class ItemJobTest extends TestCase
                 ),
             ),
             new InMemoryWriter(),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
         $job->execute($execution = self::execution());
 
@@ -158,7 +168,7 @@ final class ItemJobTest extends TestCase
                 'Name is blank'
             )),
             new InMemoryWriter(),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
         $job->execute($execution = self::execution());
 
@@ -176,7 +186,7 @@ final class ItemJobTest extends TestCase
             $reader = new TestDebugReader(new StaticIterableReader([])),
             $processor = new TestDebugProcessor(new NullProcessor()),
             $writer = new TestDebugWriter($inner = new InMemoryWriter()),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         $job->execute(self::execution());
@@ -204,7 +214,7 @@ final class ItemJobTest extends TestCase
             $debugReader = new TestDebugReader($reader),
             $debugProcessor = new TestDebugProcessor($processor),
             $debugWriter = new TestDebugWriter($writer),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         $error = null;
@@ -272,7 +282,7 @@ final class ItemJobTest extends TestCase
             $reader = new TestDebugReader(new StaticIterableReader([1, 2, 3])),
             $processor = new TestDebugProcessor(new FailingComponent(initialize: true)),
             $writer = new TestDebugWriter(new InMemoryWriter()),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         try {
@@ -297,7 +307,7 @@ final class ItemJobTest extends TestCase
             $reader = new TestDebugReader(new StaticIterableReader([1, 2, 3])),
             $processor = new TestDebugProcessor(new FailingComponent(terminate: true)),
             $writer = new TestDebugWriter($inner = new InMemoryWriter()),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         try {
@@ -322,7 +332,7 @@ final class ItemJobTest extends TestCase
             $reader = new TestDebugReader(new FailingComponent(terminate: true)),
             $processor = new TestDebugProcessor(new FailingComponent(terminate: true)),
             $writer = new TestDebugWriter(new CallbackWriter(fn() => throw new LogicException('Cannot write'))),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         try {
@@ -354,7 +364,7 @@ final class ItemJobTest extends TestCase
             new FailingComponent(terminate: true),
             $processor = new TestDebugProcessor(new FailingComponent(terminate: true)),
             new InMemoryWriter(),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         try {
@@ -381,7 +391,7 @@ final class ItemJobTest extends TestCase
             new StaticIterableReader(['eggplant', 'tomato', 'avocado']),
             new CallbackProcessor($callback),
             $writer = new InMemoryWriter(),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         $job->execute(
@@ -426,7 +436,7 @@ final class ItemJobTest extends TestCase
                 default => $item,
             }),
             $writer = new TestDebugWriter($inner = new InMemoryWriter()),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         $job->execute($execution = self::execution());
@@ -454,7 +464,7 @@ final class ItemJobTest extends TestCase
             new CallbackWriter(function (iterable $items) use (&$batches) {
                 $batches[] = $items;
             }),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         $job->execute(self::execution());
@@ -476,7 +486,7 @@ final class ItemJobTest extends TestCase
             new CallbackWriter(function (ItemBatch $items) {
                 $items->add(99, 'added by the writer');
             }),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         $job->execute($execution = self::execution());
@@ -494,7 +504,7 @@ final class ItemJobTest extends TestCase
             new CallbackReader($reader),
             new NullProcessor(),
             $writer = new TestDebugWriter(new InMemoryWriter()),
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
 
         try {
@@ -509,6 +519,82 @@ final class ItemJobTest extends TestCase
         }
 
         $writer->assertWasNotUsed(true, true);
+    }
+
+    /**
+     * @param list<int|null> $expected The number of items written, each time the execution was stored.
+     */
+    #[DataProvider('alwaysStoredAfterLastBatch')]
+    public function testAlwaysStoresAfterTheLastBatch(array $items, array $expected): void
+    {
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader($items),
+            new CallbackProcessor(fn(int $item) => $item > 0 ? $item : throw SkipItemException::justSkip($item)),
+            new InMemoryWriter(),
+            new JobExecutionTicker($storage, new SystemClock(), 0),
+        );
+
+        $job->execute(self::execution());
+
+        self::assertSame($expected, $storage->getStored());
+    }
+
+    public static function alwaysStoredAfterLastBatch(): \Generator
+    {
+        yield 'Last batch is full' => [[1, 2, 3, 4], [2, 4, 4]];
+        yield 'Last batch is partial' => [[1, 2, 3, 4, 5], [2, 4, 5]];
+        yield 'No item read' => [[], [null]];
+        yield 'No item written' => [[0, 0, 0], [null]];
+    }
+
+    public function testStoresTheProgressAtMostOncePerInterval(): void
+    {
+        $clock = new FrozenClock(new DateTimeImmutable('2026-01-01T00:00:00+00:00'));
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader(\range(1, 10)),
+            new NullProcessor(),
+            // Each batch lasts 2 seconds
+            new CallbackWriter(fn() => $clock->advance('PT2S')),
+            new JobExecutionTicker($storage, $clock),
+        );
+
+        $execution = self::execution();
+        $execution->setStartTime($clock->now());
+        $job->execute($execution);
+
+        // Batches end at 2, 4, 6, 8 and 10 seconds: stored at 6 seconds, then after the last batch
+        self::assertSame([6, 10], $storage->getStored());
+    }
+
+    public function testDoesNotStoreAfterAFailure(): void
+    {
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            new CallbackReader(function () {
+                yield 1;
+                yield 2;
+                yield 3;
+
+                throw new RuntimeException('Cannot read the fourth item');
+            }),
+            new NullProcessor(),
+            new InMemoryWriter(),
+            new JobExecutionTicker($storage, new SystemClock(), 0),
+        );
+
+        try {
+            $job->execute(self::execution());
+            self::fail('The job should have failed');
+        } catch (RuntimeException $error) {
+            self::assertSame('Cannot read the fourth item', $error->getMessage());
+        }
+
+        self::assertSame([2], $storage->getStored());
     }
 
     private static function execution(): JobExecution

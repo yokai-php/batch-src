@@ -89,7 +89,7 @@ final class ImportOrdersFromRemoteCsvTest extends JobTestCase
                     $this->imported[] = $order;
                 }
             }),
-            $executionStorage,
+            self::ticker($executionStorage),
         );
 
         $launcher = new SimpleJobLauncher(
@@ -106,7 +106,7 @@ final class ImportOrdersFromRemoteCsvTest extends JobTestCase
         );
 
         return new JobWithChildJobs(
-            $executionStorage,
+            self::ticker($executionStorage),
             self::createJobExecutor($executionStorage, [
                 'claim' => new MoveFilesJob(
                     location: new ListFilesParameterAccessor(
@@ -136,7 +136,7 @@ final class ImportOrdersFromRemoteCsvTest extends JobTestCase
                         'import-orders-file',
                         fn(string $path) => ['file' => self::LOCAL_DIR . '/' . $path],
                     ),
-                    $executionStorage,
+                    self::ticker($executionStorage),
                 ),
                 'archive' => new MoveFilesJob(
                     location: new ListFilesParameterAccessor($this->remote, $executionDir),
