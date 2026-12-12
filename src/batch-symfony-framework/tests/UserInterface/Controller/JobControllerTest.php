@@ -23,14 +23,18 @@ use Symfony\Component\Form\Forms;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Test\Constraint as ResponseConstraint;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Generator\UrlGenerator;
 use Symfony\Component\Routing\Loader\PhpFileLoader;
 use Symfony\Component\Routing\RequestContext;
+use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManager;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Translation\Loader\XliffFileLoader;
 use Symfony\Component\Translation\Translator;
 use Twig\Environment;
@@ -47,6 +51,7 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\TwigExtension;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Failure;
+use Yokai\Batch\Job\JobExecutionStopper;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
@@ -543,6 +548,190 @@ final class JobControllerTest extends TestCase
         self::assertSame(['export/64edbe399b58e'], \array_values(\array_unique($subjects)));
     }
 
+    /**
+     * @param list<string> $stoppableIds The executions whose page has a stop button.
+     */
+    #[DataProvider('stopButton')]
+    public function testViewStopButton(bool $stoppable, bool $granted, string|null $path, array $stoppableIds): void
+    {
+        self::stopFixtures();
+        foreach (['pending', 'running', 'requested', 'completed', 'failed', 'stopped'] as $id) {
+            $response = $this->response(
+                fn(JobController $controller) => $controller->view('export', $id, $path),
+                null,
+                self::security(view: true, stop: $granted),
+                new ConfigurableTemplating('@YokaiBatch/bootstrap5', ['base_template' => 'base.html.twig']),
+                $stoppable,
+            );
+
+            self::assertResponseStatusCodeSame($response, Response::HTTP_OK);
+            $page = new Crawler((string)$response->getContent());
+            $form = $page->filter('form.job-stop');
+            if (\in_array($id, $stoppableIds, true)) {
+                self::assertCount(1, $form, $id . ' can be stopped');
+                self::assertSame('/jobs/export/' . $id . '/stop', $form->attr('action'));
+                self::assertSame('post', $form->attr('method'));
+                self::assertSame(
+                    'token-yokai_batch.job_stop.export.' . $id,
+                    $form->filter('input[name="_token"]')->attr('value'),
+                );
+            } else {
+                self::assertCount(0, $form, $id . ' cannot be stopped');
+            }
+        }
+    }
+
+    public static function stopButton(): \Generator
+    {
+        yield 'Pending and running executions' => [true, true, null, ['pending', 'running', 'requested']];
+        yield 'Not on the page of a child' => [true, true, 'download', []];
+        yield 'Not granted' => [true, false, null, []];
+        yield 'Storage that does not keep the stop requests, or no CSRF protection' => [false, true, null, []];
+    }
+
+    public function testViewStopRequest(): void
+    {
+        self::stopFixtures();
+        foreach (['requested' => true, 'running' => false, 'stopped' => false] as $id => $shown) {
+            $response = $this->response(
+                fn(JobController $controller) => $controller->view('export', $id),
+                null,
+                self::security(view: true, stop: true),
+                new ConfigurableTemplating('@YokaiBatch/bootstrap5', ['base_template' => 'base.html.twig']),
+                true,
+            );
+
+            $page = new Crawler((string)$response->getContent());
+            if ($shown) {
+                self::assertSelectorTextContains($page, '.job-show-field-stopRequestedAt', 'Stop requested at');
+                self::assertSelectorTextContains($page, '.job-show-field-stopRequestedAt', 'December 12, 2026 10:00');
+            } else {
+                self::assertCount(0, $page->filter('.job-show-field-stopRequestedAt'), $id);
+            }
+        }
+    }
+
+    #[DataProvider('stop')]
+    public function testStop(
+        string $id,
+        string $token,
+        bool $granted,
+        bool $stoppable,
+        int $expectedStatus,
+        BatchStatus|null $expectedExecutionStatus = null,
+        bool $expectedRequest = false,
+    ): void {
+        self::stopFixtures();
+        $request = Request::create('/jobs/export/' . $id . '/stop', 'POST', ['_token' => $token]);
+
+        $response = $this->response(
+            fn(JobController $controller) => $controller->stop($request, 'export', $id),
+            null,
+            self::security(view: true, stop: $granted),
+            new ConfigurableTemplating('unused', []),
+            $stoppable,
+        );
+
+        self::assertSame($expectedStatus, $response->getStatusCode());
+        if ($expectedStatus === Response::HTTP_SEE_OTHER) {
+            self::assertSame('/jobs/export/' . $id, $response->headers->get('Location'));
+        }
+        if ($expectedExecutionStatus !== null) {
+            self::assertSame($expectedExecutionStatus, self::$storage->retrieve('export', $id)->getStatus());
+            self::assertSame($expectedRequest, self::$storage->isStopRequested('export', $id));
+        }
+    }
+
+    public static function stop(): \Generator
+    {
+        $token = fn(string $id) => 'token-yokai_batch.job_stop.export.' . $id;
+
+        yield 'Pending: stopped' => [
+            'pending',
+            $token('pending'),
+            true,
+            true,
+            Response::HTTP_SEE_OTHER,
+            BatchStatus::Stopped,
+            true,
+        ];
+        yield 'Running: requested to stop' => [
+            'running',
+            $token('running'),
+            true,
+            true,
+            Response::HTTP_SEE_OTHER,
+            BatchStatus::Running,
+            true,
+        ];
+        yield 'Completed: nothing to stop' => [
+            'completed',
+            $token('completed'),
+            true,
+            true,
+            Response::HTTP_SEE_OTHER,
+            BatchStatus::Completed,
+            false,
+        ];
+        yield 'Invalid CSRF token' => [
+            'running',
+            $token('pending'),
+            true,
+            true,
+            Response::HTTP_BAD_REQUEST,
+            BatchStatus::Running,
+            false,
+        ];
+        yield 'Not granted' => [
+            'running',
+            $token('running'),
+            false,
+            true,
+            Response::HTTP_FORBIDDEN,
+            BatchStatus::Running,
+            false,
+        ];
+        yield 'Unknown execution' => ['unknown', $token('unknown'), true, true, Response::HTTP_NOT_FOUND];
+        yield 'Storage that does not keep the stop requests' => [
+            'running',
+            $token('running'),
+            true,
+            false,
+            Response::HTTP_NOT_FOUND,
+            BatchStatus::Running,
+            false,
+        ];
+    }
+
+    public function testStopWithoutCsrfProtection(): void
+    {
+        self::stopFixtures();
+        $twig = new Environment(new FilesystemLoader());
+        $controller = new JobController(
+            self::$storage,
+            null,
+            self::security(view: true, stop: true),
+            $twig,
+            new ConfigurableTemplating('unused', []),
+            new PaginationConfiguration(20, 2),
+            new UrlGenerator(new RouteCollection(), new RequestContext()),
+            new JobExecutionStopper(self::$storage, new SystemClock()),
+            null,
+        );
+
+        try {
+            $controller->stop(
+                Request::create('/jobs/export/running/stop', 'POST', ['_token' => 'anything']),
+                'export',
+                'running',
+            );
+            self::fail('The execution should not be stopped');
+        } catch (BadRequestHttpException) {
+        }
+
+        self::assertFalse(self::$storage->isStopRequested('export', 'running'));
+    }
+
     #[DataProvider('logs')]
     public function testLogs(
         \Closure $fixtures,
@@ -655,10 +844,60 @@ final class JobControllerTest extends TestCase
                     'ROLE_UNUSED',
                     'ROLE_UNUSED',
                     'ROLE_UNUSED',
+                    'ROLE_UNUSED',
                 ),
                 $granted,
             ];
         }
+    }
+
+    /**
+     * Executions of the "export" job, whose id is their status, and one running whose stop was requested.
+     */
+    private static function stopFixtures(): void
+    {
+        $statuses = [
+            'pending' => BatchStatus::Pending,
+            'running' => BatchStatus::Running,
+            'requested' => BatchStatus::Running,
+            'completed' => BatchStatus::Completed,
+            'failed' => BatchStatus::Failed,
+            'stopped' => BatchStatus::Stopped,
+        ];
+        foreach ($statuses as $id => $status) {
+            $execution = JobExecution::createRoot($id, 'export', new NullJobExecutionLogger(), $status);
+            $execution->addChildExecution($execution->createChildExecution('download'));
+            if ($id === 'requested' || $id === 'stopped') {
+                $execution->setStopRequestedAt(new \DateTimeImmutable('2026-12-12 10:00:00'));
+            }
+            self::$storage->store($execution);
+        }
+    }
+
+    private static function security(bool $view, bool $stop): JobSecurity
+    {
+        return new JobSecurity(
+            new class($view, $stop) implements AuthorizationCheckerInterface {
+                public function __construct(
+                    private readonly bool $view,
+                    private readonly bool $stop,
+                ) {
+                }
+
+                public function isGranted(
+                    mixed $attribute,
+                    mixed $subject = null,
+                    AccessDecision|null $accessDecision = null,
+                ): bool {
+                    return $attribute === 'ROLE_STOP' ? $this->stop : $this->view;
+                }
+            },
+            'ROLE_VIEW',
+            'ROLE_VIEW',
+            'ROLE_VIEW',
+            'ROLE_VIEW',
+            'ROLE_STOP',
+        );
     }
 
     /**
@@ -678,9 +917,10 @@ final class JobControllerTest extends TestCase
         FormFactoryInterface|null $formFactory,
         JobSecurity $security,
         TemplatingInterface $templating,
+        bool $stoppable = false,
     ): Response {
         try {
-            return $closure($this->controller($formFactory, $security, $templating));
+            return $closure($this->controller($formFactory, $security, $templating, stoppable: $stoppable));
         } catch (HttpException $exception) {
             return new Response(status: $exception->getStatusCode());
         } catch (AccessDeniedException) {
@@ -688,11 +928,15 @@ final class JobControllerTest extends TestCase
         }
     }
 
+    /**
+     * @param bool $stoppable Whether job executions can be stopped: with a stopper, and a CSRF token manager.
+     */
     private function controller(
         FormFactoryInterface|null $formFactory,
         JobSecurity $security,
         TemplatingInterface $templating,
         QueryableJobExecutionStorageInterface|null $storage = null,
+        bool $stoppable = false,
     ): JobController {
         $twig = new Environment(
             $loader = new FilesystemLoader(
@@ -714,14 +958,11 @@ final class JobControllerTest extends TestCase
         );
         $twig->addExtension(new TranslationExtension($translator));
         $twig->addExtension(new FormExtension());
-        $twig->addExtension(
-            new RoutingExtension(
-                new UrlGenerator(
-                    (new PhpFileLoader(new FileLocator()))->load(__DIR__ . '/../../../src/Resources/routing/ui.php'),
-                    new RequestContext(),
-                ),
-            ),
+        $urlGenerator = new UrlGenerator(
+            (new PhpFileLoader(new FileLocator()))->load(__DIR__ . '/../../../src/Resources/routing/ui.php'),
+            new RequestContext(),
         );
+        $twig->addExtension(new RoutingExtension($urlGenerator));
         $twig->addExtension(new TwigExtension($security));
         $twig->addRuntimeLoader(new FactoryRuntimeLoader([
             FormRenderer::class => fn() => new FormRenderer(
@@ -737,7 +978,38 @@ final class JobControllerTest extends TestCase
             $twig,
             $templating,
             new PaginationConfiguration(20, 2),
+            $urlGenerator,
+            $stoppable ? new JobExecutionStopper(self::$storage, new SystemClock()) : null,
+            $stoppable ? self::csrfTokenManager() : null,
         );
+    }
+
+    /**
+     * A token manager whose token is the id of the token, prefixed with "token-".
+     */
+    private static function csrfTokenManager(): CsrfTokenManagerInterface
+    {
+        return new class implements CsrfTokenManagerInterface {
+            public function getToken(string $tokenId): CsrfToken
+            {
+                return new CsrfToken($tokenId, 'token-' . $tokenId);
+            }
+
+            public function refreshToken(string $tokenId): CsrfToken
+            {
+                return $this->getToken($tokenId);
+            }
+
+            public function removeToken(string $tokenId): string|null
+            {
+                return null;
+            }
+
+            public function isTokenValid(CsrfToken $token): bool
+            {
+                return $token->getValue() === 'token-' . $token->getId();
+            }
+        };
     }
 
     private static function fixtures(int $count, array $attributes = []): void
