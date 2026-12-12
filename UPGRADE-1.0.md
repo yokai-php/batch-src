@@ -701,6 +701,32 @@ public function overview(Query $query): iterable
 The built-in `DoctrineDBALJobExecutionStorage`, `FilesystemJobExecutionStorage` and `InMemoryJobExecutionStorage`
 already implement this method — no action required if you use one of them.
 
+#### Symfony bundle: the list of executions shows overviews
+
+The list of the user interface now calls `overview()` instead of `query()`.
+
+- **Voters**: in the list, the subject of the `view` and `logs` attributes is a `JobExecutionOverview`,
+  no longer a `JobExecution`. On the page of an execution, it is still the `JobExecution`.
+  A voter that checks `$subject instanceof JobExecution` denies access to every execution of the list:
+  check `$subject instanceof JobExecutionOverviewInterface` instead, and only use its getters
+  (`getId()`, `getJobName()`, `getStatus()`, `getStartTime()`, `getEndTime()`, `getLaunchedAt()`).
+- **Twig functions**: `yokai_batch_grant_view()` and `yokai_batch_grant_logs()` accept a `JobExecutionOverviewInterface`.
+  `yokai_batch_grant_traces()` still requires a `JobExecution`.
+- **`JobSecurity`**: `denyAccessUnlessGrantedView()` and `denyAccessUnlessGrantedLogs()` accept a
+  `JobExecutionOverviewInterface`.
+- **Templates**: if you override `list.html.twig`, `executions` contains `JobExecutionOverview` objects.
+  `execution.id`, `execution.jobName`, `execution.status`, `execution.startTime`, `execution.endTime`
+  and `execution.launchedAt` still work; anything else (`execution.summary`, `execution.warnings`,
+  `execution.parameters`, …) does not: display it on the page of the execution instead.
+  The `_status.html.twig` and `_job-name.html.twig` partials receive either type.
+
+```diff
+-if (!$subject instanceof JobExecution) {
++if (!$subject instanceof JobExecutionOverviewInterface) {
+     return $attribute === 'JOB_LIST';
+ }
+```
+
 ---
 
 ### OpenSpout — `HeaderStrategy` and `SheetFilter` interface changes (BREAKING)

@@ -7,6 +7,8 @@ namespace Yokai\Batch\Bridge\Symfony\Framework\UserInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Storage\JobExecutionOverview;
+use Yokai\Batch\Storage\JobExecutionOverviewInterface;
 
 /**
  * User interface security facade.
@@ -35,10 +37,11 @@ final readonly class JobSecurity
 
     /**
      * Deny access unless granted to access {@see JobExecution} detail.
+     * The subject is a {@see JobExecutionOverview} in the list, a {@see JobExecution} anywhere else.
      *
      * @throws AccessDeniedException
      */
-    public function denyAccessUnlessGrantedView(JobExecution $execution): void
+    public function denyAccessUnlessGrantedView(JobExecutionOverviewInterface $execution): void
     {
         $this->denyAccessUnlessGranted($this->viewAttribute, $execution);
     }
@@ -55,10 +58,11 @@ final readonly class JobSecurity
 
     /**
      * Deny access unless granted to access {@see JobExecution} logs.
+     * The subject is a {@see JobExecutionOverview} in the list, a {@see JobExecution} anywhere else.
      *
      * @throws AccessDeniedException
      */
-    public function denyAccessUnlessGrantedLogs(JobExecution $execution): void
+    public function denyAccessUnlessGrantedLogs(JobExecutionOverviewInterface $execution): void
     {
         $this->denyAccessUnlessGranted($this->logsAttribute, $execution);
     }
