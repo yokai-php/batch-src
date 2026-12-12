@@ -1201,11 +1201,12 @@ What changes:
 | `new ItemJob($batchSize, $reader, $processor, $writer, $executionStorage)` | `new ItemJob($batchSize, $reader, $processor, $writer, $ticker)` |
 | `new JobWithChildJobs($executionStorage, $jobExecutor, $childJobs)` | `new JobWithChildJobs($ticker, $jobExecutor, $childJobs)` |
 | the execution is stored after each batch | at most once per interval, and always after the last batch, even when nothing was written |
-| `JobWithChildJobs::withAnonymousChildren($children, $storage, $clock, $dispatcher)` | unchanged, a new optional last argument is the ticker, defaults to a ticker with the default interval |
+| `JobWithChildJobs::withAnonymousChildren($children, $storage, $clock, $dispatcher)` | unchanged, a new optional last argument is the ticker, defaults to a ticker with the default interval on `$storage` |
 
 **Action required** where you build an `ItemJob` or a `JobWithChildJobs`: give a `JobExecutionTicker`
 instead of the storage. With the Symfony bundle, it is a service: inject `JobExecutionTicker` instead of
-`JobExecutionStorageInterface`.
+`JobExecutionStorageInterface`, and give it to `JobWithChildJobs::withAnonymousChildren()` as its last argument,
+to apply the `yokai_batch.progress` configuration.
 
 ```php
 use Yokai\Batch\Job\JobExecutionTicker;
@@ -1228,4 +1229,5 @@ yokai_batch:
 ```
 
 A job of yours that stored the root execution while running can call `$ticker->tick($jobExecution)` instead,
-and `$ticker->tick($jobExecution, force: true)` when the execution must be stored anyway.
+and `$ticker->tick($jobExecution, force: true)` when the execution must be stored anyway
+(`force` does not mean that the job ends).

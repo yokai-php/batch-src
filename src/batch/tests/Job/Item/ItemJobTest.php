@@ -570,6 +570,43 @@ final class ItemJobTest extends TestCase
         self::assertSame([6, 10], $storage->getStored());
     }
 
+    public function testStoresTheProgressBetweenTwoItemsRead(): void
+    {
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader(['a', 'b']),
+            new CallbackProcessor(fn(string $item) => new ExpandProcessedItem([$item . 1, $item . 2, $item . 3])),
+            new InMemoryWriter(),
+            new JobExecutionTicker($storage, new SystemClock(), 0),
+        );
+
+        $job->execute(self::execution());
+
+        // "a" fills a batch, "b" fills two: the progress is stored once for each, then after the last batch
+        self::assertSame([2, 6, 6], $storage->getStored());
+    }
+
+    public function testUsesTheIntervalOfTheJobExecuted(): void
+    {
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader([1, 2, 3, 4]),
+            new NullProcessor(),
+            new InMemoryWriter(),
+            new JobExecutionTicker($storage, new SystemClock(), 5, ['child' => 0]),
+        );
+
+        $root = self::execution();
+        $root->addChildExecution($child = $root->createChildExecution('child'));
+        $job->execute($child);
+
+        // The interval of the child applies: the root execution is stored after each batch
+        self::assertSame([null, null, null], $storage->getStored());
+        self::assertSame(4, $child->getSummary()->get('write'));
+    }
+
     public function testDoesNotStoreAfterAFailure(): void
     {
         $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));

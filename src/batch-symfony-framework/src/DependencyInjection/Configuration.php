@@ -477,6 +477,10 @@ final class Configuration implements ConfigurationInterface
                     ->info('Seconds between two stores of the progress of a job, 0 to store it each time.')
                     ->min(0)
                     ->defaultValue(JobExecutionTicker::DEFAULT_INTERVAL)
+                    ->validate()
+                        ->ifTrue($this->isNotFinite(...))
+                        ->thenInvalid('The interval must be a finite number of seconds.')
+                    ->end()
                 ->end()
                 ->arrayNode('jobs')
                     ->info('The interval of some jobs, by job name.')
@@ -484,12 +488,21 @@ final class Configuration implements ConfigurationInterface
                     ->useAttributeAsKey('name')
                     ->floatPrototype()
                         ->min(0)
+                        ->validate()
+                            ->ifTrue($this->isNotFinite(...))
+                            ->thenInvalid('The interval must be a finite number of seconds.')
+                        ->end()
                     ->end()
                 ->end()
             ->end()
         ;
 
         return $node;
+    }
+
+    private function isNotFinite(int|float $interval): bool
+    {
+        return !\is_finite((float)$interval);
     }
 
     /**

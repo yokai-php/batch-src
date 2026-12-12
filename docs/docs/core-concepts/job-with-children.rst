@@ -11,8 +11,11 @@ This is where ``JobWithChildJobs`` special job can be used.
    :language: php
 
 Between two children, the ``JobExecutionTicker`` stores the job execution if its interval has elapsed,
-and it always stores it after the last child,
+and it always stores it after the last child, by forcing a store,
 see :ref:`how often the progress is stored <item-job-progress>`.
+``JobWithChildJobs::withAnonymousChildren()`` builds a ticker with the default interval, on the storage it is given,
+unless you give it yours as its last argument:
+give it the ``JobExecutionTicker`` service with the Symfony bundle, to apply the intervals of your configuration.
 
 .. note::
    As always in our job, this is only a way to achieve this goal.

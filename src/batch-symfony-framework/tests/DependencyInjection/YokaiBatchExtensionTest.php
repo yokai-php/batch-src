@@ -668,6 +668,24 @@ final class YokaiBatchExtensionTest extends TestCase
                 'The value -0.5 is too small for path "yokai_batch.progress.jobs.import". Should be greater than or equal to 0',
             ),
         ];
+        yield 'Progress : infinite interval' => [
+            ['progress' => ['interval' => \INF]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.progress.interval": The interval must be a finite number of seconds.',
+            ),
+        ];
+        yield 'Progress : infinite interval for a job' => [
+            ['progress' => ['jobs' => ['import' => \INF]]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.progress.jobs.import": The interval must be a finite number of seconds.',
+            ),
+        ];
+        yield 'Progress : interval for a job is not a number' => [
+            ['progress' => ['jobs' => ['import' => \NAN]]],
+            new InvalidConfigurationException(
+                'The value NAN is not allowed for path "yokai_batch.progress.jobs.import". Should be a number',
+            ),
+        ];
         yield 'Progress : interval must be a number' => [
             ['progress' => ['interval' => 'often']],
             new InvalidConfigurationException(

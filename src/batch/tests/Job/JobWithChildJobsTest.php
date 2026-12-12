@@ -142,6 +142,30 @@ final class JobWithChildJobsTest extends TestCase
         ];
     }
 
+    public function testUsesTheIntervalOfTheJobExecuted(): void
+    {
+        $ticked = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getJobName());
+        $child = new class implements JobInterface {
+            public function execute(JobExecution $jobExecution): void
+            {
+            }
+        };
+        $job = JobWithChildJobs::withAnonymousChildren(
+            ['import' => $child, 'report' => $child],
+            $this->storage,
+            new SystemClock(),
+            null,
+            new JobExecutionTicker($ticked, new SystemClock(), 5, ['nested' => 0]),
+        );
+
+        $root = JobExecution::createRoot('123', 'root', new InMemoryJobExecutionLogger(new SystemClock()));
+        $root->addChildExecution($nested = $root->createChildExecution('nested'));
+        $job->execute($nested);
+
+        // The interval of the nested job applies: the root execution is stored after each child, and at the end
+        self::assertSame(['root', 'root', 'root'], $ticked->getStored());
+    }
+
     /**
      * @param array<string, JobInterface> $children
      */

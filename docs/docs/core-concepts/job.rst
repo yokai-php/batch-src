@@ -32,6 +32,8 @@ see :ref:`how often the progress is stored <item-job-progress>`.
 
 Call ``tick($jobExecution, force: true)`` to store the job execution anyway, when the job reached a step that must be
 visible.
+``force`` means "store whatever the time elapsed since the last store", it does not mean that the job ends:
+a job can force a store at any step.
 
 What types of job exist?
 ------------------------------------------------------------

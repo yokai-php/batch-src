@@ -42,7 +42,7 @@ final class JobExecutionTicker
      * @param int|float $defaultInterval The interval of the jobs that are not in $intervals, in seconds.
      * @param array<string, int|float> $intervals The interval of some jobs, by job name, in seconds.
      *
-     * @throws InvalidArgumentException If an interval is negative.
+     * @throws InvalidArgumentException If an interval is negative, or not finite.
      */
     public function __construct(
         private readonly JobExecutionStorageInterface $executionStorage,
@@ -50,14 +50,9 @@ final class JobExecutionTicker
         private readonly int|float $defaultInterval = self::DEFAULT_INTERVAL,
         private readonly array $intervals = [],
     ) {
-        foreach (['' => $defaultInterval] + $intervals as $jobName => $interval) {
-            if ($interval < 0) {
-                throw new InvalidArgumentException(\sprintf(
-                    'The interval%s must be positive or 0, got %s.',
-                    $jobName === '' ? '' : \sprintf(' of job "%s"', $jobName),
-                    $interval,
-                ));
-            }
+        self::checkInterval($defaultInterval, 'The interval');
+        foreach ($intervals as $jobName => $interval) {
+            self::checkInterval($interval, \sprintf('The interval of job "%s"', $jobName));
         }
 
         $this->lastStored = new WeakMap();
@@ -66,8 +61,11 @@ final class JobExecutionTicker
     /**
      * Store the root execution of this execution, if the interval of the job has elapsed since it was last stored.
      * The time is counted from the start of the root execution, until this service stores it for the first time.
+     * If the clock went back in time since then, the root execution is stored, and the time is counted from now.
      *
-     * @param bool $force Store the root execution anyway, for instance after the last batch of items.
+     * @param bool $force Store the root execution, whatever the time elapsed since it was last stored.
+     *                    It does not mean that the job ends: a job can force a store at any step that must be visible,
+     *                    and the {@see ItemJob} forces one after its last batch.
      */
     public function tick(JobExecution $execution, bool $force = false): void
     {
@@ -76,7 +74,8 @@ final class JobExecutionTicker
         $startTime = $rootExecution->getStartTime();
         $lastStored = $this->lastStored[$rootExecution] ??= $startTime !== null ? $this->timestamp($startTime) : $now;
 
-        if (!$force && $now - $lastStored < $this->getInterval($execution)) {
+        $elapsed = $now - $lastStored;
+        if (!$force && $elapsed >= 0 && $elapsed < $this->getInterval($execution)) {
             return;
         }
 
@@ -99,6 +98,18 @@ final class JobExecutionTicker
         } while (null !== $current = $current->getParentExecution());
 
         return $this->defaultInterval;
+    }
+
+    /**
+     * @throws InvalidArgumentException If the interval is negative, or not finite.
+     */
+    private static function checkInterval(int|float $interval, string $subject): void
+    {
+        if (!\is_finite((float)$interval) || $interval < 0) {
+            throw new InvalidArgumentException(
+                \sprintf('%s must be a finite number of seconds, positive or 0, got %s.', $subject, $interval),
+            );
+        }
     }
 
     private function timestamp(DateTimeInterface $date): float
