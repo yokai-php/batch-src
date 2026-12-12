@@ -11,6 +11,7 @@ use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Storage\ConditionalJobExecutionStorageInterface;
 use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
@@ -26,7 +27,8 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
  */
 final class InMemoryJobExecutionStorage implements
     QueryableJobExecutionStorageInterface,
-    StoppableJobExecutionStorageInterface
+    StoppableJobExecutionStorageInterface,
+    ConditionalJobExecutionStorageInterface
 {
     /**
      * @var array<string, JobExecution>
@@ -58,6 +60,22 @@ final class InMemoryJobExecutionStorage implements
         }
 
         $this->executions[$key] = $execution;
+    }
+
+    /**
+     * The execution is stored if the one stored is running, or if it is the very instance stored:
+     * as the job runs this instance, nothing else can have changed it.
+     */
+    public function storeIfRunning(JobExecution $execution): bool
+    {
+        $stored = $this->executions[self::buildKeyFrom($execution)] ?? null;
+        if ($stored === null || ($stored !== $execution && $stored->getStatus() !== BatchStatus::Running)) {
+            return false;
+        }
+
+        $this->store($execution);
+
+        return true;
     }
 
     public function remove(JobExecution $execution): void
@@ -218,7 +236,11 @@ final class InMemoryJobExecutionStorage implements
             default => null,
         };
         if ($order !== null) {
-            \usort($executions, $order);
+            // Executions with the same date are in a stable order, so that the pages neither repeat nor skip one
+            \usort(
+                $executions,
+                fn(JobExecution $a, JobExecution $b): int => $order($a, $b) ?: $a->getId() <=> $b->getId()
+            );
         }
 
         if ($ignoreLimit) {

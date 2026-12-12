@@ -37,7 +37,10 @@ Depending on which storage you decided to use, you may also be able to:
   `QueryableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/QueryableJobExecutionStorageInterface.php>`__;
 * stop a running job execution, if your storage implements
   `StoppableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/StoppableJobExecutionStorageInterface.php>`__,
-  see :doc:`/core-concepts/stopping-a-job`.
+  see :doc:`/core-concepts/stopping-a-job`;
+* store a job execution only if the one stored is still running, if your storage implements
+  `ConditionalJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/ConditionalJobExecutionStorageInterface.php>`__,
+  see :doc:`/core-concepts/dead-process`.
 
 A job execution that has ended is never stored back as pending or running:
 the built-in storages throw a ``JobExecutionAlreadyFinishedException`` instead,
@@ -102,6 +105,7 @@ How do I sort and paginate the result?
 ``sort()`` accepts one of the cases of the
 `SortDirection <https://github.com/yokai-php/batch/tree/1.x/src/Storage/SortDirection.php>`__ enum:
 ``StartAsc``, ``StartDesc``, ``EndAsc`` or ``EndDesc``.
+The built-in storages sort executions with the same date by id, so that pages neither repeat nor skip one.
 Without it, the order of the result is not defined.
 
 ``limit(int $limit, int $offset)`` selects a page of the result.

@@ -10,9 +10,11 @@ use PHPUnit\Framework\Assert;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
+use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Storage\ConditionalJobExecutionStorageInterface;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\QueryBuilder;
@@ -150,6 +152,45 @@ trait JobExecutionStorageTestTrait
     }
 
     /**
+     * The contract of a {@see ConditionalJobExecutionStorageInterface}, checked on an empty storage:
+     * call it from a test of your storage.
+     * It stores job executions of the given job, with "running", "pending" and "ended" ids.
+     */
+    private static function assertStoresIfRunning(
+        ConditionalJobExecutionStorageInterface $storage,
+        DateTimeImmutable $requestedAt,
+        string $jobName = 'conditional',
+    ): void {
+        $storage->store(self::stoppableExecution($jobName, 'running', BatchStatus::Running));
+        $storage->store(self::stoppableExecution($jobName, 'pending', BatchStatus::Pending));
+        $storage->store(self::stoppableExecution($jobName, 'ended', BatchStatus::Completed));
+        if ($storage instanceof StoppableJobExecutionStorageInterface) {
+            $storage->requestStop($jobName, 'running', $requestedAt);
+        }
+
+        // Another process marks them as failed, with a copy read before
+        foreach (['running' => true, 'pending' => false, 'ended' => false, 'not_stored' => false] as $id => $stored) {
+            $failed = self::stoppableExecution($jobName, $id, BatchStatus::Failed);
+            Assert::assertSame($stored, $storage->storeIfRunning($failed), 'Stored only if running: ' . $id);
+        }
+
+        Assert::assertSame(BatchStatus::Failed, $storage->retrieve($jobName, 'running')->getStatus());
+        Assert::assertSame(BatchStatus::Pending, $storage->retrieve($jobName, 'pending')->getStatus());
+        Assert::assertSame(BatchStatus::Completed, $storage->retrieve($jobName, 'ended')->getStatus());
+        if ($storage instanceof StoppableJobExecutionStorageInterface) {
+            Assert::assertTrue($storage->isStopRequested($jobName, 'running'), 'The stop request is kept');
+        }
+
+        $exception = null;
+
+        try {
+            $storage->retrieve($jobName, 'not_stored');
+        } catch (JobExecutionNotFoundException $exception) {
+        }
+        Assert::assertNotNull($exception, 'An execution that is not stored is not stored either');
+    }
+
+    /**
      * The contract of the heartbeat criterion of a {@see QueryableJobExecutionStorageInterface}, checked on a storage
      * that has no execution of the given job: call it from a test of your storage, with a date without fraction
      * of second. It stores job executions of the given job, with "beating", "started" and "pending" ids:
@@ -190,6 +231,34 @@ trait JobExecutionStorageTestTrait
             $storage->retrieve($jobName, 'beating')->getHeartbeatAt()?->format('Y-m-d H:i:s'),
             'The heartbeat is stored',
         );
+    }
+
+    /**
+     * The contract of the sort of a {@see QueryableJobExecutionStorageInterface}, checked on a storage that has
+     * no execution of the given job: call it from a test of your storage.
+     * Executions that start at the same date come by id, in both directions, so that pages neither repeat nor skip one.
+     */
+    private static function assertSortsSameDatesById(
+        QueryableJobExecutionStorageInterface $storage,
+        DateTimeImmutable $date,
+        string $jobName = 'same_date',
+    ): void {
+        foreach (['b', 'c', 'a'] as $id) {
+            $execution = self::stoppableExecution($jobName, $id, BatchStatus::Running);
+            $execution->setStartTime($date);
+            $storage->store($execution);
+        }
+
+        foreach ([SortDirection::StartAsc, SortDirection::StartDesc] as $sort) {
+            $pages = [];
+            foreach ([0, 1, 2] as $offset) {
+                $query = (new QueryBuilder())->jobs([$jobName])->sort($sort)->limit(1, $offset)->getQuery();
+                foreach ($storage->query($query) as $execution) {
+                    $pages[] = $execution->getId();
+                }
+            }
+            Assert::assertSame(['a', 'b', 'c'], $pages, 'Same dates are sorted by id: ' . $sort->name);
+        }
     }
 
     private static function stoppableExecution(string $jobName, string $id, BatchStatus $status): JobExecution

@@ -29,6 +29,7 @@ use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Storage\ConditionalJobExecutionStorageInterface;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
@@ -48,6 +49,7 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
  * never writes: the process that runs the job cannot remove a request written meanwhile by another process.
  * A job execution that is pending or running is stored only if the one stored is pending or running too,
  * decided in the UPDATE statement: an execution that has ended in another process is never stored back as running.
+ * {@see DoctrineDBALJobExecutionStorage::storeIfRunning()} decides the same way.
  *
  * @phpstan-import-type RowData from JobExecutionRowNormalizer
  * @phpstan-import-type OverviewRowData from JobExecutionRowNormalizer
@@ -55,7 +57,8 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 final class DoctrineDBALJobExecutionStorage implements
     QueryableJobExecutionStorageInterface,
     SetupableJobExecutionStorageInterface,
-    StoppableJobExecutionStorageInterface
+    StoppableJobExecutionStorageInterface,
+    ConditionalJobExecutionStorageInterface
 {
     private const DEFAULT_OPTIONS = [
         'table' => 'yokai_batch_job_execution',
@@ -148,6 +151,15 @@ final class DoctrineDBALJobExecutionStorage implements
         } catch (JobExecutionAlreadyFinishedException $exception) {
             throw $exception;
         } catch (RuntimeException|DBALException $exception) {
+            throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
+        }
+    }
+
+    public function storeIfRunning(JobExecution $execution): bool
+    {
+        try {
+            return $this->updateWhereStatus($this->toRow($execution), [BatchStatus::Running]) > 0;
+        } catch (DBALException $exception) {
             throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
         }
     }
@@ -475,21 +487,7 @@ final class DoctrineDBALJobExecutionStorage implements
      */
     private function updateUnlessFinished(JobExecution $execution, array $data): void
     {
-        $qb = $this->connection->createQueryBuilder();
-        $qb->update($this->table);
-        foreach (\array_keys($data) as $column) {
-            $qb->set($column, ':' . $column);
-        }
-        $qb->where($qb->expr()->eq('job_name', ':job_name'))
-            ->andWhere($qb->expr()->eq('id', ':id'))
-            ->andWhere($qb->expr()->in('status', ':unfinished'));
-
-        $updated = $this->connection->executeStatement(
-            $qb->getSQL(),
-            $data + ['unfinished' => [BatchStatus::Pending->value, BatchStatus::Running->value]],
-            $this->types() + ['unfinished' => ArrayParameterType::INTEGER],
-        );
-        if ($updated > 0) {
+        if ($this->updateWhereStatus($data, [BatchStatus::Pending, BatchStatus::Running]) > 0) {
             return;
         }
 
@@ -501,6 +499,34 @@ final class DoctrineDBALJobExecutionStorage implements
         if ($status->isFinished()) {
             throw new JobExecutionAlreadyFinishedException($execution->getJobName(), $execution->getId(), $status);
         }
+    }
+
+    /**
+     * Update the row of an execution, only if its status stored is one of these, in the same statement.
+     *
+     * @param array<string, mixed> $data
+     * @param list<BatchStatus>    $statuses
+     *
+     * @return int The number of rows changed: some platforms, as MySQL, do not count a row left as it was.
+     *
+     * @throws DBALException
+     */
+    private function updateWhereStatus(array $data, array $statuses): int
+    {
+        $qb = $this->connection->createQueryBuilder();
+        $qb->update($this->table);
+        foreach (\array_keys($data) as $column) {
+            $qb->set($column, ':' . $column);
+        }
+        $qb->where($qb->expr()->eq('job_name', ':job_name'))
+            ->andWhere($qb->expr()->eq('id', ':id'))
+            ->andWhere($qb->expr()->in('status', ':expected_statuses'));
+
+        return (int)$this->connection->executeStatement(
+            $qb->getSQL(),
+            $data + ['expected_statuses' => \array_map(fn(BatchStatus $status) => $status->value, $statuses)],
+            $this->types() + ['expected_statuses' => ArrayParameterType::INTEGER],
+        );
     }
 
     /**
@@ -610,6 +636,10 @@ final class DoctrineDBALJobExecutionStorage implements
             SortDirection::EndDesc   => $qb->orderBy('end_time', 'desc'),
             default => null,
         };
+        if ($query->sort() !== null) {
+            // Executions with the same date are in a stable order, so that the pages neither repeat nor skip one
+            $qb->addOrderBy('id', 'asc');
+        }
 
         $qb->setMaxResults($query->limit());
         $qb->setFirstResult($query->offset());

@@ -13,6 +13,7 @@ use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Job\FailStaleJobExecutionsJob;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
+use Yokai\Batch\Storage\ConditionalJobExecutionStorageInterface;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Test\Clock\FrozenClock;
@@ -68,7 +69,7 @@ final class FailStaleJobExecutionsJobTest extends TestCase
             . '{"job":"import","id":"1","lastSignOfLife":"2026-12-12T10:59:59+00:00"}',
             $execution->getLogger()->getLogsContent(),
         );
-        self::assertStringContainsString('ERROR: ' . $message, $stale->getLogger()->getLogsContent());
+        self::assertStringNotContainsString($message, $stale->getLogger()->getLogsContent(), 'Maybe not stored');
     }
 
     public function testTheStartTimeIsTheFirstSignOfLife(): void
@@ -273,6 +274,77 @@ final class FailStaleJobExecutionsJobTest extends TestCase
         self::assertSame(['checked' => 2, 'failed' => 1], $execution->getSummary()->all());
     }
 
+    public function testLeavesAJobExecutionThatItsProcessEndsMeanwhile(): void
+    {
+        $this->running('import', 'ending', heartbeat: '10:00:00');
+        // The process ends its job execution right after the job read it: it was alive after all
+        $storage = new class($this->storage, $this->clock) implements
+            QueryableJobExecutionStorageInterface,
+            ConditionalJobExecutionStorageInterface {
+            public function __construct(
+                private InMemoryJobExecutionStorage $storage,
+                private FrozenClock $clock,
+            ) {
+            }
+
+            public function store(JobExecution $execution): void
+            {
+                $this->storage->store($execution);
+            }
+
+            public function storeIfRunning(JobExecution $execution): bool
+            {
+                return $this->storage->storeIfRunning($execution);
+            }
+
+            public function remove(JobExecution $execution): void
+            {
+                $this->storage->remove($execution);
+            }
+
+            public function retrieve(string $jobName, string $executionId): JobExecution
+            {
+                $logger = new InMemoryJobExecutionLogger($this->clock);
+                $read = JobExecution::createRoot($executionId, $jobName, $logger, BatchStatus::Running);
+                $read->setStartTime(new DateTimeImmutable('2026-12-12 08:00:00+00:00'));
+                $read->setHeartbeatAt(new DateTimeImmutable('2026-12-12 10:00:00+00:00'));
+                $this->storage->store(
+                    JobExecution::createRoot($executionId, $jobName, $logger, BatchStatus::Completed)
+                );
+
+                return $read;
+            }
+
+            public function list(string $jobName): iterable
+            {
+                return $this->storage->list($jobName);
+            }
+
+            public function query(Query $query): iterable
+            {
+                return $this->storage->query($query);
+            }
+
+            public function count(Query $query): int
+            {
+                return $this->storage->count($query);
+            }
+
+            public function purge(Query $query): void
+            {
+                $this->storage->purge($query);
+            }
+        };
+
+        $execution = $this->execute(new FailStaleJobExecutionsJob($storage, $this->clock));
+
+        $stored = $this->storage->retrieve('import', 'ending');
+        self::assertSame(BatchStatus::Completed, $stored->getStatus());
+        self::assertSame([], $stored->getFailures());
+        self::assertSame(['checked' => 1, 'failed' => 0], $execution->getSummary()->all());
+        self::assertStringNotContainsString('WARNING', $execution->getLogger()->getLogsContent());
+    }
+
     #[DataProvider('invalidThresholds')]
     public function testInvalidThreshold(string $default, array $thresholds, string $message): void
     {
@@ -308,6 +380,11 @@ final class FailStaleJobExecutionsJobTest extends TestCase
             '1 day -1 hour',
             [],
             'The threshold must be a positive relative duration, like "2 hours", got "1 day -1 hour".',
+        ];
+        yield 'Weekdays, that cannot be subtracted' => [
+            '1 day +2 weekdays',
+            [],
+            'The threshold must be a positive relative duration, like "2 hours", got "1 day +2 weekdays".',
         ];
         yield 'Per job' => [
             '1 hour',

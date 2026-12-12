@@ -401,6 +401,32 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertEndedExecutionsAreNotReopened($storage);
     }
 
+    public function testStoresIfRunning(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertStoresIfRunning($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testStoreIfRunningFailing(): void
+    {
+        $this->expectException(CannotStoreJobExecutionException::class);
+
+        /** not calling {@see DoctrineDBALJobExecutionStorage::setup} will cause table to not exists */
+        $this->createStorage()->storeIfRunning(
+            JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Failed),
+        );
+    }
+
+    public function testSortsSameDatesById(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertSortsSameDatesById($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
     public function testQueriesByHeartbeat(): void
     {
         $storage = $this->createStorage();
@@ -723,8 +749,9 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
             [
                 ['import', '456'],
                 ['export', '123'],
-                ['import', '987'],
+                // Both are not ended: the id decides
                 ['import', '789'],
+                ['import', '987'],
             ],
         ];
         yield 'Filter start time lower boundary' => [

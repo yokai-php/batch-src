@@ -717,6 +717,12 @@ final class YokaiBatchExtensionTest extends TestCase
                 'Invalid configuration for path "yokai_batch.stale_executions.jobs.import": The threshold must be a positive relative duration, like "2 hours", got "1 hour ago".',
             ),
         ];
+        yield 'Stale executions : weekdays cannot be subtracted' => [
+            ['stale_executions' => ['default_threshold' => '1 week 2 weekdays']],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.stale_executions.default_threshold": The threshold must be a positive relative duration, like "2 hours", got "1 week 2 weekdays".',
+            ),
+        ];
         yield 'Stale executions : threshold must be a string' => [
             ['stale_executions' => ['jobs' => ['import' => 3600]]],
             new InvalidConfigurationException(

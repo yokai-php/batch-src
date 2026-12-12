@@ -434,9 +434,25 @@ final class InMemoryJobExecutionStorageTest extends TestCase
         self::assertEndedExecutionsAreNotReopened(new InMemoryJobExecutionStorage());
     }
 
+    public function testStoresIfRunning(): void
+    {
+        self::assertStoresIfRunning(new InMemoryJobExecutionStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testSortsSameDatesById(): void
+    {
+        self::assertSortsSameDatesById(
+            new InMemoryJobExecutionStorage(),
+            new \DateTimeImmutable('2026-12-12 10:00:00')
+        );
+    }
+
     public function testQueriesByHeartbeat(): void
     {
-        self::assertQueriesByHeartbeat(new InMemoryJobExecutionStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+        self::assertQueriesByHeartbeat(
+            new InMemoryJobExecutionStorage(),
+            new \DateTimeImmutable('2026-12-12 10:00:00')
+        );
     }
 
     public function testRequestStopOnTheExecutionThatRuns(): void

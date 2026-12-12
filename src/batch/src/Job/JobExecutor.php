@@ -134,6 +134,7 @@ final readonly class JobExecutor
      * The root execution has ended in the storage, in another process: failed as its process seemed dead,
      * or stopped before it started. This execution ends as it was stored, and is not stored again,
      * so that what the other process wrote is kept, a failure for instance.
+     * Unless it was stopped, the root execution gets the exception as a failure, in memory, for its caller.
      * A child execution lets the exception through: its parent job stops, then the job executor of the root.
      *
      * @throws JobExecutionAlreadyFinishedException If the execution is a child execution.
@@ -149,6 +150,11 @@ final readonly class JobExecutor
 
         if ($jobExecution->getParentExecution() !== null) {
             throw $exception;
+        }
+
+        if ($exception->getStatus() !== BatchStatus::Stopped) {
+            // The cause, for the caller, as the console command that runs the job: in memory only, it is not stored
+            $jobExecution->addFailureException($exception, log: false);
         }
     }
 

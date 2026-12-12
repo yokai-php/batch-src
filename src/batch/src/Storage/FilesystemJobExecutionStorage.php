@@ -41,6 +41,7 @@ use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
  * A stop request is kept in the file of the execution: {@see FilesystemJobExecutionStorage::store()} reads the file
  * before writing it, to keep a request written meanwhile by another process,
  * and to never store back as pending or running an execution that has ended in the file.
+ * {@see FilesystemJobExecutionStorage::storeIfRunning()} decides from the same read.
  * Both read and write the file while they hold an exclusive lock (flock) on a ".lock" file, one per job directory,
  * so that one never writes over what the other has just written.
  * A filesystem that does not support locks (some network filesystems) leaves this race open:
@@ -51,7 +52,8 @@ use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
  */
 final readonly class FilesystemJobExecutionStorage implements
     QueryableJobExecutionStorageInterface,
-    StoppableJobExecutionStorageInterface
+    StoppableJobExecutionStorageInterface,
+    ConditionalJobExecutionStorageInterface
 {
     public function __construct(
         private JobExecutionSerializerInterface $serializer,
@@ -70,6 +72,22 @@ final readonly class FilesystemJobExecutionStorage implements
             });
         } catch (JobExecutionAlreadyFinishedException $exception) {
             throw $exception;
+        } catch (Throwable $exception) {
+            throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
+        }
+    }
+
+    public function storeIfRunning(JobExecution $execution): bool
+    {
+        try {
+            return $this->locked($execution->getJobName(), function () use ($execution): bool {
+                if (!$this->mergeStored($execution, ifRunning: true)) {
+                    return false;
+                }
+                $this->executionToFile($execution);
+
+                return true;
+            });
         } catch (Throwable $exception) {
             throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
         }
@@ -211,7 +229,12 @@ final readonly class FilesystemJobExecutionStorage implements
         };
 
         if ($order) {
-            \uasort($overviews, $order);
+            // Executions with the same date are in a stable order, so that the pages neither repeat nor skip one
+            \uasort(
+                $overviews,
+                fn(JobExecutionOverview $left, JobExecutionOverview $right): int => $order($left, $right)
+                    ?: $left->getId() <=> $right->getId(),
+            );
         }
 
         return \array_slice($overviews, $query->offset(), $query->limit(), true);
@@ -347,25 +370,32 @@ final readonly class FilesystemJobExecutionStorage implements
     }
 
     /**
-     * The process that runs a job stores the execution it has in memory, read against the file, in one read:
+     * The execution is read against the file, in one read, before it is written:
      * - an execution that has ended in the file, in another process, is not stored back as pending or running;
-     * - a stop request written meanwhile in the file, by another process, is put in the execution, to be kept.
+     * - a stop request written meanwhile in the file, by another process, is put in the execution, to be kept;
+     * - with $ifRunning, the execution is to be written only if the one in the file is running.
+     *
+     * @return bool Whether the execution is to be written.
      *
      * @throws JobExecutionAlreadyFinishedException If the execution is pending or running, and has ended in the file.
      */
-    private function mergeStored(JobExecution $execution): void
+    private function mergeStored(JobExecution $execution, bool $ifRunning = false): bool
     {
         $unfinished = !$execution->getStatus()->isFinished();
         $path = $this->buildFilePath($execution->getJobName(), $execution->getId());
-        if ((!$unfinished && $execution->isStopRequested()) || !\file_exists($path)) {
-            return;
+        if (!$ifRunning && !$unfinished && $execution->isStopRequested()) {
+            return true;
         }
 
         try {
-            $stored = $this->fileToExecution($path);
+            $stored = \file_exists($path) ? $this->fileToExecution($path) : null;
         } catch (Throwable) {
-            // A file that cannot be read is replaced, as it always was
-            return;
+            // A file that cannot be read is replaced, as it always was, but it is not known to be running
+            return !$ifRunning;
+        }
+
+        if ($stored === null || ($ifRunning && $stored->getStatus() !== BatchStatus::Running)) {
+            return !$ifRunning;
         }
 
         if ($unfinished && $stored->getStatus()->isFinished()) {
@@ -379,6 +409,8 @@ final readonly class FilesystemJobExecutionStorage implements
         if (!$execution->isStopRequested()) {
             $execution->setStopRequestedAt($stored->getStopRequestedAt());
         }
+
+        return true;
     }
 
     private function executionToFile(JobExecution $execution): void

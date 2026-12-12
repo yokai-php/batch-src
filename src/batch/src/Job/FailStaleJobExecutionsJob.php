@@ -10,10 +10,12 @@ use DateTimeInterface;
 use Psr\Clock\ClockInterface;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\DefaultTimezone;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Storage\ConditionalJobExecutionStorageInterface;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
@@ -32,6 +34,9 @@ use Yokai\Batch\Storage\SortDirection;
  * a job that never calls the ticker, or that waits a long time in a single call, needs a long one.
  * The threshold of a job is the one of the child execution that is running, if it has one,
  * or of its closest parent with a threshold, or the default one: as for the interval of the ticker.
+ *
+ * The job execution is stored only if it is still running, when the storage can decide it in the same operation
+ * as the write ({@see ConditionalJobExecutionStorageInterface}): a process that ended it meanwhile was alive.
  *
  * Run this job periodically, with a crontab or a scheduler for instance.
  * Its summary tells how many job executions were "checked", silent for longer than the shortest threshold,
@@ -107,13 +112,25 @@ final readonly class FailStaleJobExecutionsJob implements JobInterface
     }
 
     /**
-     * Whether the interval goes forward: no part goes back, and one part at least goes forward.
+     * Whether the interval goes forward: no part goes back, one part at least goes forward,
+     * and it can be subtracted from a date, as the job does.
      */
     private static function isPositive(DateInterval $interval): bool
     {
         $parts = [$interval->y, $interval->m, $interval->d, $interval->h, $interval->i, $interval->s, $interval->f];
+        if ($interval->invert !== 0 || \min($parts) < 0 || \max($parts) === 0) {
+            return false;
+        }
 
-        return $interval->invert === 0 && \min($parts) >= 0 && \max($parts) > 0;
+        // Some intervals cannot be subtracted, those with weekdays for instance:
+        // since PHP 8.3, it throws, before it warns and leaves the date unchanged
+        $now = (new SystemClock())->now();
+
+        try {
+            return @$now->sub($interval) < $now;
+        } catch (\Exception) {
+            return false;
+        }
     }
 
     public function execute(JobExecution $jobExecution): void
@@ -146,13 +163,36 @@ final readonly class FailStaleJobExecutionsJob implements JobInterface
             }
 
             $this->fail($execution, $lastSignOfLife, $now);
-            $this->storage->store($execution);
+            if (!$this->store($execution)) {
+                // Its process ended it meanwhile: it was alive after all
+                continue;
+            }
+
             $summary->increment('failed');
             $jobExecution->getLogger()->warning(
                 'Job execution failed, its process has stopped sending signs of life',
                 ['job' => $jobName, 'id' => $id, 'lastSignOfLife' => $lastSignOfLife->format(DateTimeInterface::ATOM)],
             );
         }
+    }
+
+    /**
+     * Store the failed execution, only if it is still running in the storage, when the storage can decide it
+     * in the same operation as the write ({@see ConditionalJobExecutionStorageInterface}).
+     * With another storage, a process that ends its job execution between the read and the write of this job
+     * sees it replaced by the failed one.
+     *
+     * @return bool Whether the execution was stored.
+     */
+    private function store(JobExecution $execution): bool
+    {
+        if ($this->storage instanceof ConditionalJobExecutionStorageInterface) {
+            return $this->storage->storeIfRunning($execution);
+        }
+
+        $this->storage->store($execution);
+
+        return true;
     }
 
     /**
@@ -240,6 +280,8 @@ final readonly class FailStaleJobExecutionsJob implements JobInterface
                 0,
                 ['{date}' => $lastSignOfLife->format(DateTimeInterface::ATOM)],
             ),
+            // Not in its logs: it may not be stored, if its process ended it meanwhile
+            log: false,
         );
         $execution->setStatus(BatchStatus::Failed);
         if ($execution->getEndTime() === null) {

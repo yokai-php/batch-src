@@ -739,6 +739,16 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         self::assertEndedExecutionsAreNotReopened($this->createJsonStorage());
     }
 
+    public function testStoresIfRunning(): void
+    {
+        self::assertStoresIfRunning($this->createJsonStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testSortsSameDatesById(): void
+    {
+        self::assertSortsSameDatesById($this->createJsonStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
     public function testQueriesByHeartbeat(): void
     {
         self::assertQueriesByHeartbeat($this->createJsonStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
@@ -846,6 +856,38 @@ final class FilesystemJobExecutionStorageTest extends TestCase
             \scandir(self::STORAGE_DIR . '/stop') ?: [],
             fn(string $file) => \str_starts_with($file, 'unreadable'),
         )));
+    }
+
+    public function testStoreIfRunningLeavesAFileThatCannotBeRead(): void
+    {
+        $storage = $this->createJsonStorage();
+        \file_put_contents(self::STORAGE_DIR . '/stop/unreadable_running.json', 'not JSON');
+
+        $failed = JobExecution::createRoot('unreadable_running', 'stop', new NullJobExecutionLogger());
+        $failed->setStatus(BatchStatus::Failed);
+
+        // It is not known to be running
+        self::assertFalse($storage->storeIfRunning($failed));
+        self::assertSame('not JSON', \file_get_contents(self::STORAGE_DIR . '/stop/unreadable_running.json'));
+    }
+
+    public function testStoreIfRunningFailing(): void
+    {
+        $this->expectException(CannotStoreJobExecutionException::class);
+
+        \file_put_contents(self::STORAGE_DIR . '/stop/failing.txt', 'serialized running job execution');
+        $serializer = $this->createSerializerMock();
+        $serializer->expects(self::once())
+            ->method('unserialize')
+            ->willReturn(
+                JobExecution::createRoot('failing', 'stop', new NullJobExecutionLogger(), BatchStatus::Running)
+            );
+        $serializer->expects(self::once())
+            ->method('serialize')
+            ->willThrowException(new RuntimeException('Cannot serialize'));
+
+        $failed = JobExecution::createRoot('failing', 'stop', new NullJobExecutionLogger(), BatchStatus::Failed);
+        $this->createStorage(self::STORAGE_DIR, $serializer)->storeIfRunning($failed);
     }
 
     public function testRequestStopNotStored(): void

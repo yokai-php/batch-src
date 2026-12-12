@@ -46,6 +46,7 @@ The job takes a default threshold, 1 hour unless you give another one,
 and the threshold of some jobs, by job name.
 A threshold is a relative duration, as understood by ``DateInterval::createFromDateString()``:
 ``"90 minutes"``, ``"3 hours"`` or ``"1 day"`` for instance.
+A duration that goes back, or that cannot be subtracted from a date, as ``"2 weekdays"``, is refused.
 
 .. literalinclude:: dead-process/fail-stale.php
    :language: php
@@ -83,6 +84,12 @@ it throws a ``JobExecutionAlreadyFinishedException``.
 The job stops, releasing what it holds as after an error, and the job execution stored is left as it is:
 ``Failed``, with the failure that explains why.
 The logs of the process say "Job execution has ended in another process, it is not stored".
+The job execution in memory gets the ``JobExecutionAlreadyFinishedException`` as a failure, not stored,
+so that the ``yokai:batch:run`` command, for instance, tells why it stopped.
+
+A job that does not call the ticker until its end is not told: when it ends,
+the ``JobExecutor`` stores its job execution, ended too, over the failed one,
+``Completed`` for instance, and the failure is lost.
 
 The same happens to a job execution stopped while a worker was starting it,
 see :doc:`how do I stop a running job? </core-concepts/stopping-a-job>`.
@@ -94,20 +101,26 @@ The job needs a ``QueryableJobExecutionStorageInterface``:
 it queries the running job executions whose last sign of life is older than the shortest threshold,
 with the ``heartbeat`` criterion of the ``QueryBuilder``,
 then reads each of them again before failing it, as it may have progressed meanwhile.
+The process may still end its job execution between this read and the write of the failed one:
+with a ``ConditionalJobExecutionStorageInterface``, the job stores the failed job execution
+only if the one stored is still running, in the same operation, and leaves it as it is otherwise.
+With another storage, the failed job execution replaces the one that has just ended.
 
 The ``FilesystemJobExecutionStorage``, the ``DoctrineDBALJobExecutionStorage``,
 and the ``InMemoryJobExecutionStorage`` of your tests handle this criterion,
-and never store back as running a job execution that has ended:
+never store back as running a job execution that has ended,
+and implement the ``ConditionalJobExecutionStorageInterface``:
 
 * The DBAL storage keeps the sign of life in the ``heartbeat_at`` column.
   It updates the row of a running job execution only if the status stored is pending or running too,
-  in the same statement.
+  and the row of a failed one only if the status stored is running, in the same statement.
 * The filesystem storage reads the file before writing it, while holding the lock of the job directory.
 
 With the Symfony bundle, the job and the command are not registered when the storage cannot be queried.
 To use the job with a storage of yours, handle the ``heartbeat`` criterion in its queries:
 the heartbeat of the job execution, or its start time when it has none.
-Call ``assertQueriesByHeartbeat($storage, $date)`` and ``assertEndedExecutionsAreNotReopened($storage)``,
+Call ``assertQueriesByHeartbeat($storage, $date)``, ``assertEndedExecutionsAreNotReopened($storage)``
+and, if it implements the ``ConditionalJobExecutionStorageInterface``, ``assertStoresIfRunning($storage, $date)``,
 from the ``Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait``, in a test of your storage,
 to check that it keeps this contract.
 
