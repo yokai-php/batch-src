@@ -11,6 +11,11 @@ final class FilesystemException extends RuntimeException
         return new self(\sprintf('Cannot create dir "%s".', $path));
     }
 
+    public static function cannotWriteDir(string $path): self
+    {
+        return new self(\sprintf('Cannot write to dir "%s".', $path));
+    }
+
     public static function cannotReadFile(string $path): self
     {
         return new self(\sprintf('Cannot read "%s" file content.', $path));
