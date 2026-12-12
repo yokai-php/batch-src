@@ -81,7 +81,8 @@ final readonly class TieredWarningPolicy implements WarningPolicyInterface
     }
 
     /**
-     * Keep every warning and every trace in full, as before 1.0.
+     * Keep every warning and every trace in full, close to what was kept before 1.0:
+     * objects and resources of the context are still replaced by their representation.
      * The memory used by warnings is not bounded anymore: use it only for jobs with few warnings.
      */
     public static function unbounded(): self

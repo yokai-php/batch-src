@@ -633,6 +633,12 @@ final class YokaiBatchExtensionTest extends TestCase
                 'Invalid configuration for path "yokai_batch.warnings": Configure either a "service", or "thresholds" and "traces".',
             ),
         ];
+        yield 'Warnings : only thresholds for a job, with a global service' => [
+            ['warnings' => ['service' => 'app.policy', 'jobs' => ['import' => ['thresholds' => [10 => 'full']]]]],
+            new LogicException(
+                'Cannot configure the warnings of job "import": with a global "service", configure a "service", or both "thresholds" and "traces" for this job.',
+            ),
+        ];
         yield 'Warnings : service and traces for a job' => [
             ['warnings' => ['jobs' => ['import' => ['service' => 'app.policy', 'traces' => [10 => 'full']]]]],
             new InvalidConfigurationException(
@@ -854,10 +860,10 @@ final class YokaiBatchExtensionTest extends TestCase
     #[DataProvider('warnings')]
     public function testWarnings(array $config, \Closure $assertDefault, array $assertPerJob): void
     {
-        $container = $this->createContainer(
-            $config,
-            fn(ContainerBuilder $container) => $container->register('app.policy')
-        );
+        $container = $this->createContainer($config, function (ContainerBuilder $container): void {
+            $container->register('app.policy');
+            $container->register('app.other_policy');
+        });
 
         $factory = $container->getDefinition(JobExecutionFactory::class);
         $assertDefault($factory->getArgument('$warningPolicy'));
@@ -926,6 +932,24 @@ final class YokaiBatchExtensionTest extends TestCase
                 'export_orders' => $tiered([20 => Detail::None], TieredWarningPolicy::DEFAULT_TRACES),
                 'import.users' => $service('app.policy'),
                 'import.inherit' => $tiered([10 => Detail::Full], TieredWarningPolicy::DEFAULT_TRACES),
+            ],
+        ];
+        yield 'Per job, with a global service' => [
+            [
+                'warnings' => [
+                    'service' => 'app.policy',
+                    'jobs' => [
+                        'import.inherit' => [],
+                        'import.products' => ['thresholds' => [10 => 'full'], 'traces' => [1 => 'full']],
+                        'import.users' => ['service' => 'app.other_policy'],
+                    ],
+                ],
+            ],
+            $service('app.policy'),
+            [
+                'import.inherit' => $service('app.policy'),
+                'import.products' => $tiered([10 => Detail::Full], [1 => Detail::Full]),
+                'import.users' => $service('app.other_policy'),
             ],
         ];
     }

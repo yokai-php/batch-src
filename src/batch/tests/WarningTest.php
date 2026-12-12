@@ -74,6 +74,8 @@ final class WarningTest extends TestCase
                 'itemIndex' => 3,
                 'item' => new ArrayObject(),
                 'row' => ['SKU-001', 'invalid'],
+                'message' => \str_repeat('x', 2000),
+                'invalid' => "caf\xE9",
                 'trace' => \str_repeat('#0 frame' . "\n", 1000),
                 'empty' => null,
             ],
@@ -87,11 +89,26 @@ final class WarningTest extends TestCase
                 'itemIndex' => 3,
                 'item' => 'ArrayObject',
                 'row' => '["SKU-001","invalid"]',
-                // Strings are kept: the trace is shortened by the warning policy, before the warning is added
+                'message' => \str_repeat('x', 1021) . '…',
+                'invalid' => "caf\u{FFFD}",
+                // The trace is kept: it is shortened by the warning policy, before the warning is added
                 'trace' => \str_repeat('#0 frame' . "\n", 1000),
                 'empty' => null,
             ],
             $reduced->getContext(),
         );
+    }
+
+    public function testArrayThatReferencesItself(): void
+    {
+        $row = ['SKU-001'];
+        $row['self'] = &$row;
+        $warning = new Warning('Invalid row.', [], ['row' => $row]);
+
+        $context = $warning->sanitized()->getContext();
+        self::assertSame('SKU-001', $context['row']['self']['self'][0]);
+        self::assertIsString($warning->reduced()->getContext()['row']);
+        // The array is not changed
+        self::assertSame('SKU-001', $row['self']['self'][0]);
     }
 }

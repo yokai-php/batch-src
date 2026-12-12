@@ -395,6 +395,7 @@ final class JobExecution
      * The warning is counted (see {@see JobExecution::countWarnings()}), then the warning policy decides,
      * from the rank of the warning, how much of it is kept (see {@see Detail}).
      * Whatever the detail, no object nor resource of the context is kept: each is replaced by its representation.
+     * The warning kept is always a copy of the warning given.
      */
     public function addWarning(Warning $warning, bool $log = true): void
     {
@@ -411,7 +412,12 @@ final class JobExecution
         }
 
         if ($log) {
-            $this->logger->warning((string)$warning, $kept?->getContext() ?? []);
+            // A warning that is only counted is logged with the index of its item, without the rest of its context
+            $index = $warning->getItemIndex();
+            $this->logger->warning(
+                (string)$warning,
+                $kept?->getContext() ?? ($index !== null ? ['itemIndex' => $index] : []),
+            );
         }
     }
 

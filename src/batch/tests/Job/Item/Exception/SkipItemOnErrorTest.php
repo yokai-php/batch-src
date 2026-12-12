@@ -15,6 +15,7 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Reporting\TieredWarningPolicy;
+use Yokai\Batch\Reporting\WarningPolicyInterface;
 
 final class SkipItemOnErrorTest extends TestCase
 {
@@ -81,6 +82,43 @@ final class SkipItemOnErrorTest extends TestCase
             $warnings[1]->getContext(),
         );
         self::assertSame(['itemIndex' => 3] + $context, $warnings[2]->getContext());
+    }
+
+    public function testTraceIsNotComputedForAWarningThatIsOnlyCounted(): void
+    {
+        $policy = new class implements WarningPolicyInterface {
+            public int $traceDetails = 0;
+
+            public function warningDetail(int $rank): Detail
+            {
+                return $rank === 1 ? Detail::Full : Detail::None;
+            }
+
+            public function traceDetail(int $rank): Detail
+            {
+                $this->traceDetails++;
+
+                return Detail::Full;
+            }
+
+            public function reduceTrace(string $trace): string
+            {
+                return $trace;
+            }
+
+            public function describeItem(mixed $item): string|int|float|bool|null
+            {
+                return null;
+            }
+        };
+        $execution = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger(), warningPolicy: $policy);
+        $cause = new SkipItemOnError(new RuntimeException('Error'));
+        $cause->report($execution, 1, 'item');
+        $cause->report($execution, 2, 'item');
+
+        self::assertSame(2, $execution->getSummary()->get('errored'));
+        self::assertSame(2, $execution->countWarnings());
+        self::assertSame(1, $policy->traceDetails);
     }
 
     private static function errorWithTrace(): RuntimeException

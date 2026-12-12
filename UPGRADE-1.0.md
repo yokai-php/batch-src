@@ -1084,10 +1084,15 @@ What changes:
 | an object or a resource in the context of any warning is kept | it is replaced by its representation |
 | `getWarnings()` / `getAllWarnings()` return every warning added | they return the warnings kept; `countWarnings()` / `countAllWarnings()` return the number of warnings added |
 | arrays in the context are kept as is | with the default policy, they are encoded in JSON: `violations` of the validator bridge, `headers` and `row` of the OpenSpout `FlatFileReader`, `identity` of the `DoctrineDBALUpsertWriter` |
+| strings in the context are kept as is | with the default policy, they are truncated to 1,024 bytes (except the `trace`), and invalid UTF-8 bytes are replaced |
 | `context['trace']` of `onError()` is always there | it is reduced from the 11th error, and absent from the 1,001st |
-| the warning is logged with its whole context | it is logged with the context kept, and without context when it is only counted |
-| the summary has no `warnings` key | `warnings` holds the number of warnings added (`countWarnings()`) |
+| the warning is logged with its whole context | it is logged with the context kept, and only with its `itemIndex` when it is only counted |
+| the summary has no `warnings` key | `warnings` holds the number of warnings added (`countWarnings()`): the key is reserved |
+| `getWarnings()` returns the instances given to `addWarning()` | it returns copies, built as the policy decides, even in full: compare their message and context, not the instances |
 | `yokai:batch:run` exits with `2` when warnings were kept | it exits with `2` when warnings were added, kept or not |
+
+The `warnings` key of the summary is reserved: a value your application put under this key is replaced by the number
+of warnings, and incrementing it yourself would count warnings twice. Use another key.
 
 **Action required** if you read the warnings of a job execution:
 
@@ -1096,7 +1101,8 @@ What changes:
 - if you overrode the templates of the user interface, `execution.warnings|length` is the number of warnings kept,
   use `execution.countWarnings` for the number of warnings added.
 
-To keep every warning in full, as before (memory is not bounded anymore):
+To keep every warning in full (memory is not bounded anymore, but objects and resources of the context are still
+replaced by their representation):
 
 ```php
 use Yokai\Batch\Reporting\TieredWarningPolicy;
