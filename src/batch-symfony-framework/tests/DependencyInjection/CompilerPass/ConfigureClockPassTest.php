@@ -18,10 +18,33 @@ final class ConfigureClockPassTest extends TestCase
     {
         $container = $this->process(function (ContainerBuilder $container) {
             $container->register('clock', Clock::class);
-            $container->setAlias(ClockInterface::class, 'clock');
+            $container->register('app.clock', FrozenClock::class);
+            $container->setAlias(ClockInterface::class, 'app.clock');
         });
 
         self::assertSame('clock', (string)$container->getAlias(ConfigureClockPass::CLOCK));
+    }
+
+    public function testClockDefinedForTheBatch(): void
+    {
+        $container = $this->process(function (ContainerBuilder $container) {
+            $container->register('clock', Clock::class);
+            $container->register(ConfigureClockPass::CLOCK, FrozenClock::class);
+        });
+
+        self::assertFalse($container->hasAlias(ConfigureClockPass::CLOCK));
+        self::assertSame(FrozenClock::class, $container->getDefinition(ConfigureClockPass::CLOCK)->getClass());
+    }
+
+    public function testClockAliasedForTheBatch(): void
+    {
+        $container = $this->process(function (ContainerBuilder $container) {
+            $container->register('clock', Clock::class);
+            $container->register('app.utc_clock', FrozenClock::class);
+            $container->setAlias(ConfigureClockPass::CLOCK, 'app.utc_clock');
+        });
+
+        self::assertSame('app.utc_clock', (string)$container->getAlias(ConfigureClockPass::CLOCK));
     }
 
     public function testApplicationClockAlias(): void

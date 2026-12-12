@@ -11,7 +11,8 @@ use Yokai\Batch\Clock\SystemClock;
 
 /**
  * This compiler pass chooses the {@see ClockInterface} giving the dates of job executions.
- * It is the clock of the application (the "clock" service, or the {@see ClockInterface} alias) when there is one,
+ * It is the "yokai_batch.clock" service when the application defines it,
+ * else the clock of the application (the "clock" service, or the {@see ClockInterface} alias) when there is one,
  * otherwise a {@see SystemClock}.
  * It runs as a compiler pass, because the clock of the application may be registered after this bundle extension.
  */
@@ -24,6 +25,10 @@ final class ConfigureClockPass implements CompilerPassInterface
 
     public function process(ContainerBuilder $container): void
     {
+        if ($container->has(self::CLOCK)) {
+            return;
+        }
+
         foreach (['clock', ClockInterface::class] as $applicationClock) {
             if ($container->has($applicationClock)) {
                 $container->setAlias(self::CLOCK, $applicationClock);

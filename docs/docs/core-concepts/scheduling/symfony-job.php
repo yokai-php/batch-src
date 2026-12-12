@@ -33,7 +33,7 @@ final class TriggerScheduledJobs extends AbstractDecoratedJob implements JobWith
                         [new DateTimeImmutable('2030-01-01 00:00:00'), 'open-new-year-sales', [], 'new-year-sales-2030'],
                     ], $clock),
                     new CallbackScheduler([
-                        [fn() => (int)\date('N') === 1, 'weekly-report', [], 'weekly-report-' . \date('o-W')],
+                        [fn() => (int)$clock->now()->format('N') === 1, 'weekly-report', [], 'weekly-report-' . $clock->now()->format('o-W')],
                     ]),
                 ],
                 $jobLauncher,
