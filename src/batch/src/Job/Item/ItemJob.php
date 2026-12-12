@@ -82,12 +82,13 @@ final class ItemJob implements JobInterface
                 $processedItem = $this->processor->process($readItem);
             } catch (SkipItemException $exception) {
                 $summary->increment('skipped');
-                $logger->debug(
-                    \sprintf('Skipping item %s.', $readIndex),
-                    $exception->getContext() + ['item' => $exception->getItem()],
-                );
 
+                // The item is never logged. Without a cause, this line is the only mention of the item;
+                // with a cause, the warning it leaves mentions the item, and this line only carries the context given
                 $cause = $exception->getCause();
+                if ($cause === null || $exception->getContext() !== []) {
+                    $logger->debug(\sprintf('Skipping item %s.', $readIndex), $exception->getContext());
+                }
                 if ($cause !== null) {
                     $cause->report($jobExecution, $readIndex, $exception->getItem());
                 }
