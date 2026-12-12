@@ -715,7 +715,13 @@ when `{after}` is quoted (`'`, `"` or `` ` ``).
  );
 ```
 
-A query with an unquoted `{after}` (`WHERE id > {after}`) works without change.
+A query with an unquoted `{after}` (`WHERE id > {after}`) works without change, with one exception:
+as the query is now executed with a parameter, Doctrine parses it, and a `?` that is not a parameter must be
+written `??`. For instance, the PostgreSQL JSON operator `data ? 'key'` becomes `data ?? 'key'`
+(it was already required with the `pdo_pgsql` driver, not with the native `pgsql` driver).
+
+The reader now throws a `LogicException` when the column value of the last row read does not change from a page
+to the next one: the query does not filter on `{after}`, and the reader would read the same rows forever.
 
 The `$start` argument is now typed `int|float|string|DateTimeInterface` (it was `mixed`).
 A `DateTimeInterface` is formatted with the date time format of the database platform.
