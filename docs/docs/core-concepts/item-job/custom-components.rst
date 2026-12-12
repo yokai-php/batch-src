@@ -25,7 +25,8 @@ Any item reader, item processor or item writer can implement two optional interf
 
   * ``Completed``: every item was read, processed and written, the last batch included;
   * ``Failed``: an exception stopped the job, :doc:`as described here </core-concepts/item-job/error-handling>`;
-  * ``Stopped``: the job was stopped before its end (not used yet).
+  * ``Stopped``: the job was stopped before its end, on request, after a batch:
+    the items read so far were written, see :doc:`/core-concepts/stopping-a-job`.
 
 The item job calls them on the reader, then the processor, then the writer.
 

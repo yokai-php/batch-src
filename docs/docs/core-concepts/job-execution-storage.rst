@@ -34,7 +34,10 @@ Depending on which storage you decided to use, you may also be able to:
 * list all executions for a particular job, if your storage implements
   `ListableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/ListableJobExecutionStorageInterface.php>`__;
 * filter list of executions matching criteria you provided, if your storage implements
-  `QueryableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/QueryableJobExecutionStorageInterface.php>`__.
+  `QueryableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/QueryableJobExecutionStorageInterface.php>`__;
+* stop a running job execution, if your storage implements
+  `StoppableJobExecutionStorageInterface <https://github.com/yokai-php/batch/tree/1.x/src/Storage/StoppableJobExecutionStorageInterface.php>`__,
+  see :doc:`/core-concepts/stopping-a-job`.
 
 .. warning::
    Sometimes the storage may implement these interfaces,

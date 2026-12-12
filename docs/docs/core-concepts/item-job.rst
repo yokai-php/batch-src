@@ -79,6 +79,9 @@ A child job that has no interval of its own uses the one of its closest parent t
 An interval of ``0`` stores the job execution after each batch.
 With the Symfony bundle, see :ref:`the progress configuration <symfony-progress>`.
 
+Each time it stores the job execution, the ticker also checks whether a stop was requested:
+if so, the item job stops after this batch, see :doc:`/core-concepts/stopping-a-job`.
+
 What happens when something goes wrong?
 ------------------------------------------------------------
 
