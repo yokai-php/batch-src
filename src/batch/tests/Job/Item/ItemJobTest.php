@@ -399,6 +399,23 @@ final class ItemJobTest extends TestCase
         self::assertSame([3], \iterator_to_array($batches[1], false));
     }
 
+    public function testWriteCountIsTheNumberOfItemsGivenToTheWriter(): void
+    {
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader([1, 2, 3]),
+            new NullProcessor(),
+            new CallbackWriter(function (ItemBatch $items) {
+                $items->add(99, 'added by the writer');
+            }),
+            new NullJobExecutionStorage(),
+        );
+
+        $job->execute($execution = self::execution());
+
+        self::assertSame(3, $execution->getSummary()->get('write'));
+    }
+
     public function testInvalidReadIndexType(): void
     {
         $reader = function () {
@@ -416,7 +433,11 @@ final class ItemJobTest extends TestCase
             $job->execute(self::execution());
             self::fail('The job should have failed');
         } catch (UnexpectedValueException $error) {
-            self::assertSame('Expecting argument to be string|int, but got null.', $error->getMessage());
+            self::assertSame(
+                'The item reader must yield int or string keys, the index of each item.'
+                . ' Expecting argument to be string|int, but got null.',
+                $error->getMessage(),
+            );
         }
 
         $writer->assertWasNotUsed(true, true);

@@ -48,7 +48,7 @@ final class FlatFileReaderTest extends TestCase
      * @param list<int> $expected
      */
     #[DataProvider('indexes')]
-    public function testIndexIsTheRowNumber(
+    public function testIndexIsTheRankOfTheRow(
         string $file,
         SheetFilter $sheetFilter,
         HeaderStrategy $headers,
@@ -72,6 +72,13 @@ final class FlatFileReaderTest extends TestCase
             yield $type . ' without header' => [$file, SheetFilter::all(), HeaderStrategy::none(), [1, 2, 3, 4]];
             yield $type . ' with header' => [$file, SheetFilter::all(), HeaderStrategy::combine(), [2, 3, 4]];
         }
+        // OpenSpout skips empty rows: the index is the rank among non-empty rows, not the line number (5 for Jack)
+        yield 'csv with empty rows' => [
+            __DIR__ . '/fixtures/empty-rows.csv',
+            SheetFilter::all(),
+            HeaderStrategy::combine(),
+            [2, 3],
+        ];
         foreach (['ods', 'xlsx'] as $type) {
             yield $type . ' with many sheets' => [
                 __DIR__ . '/fixtures/multi-tabs.' . $type,

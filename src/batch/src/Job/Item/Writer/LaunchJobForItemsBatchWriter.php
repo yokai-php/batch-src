@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Yokai\Batch\Job\Item\Writer;
 
 use Closure;
-use Yokai\Batch\Job\Item\ItemBatch;
-use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
@@ -25,7 +23,8 @@ final class LaunchJobForItemsBatchWriter implements ItemWriterInterface, JobExec
         private string $jobName,
         /**
          * Either the parameter name receiving the list of the items,
-         * or a closure building job parameters from the items (an {@see ItemBatch} in an {@see ItemJob}).
+         * or a closure building job parameters from the items, an iterable that may not be an array:
+         * put iterator_to_array($items, false) in the parameters to give a list to the launched job.
          *
          * @var string|(Closure(iterable<mixed>, JobExecution): array<string, mixed>)
          */

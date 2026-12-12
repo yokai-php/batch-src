@@ -860,8 +860,7 @@ Some components used to accept invalid values silently. They now throw an
 | `FilterUniqueProcessor` | the closure returns a value that cannot be cast to string (array, non `Stringable` object) | an array was cast to `"Array"` (with a PHP warning), so every such item was considered a duplicate of the first one |
 | `Summary::increment()` | the current value is not numeric | a boolean or a leading-numeric string (`"5abc"`) was incremented |
 | `RunJobCommand` | the JSON configuration has non string keys, a JSON list for instance (`'["value"]'`) | the list was passed to the job as parameters named `0`, `1`… |
-| `ItemJob` | the reader yields keys that are neither `int` nor `string` (`null`, a float, an object…) | it worked, until an item was skipped (`TypeError`) |
-| `RoutingWriter`, `ConditionalWriter` | `write()` receives keys that are neither `int` nor `string` | the keys were ignored |
+| `ItemJob` | the reader yields keys that are neither `int` nor `string` (`null`, a float, an object…), for instance an `IndexWithReader` on a nullable column or property | it worked, until an item was skipped with a warning or an error (`TypeError`), or with any skip for an object key (`Error`) |
 
 **Action required:** none if your jobs only use valid values. Otherwise, make the `FilterUniqueProcessor`
 closure return a scalar, a `Stringable` or `null`, only increment numeric summary values, pass a JSON
@@ -1064,8 +1063,8 @@ collector runs.
 and a `TransformingWriter` reported the items skipped by its processor with their position in the batch
 (with batches of 100 items, the `itemIndex` of the 251st item was `50`).
 
-`write()` now receives a `Yokai\Batch\Job\Item\ItemBatch`: an `iterable` that can be iterated over several times,
-and counted (`Countable`), whose keys are the indexes the items had in the reader.
+`write()` now receives an `iterable` that is not an array: it can be iterated over several times,
+and its keys are the indexes the items had in the reader.
 The signature of `write(iterable $items)` does not change, but the keys do:
 
 - they are not positions in the batch: the first item of the second batch of 100 items has the index `100`,
@@ -1077,25 +1076,30 @@ The signature of `write(iterable $items)` does not change, but the keys do:
 
 | 0.x | 1.x |
 |-----|-----|
-| `$items[0]`, `array_map($callback, $items)`, `array_chunk($items, 10)`… | `$items->items()` (an `ItemBatch` is not an array) |
+| `$items[0]`, `array_map($callback, $items)`, `array_chunk($items, 10)`… | call them on `iterator_to_array($items, false)` |
 | `iterator_to_array($items)` | `iterator_to_array($items, false)`: with keys, items sharing an index would be lost |
 | `$items` stored, or given to code that expects an array | `iterator_to_array($items, false)` |
 | `new CallbackWriter(function (array $items) {…})` | `new CallbackWriter(function (iterable $items) {…})` |
 
 Writers that only iterate over the values (`foreach ($items as $item)`) need no change,
-nor do those that call `json_encode($items)`: an `ItemBatch` is encoded as the list of its items.
-To call a writer with a list yourself, an array is still accepted; `ItemBatch::fromList($items)` builds a batch from it.
+nor do those that call `json_encode($items)`: it still gives the list of the items.
+To call a writer with a list yourself, an array is still accepted.
 
 What changes in built-in components:
 
 - `TransformingWriter` reports a skipped item with its index in the reader, in the warning (`itemIndex`)
   and in the log (`Skipping item in writer transformation <index>.`): the same index as a skip in the processor
   of the item job. It gives the transformed items, with their index, to the writer it decorates.
-- `RoutingWriter` and `ConditionalWriter` give an `ItemBatch` to the writers they decorate, keeping the index of each item.
+- `RoutingWriter` and `ConditionalWriter` keep the index of each item they give to the writers they decorate.
 - `LaunchJobForItemsBatchWriter` with a parameter name still gives a list of the items to the launched job.
-  With a closure, the closure receives the `ItemBatch`.
-- The OpenSpout `FlatFileReader` yields the row number of each item in the sheet (starting at 1) as its index,
-  instead of its rank among the items read: the item of the second row, after the header, has the index `2`,
-  as in the warnings of the reader. When several sheets are read, an index is found once per sheet.
+  With a closure, the closure receives the `iterable`. Put as is in the parameters
+  (`fn (iterable $items) => ['items' => $items]`), it is stored as the list of the items,
+  but a job launched in the same process receives the `iterable`, not an array.
+  Put `iterator_to_array($items, false)` in the parameters if the launched job expects an array.
+- The OpenSpout `FlatFileReader` yields, as the index of each item, the rank of its row among the non-empty rows
+  of the sheet (header included, starting at 1), instead of its rank among the items read.
+  It is the index used in the warnings of the reader, and the row number when the sheet has no empty row:
+  the item of the second row, after the header, has the index `2`. OpenSpout skips empty rows, so after one,
+  the index is lower than the row number. When several sheets are read, an index is found once per sheet.
   `iterator_to_array($reader->read())` loses items: use `iterator_to_array($reader->read(), false)`.
 - The test helper `InMemoryWriter` has a new `getBatchIndexes()` method, the indexes of the items of `getBatchItems()`.
