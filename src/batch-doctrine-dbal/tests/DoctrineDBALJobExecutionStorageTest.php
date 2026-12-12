@@ -8,12 +8,14 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Logging\Middleware as LoggingMiddleware;
 use Doctrine\DBAL\Schema\Sequence;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\DBAL\Types\Types;
 use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\AbstractLogger;
 use RuntimeException;
 use Throwable;
 use Yokai\Batch\BatchStatus;
@@ -30,8 +32,10 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParameters
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
@@ -494,6 +498,139 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
                 ),
             [],
         ];
+    }
+
+    #[DataProvider('queries')]
+    public function testOverview(QueryBuilder $queryBuilder, array $expectedCouples): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+        $this->loadFixtures($storage);
+
+        $overviews = [...$storage->overview($queryBuilder->getQuery())];
+        self::assertContainsOnlyInstancesOf(JobExecutionOverview::class, $overviews);
+        self::assertExecutions($expectedCouples, $overviews);
+    }
+
+    public function testQueryAndOverviewPaginate(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+        $this->loadFixtures($storage);
+
+        $query = (new QueryBuilder())->sort(SortDirection::StartAsc)->limit(2, 1)->getQuery();
+        $expected = [
+            ['import', '789'],
+            ['export', '123'],
+        ];
+
+        self::assertExecutions($expected, $storage->query($query));
+        self::assertExecutions($expected, $storage->overview($query));
+    }
+
+    public function testOverviewOfCompleteExecution(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        $export = JobExecution::createRoot(
+            '123',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+            BatchStatus::Failed
+        );
+        $export->setLaunchedAt(new DateTimeImmutable('2021-09-23 11:04:55'));
+        $export->setStartTime(new DateTimeImmutable('2021-09-23 11:05:00'));
+        $export->setEndTime(new DateTimeImmutable('2021-09-23 11:06:00'));
+        $export->addWarning(new Warning('Test warning'));
+        $export->addChildExecution($extract = JobExecution::createChild($export, 'extract'));
+        $extract->addWarning(new Warning('Test child warning'));
+        $export->getLogger()->info('Exported');
+        $storage->store($export);
+
+        $overviews = [...$storage->overview((new QueryBuilder())->getQuery())];
+
+        self::assertCount(1, $overviews);
+        self::assertSame('123', $overviews[0]->getId());
+        self::assertSame('export', $overviews[0]->getJobName());
+        self::assertSame(BatchStatus::Failed, $overviews[0]->getStatus());
+        self::assertSame('2021-09-23 11:04:55', $overviews[0]->getLaunchedAt()?->format('Y-m-d H:i:s'));
+        self::assertSame('2021-09-23 11:05:00', $overviews[0]->getStartTime()?->format('Y-m-d H:i:s'));
+        self::assertSame('2021-09-23 11:06:00', $overviews[0]->getEndTime()?->format('Y-m-d H:i:s'));
+
+        // the complete execution is still available
+        $retrieved = $storage->retrieve('export', '123');
+        self::assertCount(1, $retrieved->getWarnings());
+        self::assertCount(1, $retrieved->getChildExecution('extract')?->getWarnings() ?? []);
+        self::assertStringContainsString('Exported', $retrieved->getLogger()->getReference());
+    }
+
+    public function testOverviewWithNullDates(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
+
+        $overviews = [...$storage->overview((new QueryBuilder())->getQuery())];
+
+        self::assertCount(1, $overviews);
+        self::assertSame(BatchStatus::Pending, $overviews[0]->getStatus());
+        self::assertNull($overviews[0]->getLaunchedAt());
+        self::assertNull($overviews[0]->getStartTime());
+        self::assertNull($overviews[0]->getEndTime());
+    }
+
+    public function testOverviewDoesNotReadHeavyColumns(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /**
+             * @var list<string>
+             */
+            public array $queries = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                if (\is_string($context['sql'] ?? null)) {
+                    $this->queries[] = $context['sql'];
+                }
+            }
+        };
+        $this->connection = DriverManager::getConnection(
+            (new DsnParser())->parse(\getenv('DATABASE_URL')),
+            (new Configuration())->setMiddlewares([new LoggingMiddleware($logger)]),
+        );
+        $this->doctrine = new SingleConnectionRegistry($this->connection);
+
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        // these columns would fail to be decoded, if they were read
+        $this->connection->insert('yokai_batch_job_execution', [
+            'id' => '123',
+            'job_name' => 'export',
+            'status' => BatchStatus::Completed->value,
+            'parameters' => '"string"',
+            'summary' => '"string"',
+            'failures' => '"string"',
+            'warnings' => '"string"',
+            'child_executions' => '"string"',
+            'logs' => 'not read',
+        ]);
+        $logger->queries = [];
+
+        self::assertExecutions(
+            [['export', '123']],
+            $storage->overview((new QueryBuilder())->jobs(['export'])->sort(SortDirection::StartDesc)->getQuery()),
+        );
+
+        self::assertCount(1, $logger->queries);
+        self::assertStringStartsWith(
+            'SELECT id, job_name, status, start_time, end_time, launched_at FROM',
+            $logger->queries[0]
+        );
+        foreach (['*', 'parameters', 'summary', 'failures', 'warnings', 'child_executions', 'logs'] as $column) {
+            self::assertStringNotContainsString($column, $logger->queries[0]);
+        }
     }
 
     public function testCountIgnoresLimit(): void

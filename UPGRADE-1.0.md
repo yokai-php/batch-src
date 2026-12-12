@@ -665,6 +665,44 @@ The built-in `DoctrineDBALJobExecutionStorage` and `FilesystemJobExecutionStorag
 
 ---
 
+### New method: `QueryableJobExecutionStorageInterface::overview()` (BREAKING for custom implementations)
+
+A new method has been added to `QueryableJobExecutionStorageInterface`:
+
+```php
+/** @return iterable<JobExecutionOverview> */
+public function overview(Query $query): iterable;
+```
+
+It returns the same executions as `query()`, filtered, sorted and paginated the same way,
+but as a `Yokai\Batch\Storage\JobExecutionOverview`: id, job name, status, start, end and launch dates only.
+Parameters, summary, failures, warnings, child executions and logs are not loaded.
+`query()` is unchanged, and still returns complete `JobExecution` objects.
+
+An overview is not a `JobExecution`, so it cannot be stored: call `retrieve()` to get the complete execution.
+`JobExecution` and `JobExecutionOverview` both implement the new `Yokai\Batch\Storage\JobExecutionOverviewInterface`.
+
+#### Impact on custom implementations
+
+If you have a class that implements `QueryableJobExecutionStorageInterface`, you must add an `overview()` method.
+The simplest one maps the result of `query()`:
+
+```php
+use Yokai\Batch\Storage\JobExecutionOverview;
+
+public function overview(Query $query): iterable
+{
+    foreach ($this->query($query) as $execution) {
+        yield JobExecutionOverview::fromJobExecution($execution);
+    }
+}
+```
+
+The built-in `DoctrineDBALJobExecutionStorage`, `FilesystemJobExecutionStorage` and `InMemoryJobExecutionStorage`
+already implement this method — no action required if you use one of them.
+
+---
+
 ### OpenSpout — `HeaderStrategy` and `SheetFilter` interface changes (BREAKING)
 
 The two interfaces have new, intentional public contracts. The previous `@internal` methods have been removed.

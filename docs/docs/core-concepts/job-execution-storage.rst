@@ -100,11 +100,22 @@ The limit must be at least 1, and the offset at least 0.
 What else can I do with a query?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The storage has two more methods, that take the same ``Query``:
+The storage has three more methods, that take the same ``Query``:
 
+* ``overview()`` returns the same executions as ``query()``, filtered, sorted and paginated the same way,
+  but as a `JobExecutionOverview <https://github.com/yokai-php/batch/tree/1.x/src/Storage/JobExecutionOverview.php>`__:
+  only the id, the job name, the status and the dates (launch, start and end).
+  The parameters, the summary, the failures, the warnings, the child executions and the logs are not loaded.
 * ``count()`` returns the number of matching executions.
   The limit and the offset are ignored, so you can use it to compute the number of pages.
 * ``purge()`` removes every matching execution, whatever the limit and the offset.
+
+Use ``overview()`` to list executions: the user interface of the Symfony bundle does it.
+The warnings and the logs of an execution can be large, and ``query()`` loads them all.
+
+An overview is not a ``JobExecution``, so it cannot be stored back:
+call ``retrieve()`` to get the complete execution before you change and store it.
+Both implement ``JobExecutionOverviewInterface``, accept it in code that only needs the overview information.
 
 What if my storage cannot be queried?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -121,7 +132,10 @@ and ``InMemoryJobExecutionStorage``.
 
 .. note::
    The filesystem storage reads every file, then filters and sorts in memory.
-   The DBAL storage lets the database do it, and is the one to use when you have many executions.
+   It keeps an overview of each matching execution, not the complete execution:
+   ``query()`` reads again the files of the requested page only.
+   The DBAL storage lets the database do it, and is the one to use when you have many executions:
+   its ``overview()`` does not even read the columns it does not need.
 
 What types of storages exist?
 ------------------------------------------------------------

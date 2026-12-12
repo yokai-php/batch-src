@@ -13,6 +13,7 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
+use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Summary;
 use Yokai\Batch\Warning;
 
@@ -44,6 +45,14 @@ use Yokai\Batch\Warning;
  *     warnings: array<string, mixed>|string,
  *     child_executions: array<string, mixed>|string,
  *     logs: string|null,
+ * }
+ * @phpstan-type OverviewRowData array{
+ *     id: string,
+ *     job_name: string,
+ *     status: int|string,
+ *     start_time: string|null,
+ *     end_time: string|null,
+ *     launched_at: string|null,
  * }
  */
 final readonly class JobExecutionRowNormalizer
@@ -132,6 +141,23 @@ final readonly class JobExecutionRowNormalizer
         }
 
         return $jobExecution;
+    }
+
+    /**
+     * Convert a row data array, restricted to the overview columns, to a {@see JobExecutionOverview} object.
+     *
+     * @param OverviewRowData $data
+     */
+    public function overviewFromRow(array $data): JobExecutionOverview
+    {
+        return new JobExecutionOverview(
+            $data['id'],
+            $data['job_name'],
+            BatchStatus::from((int)$data['status']),
+            $this->dateFromString($data['start_time']),
+            $this->dateFromString($data['end_time']),
+            $this->dateFromString($data['launched_at']),
+        );
     }
 
     /**
