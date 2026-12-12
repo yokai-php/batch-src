@@ -136,6 +136,21 @@ and ``InMemoryJobExecutionStorage``.
    The DBAL storage lets the database do it, and is the one to use when you have many executions:
    its ``overview()`` does not even read the columns it does not need.
 
+What happens to the logs of a removed Job Execution?
+------------------------------------------------------------
+
+``remove()`` and ``purge()`` delete the :doc:`logs </core-concepts/job-execution-logger>` of the executions too,
+before the executions themselves.
+If logs cannot be deleted, the execution stays: fix the cause, then remove it again.
+
+.. warning::
+   Do not remove an execution that is still running:
+   if its logs are stored apart (in files, for instance), the lines it logs afterward are lost.
+
+.. note::
+   The ``InMemoryJobExecutionStorage``, made for tests, keeps the job execution objects:
+   removing an execution does not delete its logs.
+
 What types of storages exist?
 ------------------------------------------------------------
 
