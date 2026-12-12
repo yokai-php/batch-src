@@ -45,6 +45,7 @@ $jobExecution->setLaunchedAt(\DateTimeImmutable::createFromFormat(DATE_ISO8601, 
 $jobExecution->setStopRequestedAt(
     \DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T01:30:00+0200'),
 );
+$jobExecution->setHeartbeatAt(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T01:45:00+0200'));
 $jobExecution->addFailure($failure, false);
 $jobExecution->restoreWarning($warning);
 $jobExecution->addChildExecution(

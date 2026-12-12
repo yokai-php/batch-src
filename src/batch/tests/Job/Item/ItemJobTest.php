@@ -14,6 +14,7 @@ use RuntimeException;
 use Throwable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
@@ -37,6 +38,7 @@ use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
+use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 use Yokai\Batch\Tests\Dummy\FailingComponent;
 use Yokai\Batch\Tests\Dummy\SpyJobExecutionStorage;
 
@@ -718,6 +720,60 @@ final class ItemJobTest extends TestCase
         $reader->assertWasTerminatedWith(BatchStatus::Completed);
         $processor->assertWasTerminatedWith(BatchStatus::Completed);
         $writer->assertWasTerminatedWith(BatchStatus::Completed);
+    }
+
+    /**
+     * @param list<int> $items
+     * @param list<int> $endedDuring The batch during which another process marks the job execution as failed.
+     * @param list<list<int>> $expectedWritten
+     */
+    #[DataProvider('endedElsewhere')]
+    public function testStopsWhenItsExecutionHasEndedElsewhere(
+        array $items,
+        array $endedDuring,
+        array $expectedWritten,
+    ): void {
+        $failed = JobExecution::createRoot('123456', 'testing', new InMemoryJobExecutionLogger(new SystemClock()));
+        $failed->setStatus(BatchStatus::Failed);
+        $storage = new InMemoryJobExecutionStorage();
+        $written = [];
+        $job = new ItemJob(
+            2,
+            $reader = new TestDebugReader(new StaticIterableReader($items)),
+            $processor = new TestDebugProcessor(new NullProcessor()),
+            $writer = new TestDebugWriter(
+                new CallbackWriter(function (iterable $batch) use ($storage, $failed, $endedDuring, &$written) {
+                    $written[] = $batch = \iterator_to_array($batch, false);
+                    if ($batch === $endedDuring) {
+                        // Its process seemed dead: another process marks the job execution as failed
+                        $storage->store($failed);
+                    }
+                }),
+            ),
+            new JobExecutionTicker($storage, new SystemClock(), 0),
+        );
+        $execution = self::execution();
+        $execution->setStatus(BatchStatus::Running);
+
+        try {
+            $job->execute($execution);
+            self::fail('The job should have stopped');
+        } catch (JobExecutionAlreadyFinishedException $exception) {
+            self::assertSame(BatchStatus::Failed, $exception->getStatus());
+        }
+
+        // Stopped when storing its progress, the items of the batch are written: its components are told it failed
+        self::assertSame($expectedWritten, $written);
+        self::assertSame($failed, $storage->retrieve('testing', '123456'), 'What was stored is kept');
+        $reader->assertWasTerminatedWith(BatchStatus::Failed);
+        $processor->assertWasTerminatedWith(BatchStatus::Failed);
+        $writer->assertWasTerminatedWith(BatchStatus::Failed);
+    }
+
+    public static function endedElsewhere(): \Generator
+    {
+        yield 'Between two batches' => [\range(1, 10), [3, 4], [[1, 2], [3, 4]]];
+        yield 'During the last batch' => [[1, 2, 3, 4, 5], [5], [[1, 2], [3, 4], [5]]];
     }
 
     private static function execution(): JobExecution

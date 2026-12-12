@@ -15,14 +15,18 @@ use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
 use Yokai\Batch\Exception\JobExecutionStoppedException;
+use Yokai\Batch\Failure;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
+use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 use Yokai\Batch\Tests\Dummy\DebugEventDispatcher;
+use Yokai\Batch\Tests\Dummy\SpyJobExecutionStorage;
 use Yokai\Batch\Warning;
 
 final class JobExecutorTest extends TestCase
@@ -169,6 +173,180 @@ final class JobExecutorTest extends TestCase
         self::assertInstanceOf(PostExecuteEvent::class, $events[1] ?? null);
     }
 
+    public function testLaunchJobEndedElsewhereBeforeItStarts(): void
+    {
+        // A worker received the execution while it was pending, it was stopped before the worker stores it
+        $stopped = JobExecution::createRoot('123', 'test.job_executor', new InMemoryJobExecutionLogger($this->clock));
+        $stopped->setStatus(BatchStatus::Stopped);
+        $storage = new InMemoryJobExecutionStorage($stopped);
+        $executor = new JobExecutor(
+            JobRegistry::fromJobArray(['test.job_executor' => $this->job]),
+            $storage,
+            $this->dispatcher,
+            $this->clock,
+        );
+        $this->job->expects($this->never())
+            ->method('execute');
+
+        $execution = JobExecution::createRoot('123', 'test.job_executor', new InMemoryJobExecutionLogger($this->clock));
+        $executor->execute($execution);
+
+        self::assertSame(BatchStatus::Stopped, $execution->getStatus());
+        self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:00'), $execution->getEndTime());
+        self::assertSame($stopped, $storage->retrieve('test.job_executor', '123'), 'What was stored is kept');
+        self::assertSame(BatchStatus::Stopped, $stopped->getStatus());
+        self::assertStringContainsString(
+            'WARNING: Job execution has ended in another process, it is not stored {"job":"test.job_executor","status":"Stopped"}',
+            $execution->getLogger()->getLogsContent(),
+        );
+        self::assertCount(0, $this->dispatcher->getEvents());
+    }
+
+    public function testLaunchJobStoppedWhileItStartsWithAStorageThatReplacesTheStoppedExecution(): void
+    {
+        // A storage that keeps the stop requests, and stores a running execution over the stopped one
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getStatus());
+        $storage->requestStop('test.job_executor', '123', $this->clock->now());
+        $executor = new JobExecutor(
+            JobRegistry::fromJobArray(['test.job_executor' => $this->job]),
+            $storage,
+            $this->dispatcher,
+            $this->clock,
+        );
+        $this->job->expects($this->never())
+            ->method('execute');
+
+        $execution = JobExecution::createRoot('123', 'test.job_executor', new InMemoryJobExecutionLogger($this->clock));
+        $executor->execute($execution);
+
+        // The job is not executed, and the execution is stored again, stopped
+        self::assertSame(BatchStatus::Stopped, $execution->getStatus());
+        self::assertSame([BatchStatus::Running, BatchStatus::Stopped], $storage->getStored());
+    }
+
+    public function testLaunchJobEndedElsewhereWhileItRuns(): void
+    {
+        $storage = new InMemoryJobExecutionStorage();
+        $ticker = new JobExecutionTicker($storage, $this->clock);
+        $failed = self::failedElsewhere('123', 'test.job_executor');
+        $job = new class($storage, $ticker, $failed) implements JobInterface {
+            public function __construct(
+                private InMemoryJobExecutionStorage $storage,
+                private JobExecutionTicker $ticker,
+                private JobExecution $failed,
+            ) {
+            }
+
+            public function execute(JobExecution $jobExecution): void
+            {
+                // Its process seemed dead: another process marked it as failed, then the job stores its progress
+                $this->storage->store($this->failed);
+                $this->ticker->tick($jobExecution, force: true);
+                Assert::fail('The job stops when storing its progress');
+            }
+        };
+        $this->job->expects($this->never())
+            ->method('execute');
+        $executor = new JobExecutor(
+            JobRegistry::fromJobArray(['test.job_executor' => $job]),
+            $storage,
+            $this->dispatcher,
+            $this->clock,
+        );
+
+        $execution = JobExecution::createRoot('123', 'test.job_executor', new InMemoryJobExecutionLogger($this->clock));
+        $this->clock->advance('PT5S');
+        $executor->execute($execution);
+
+        self::assertSame(BatchStatus::Failed, $execution->getStatus());
+        self::assertEquals(new DateTimeImmutable('2026-12-12 13:00:05'), $execution->getEndTime());
+        self::assertSame([], $execution->getFailures());
+        self::assertSame($failed, $storage->retrieve('test.job_executor', '123'), 'What was stored is kept');
+        self::assertCount(1, $failed->getFailures());
+        $logs = $execution->getLogger()->getLogsContent();
+        self::assertStringContainsString(
+            'WARNING: Job execution has ended in another process, it is not stored',
+            $logs
+        );
+        self::assertStringNotContainsString('Job executed successfully', $logs);
+        $events = $this->dispatcher->getEvents();
+        self::assertCount(2, $events);
+        self::assertInstanceOf(PreExecuteEvent::class, $events[0] ?? null);
+        self::assertInstanceOf(PostExecuteEvent::class, $events[1] ?? null);
+    }
+
+    public function testLaunchJobWithChildrenEndedElsewhere(): void
+    {
+        $storage = new InMemoryJobExecutionStorage();
+        $failed = self::failedElsewhere('123', 'parent');
+        // The first child completes, then the root execution is marked as failed: the second child does not run
+        $this->dispatcher->addListener(PostExecuteEvent::class, function (PostExecuteEvent $event) use (
+            $storage,
+            $failed
+        ) {
+            if ($event->getExecution()->getJobName() === 'first') {
+                $storage->store($failed);
+            }
+        });
+        $first = $this->createStub(JobInterface::class);
+        $this->job->expects($this->never())
+            ->method('execute');
+        $parent = JobWithChildJobs::withAnonymousChildren(
+            ['first' => $first, 'second' => $this->job],
+            $storage,
+            $this->clock,
+            $this->dispatcher,
+        );
+        $executor = new JobExecutor(JobRegistry::fromJobArray(['parent' => $parent]), $storage, null, $this->clock);
+
+        $execution = JobExecution::createRoot('123', 'parent', new InMemoryJobExecutionLogger($this->clock));
+        $executor->execute($execution);
+
+        self::assertSame(BatchStatus::Failed, $execution->getStatus());
+        self::assertSame(BatchStatus::Completed, $execution->getChildExecution('first')?->getStatus());
+        self::assertSame(BatchStatus::Failed, $execution->getChildExecution('second')?->getStatus());
+        self::assertNotNull($execution->getChildExecution('second')?->getEndTime());
+        self::assertSame($failed, $storage->retrieve('parent', '123'), 'What was stored is kept');
+    }
+
+    public function testLaunchChildJobEndedElsewhereWhileItRuns(): void
+    {
+        $storage = new InMemoryJobExecutionStorage();
+        $ticker = new JobExecutionTicker($storage, $this->clock, 0);
+        $failed = self::failedElsewhere('123', 'parent');
+        $child = new class($storage, $ticker, $failed) implements JobInterface {
+            public function __construct(
+                private InMemoryJobExecutionStorage $storage,
+                private JobExecutionTicker $ticker,
+                private JobExecution $failed,
+            ) {
+            }
+
+            public function execute(JobExecution $jobExecution): void
+            {
+                $this->storage->store($this->failed);
+                $this->ticker->tick($jobExecution);
+            }
+        };
+        $this->job->expects($this->never())
+            ->method('execute');
+        $parent = JobWithChildJobs::withAnonymousChildren(
+            ['child' => $child, 'next' => $this->job],
+            $storage,
+            $this->clock,
+            ticker: $ticker,
+        );
+        $executor = new JobExecutor(JobRegistry::fromJobArray(['parent' => $parent]), $storage, null, $this->clock);
+
+        $execution = JobExecution::createRoot('123', 'parent', new InMemoryJobExecutionLogger($this->clock));
+        $executor->execute($execution);
+
+        self::assertSame(BatchStatus::Failed, $execution->getStatus());
+        self::assertSame(BatchStatus::Failed, $execution->getChildExecution('child')?->getStatus());
+        self::assertNull($execution->getChildExecution('next'), 'The following children are not created');
+        self::assertSame($failed, $storage->retrieve('parent', '123'), 'What was stored is kept');
+    }
+
     public function testLaunchJobNotExecutable(): void
     {
         $this->job->expects($this->never())
@@ -187,6 +365,15 @@ final class JobExecutorTest extends TestCase
         self::assertStringNotContainsString('DEBUG: Starting job', $logs);
         $events = $this->dispatcher->getEvents();
         self::assertCount(0, $events);
+    }
+
+    private static function failedElsewhere(string $id, string $jobName): JobExecution
+    {
+        $logger = new InMemoryJobExecutionLogger(new FrozenClock(new DateTimeImmutable()));
+        $failed = JobExecution::createRoot($id, $jobName, $logger, BatchStatus::Failed);
+        $failed->addFailure(new Failure('Exception', 'The process is gone', 0), false);
+
+        return $failed;
     }
 
     public static function errors(): \Generator

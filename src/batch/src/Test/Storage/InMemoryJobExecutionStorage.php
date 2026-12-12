@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\JobExecutionOverview;
@@ -20,7 +21,8 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
  * This {@see QueryableJobExecutionStorageInterface} should be used in tests.
  * It stores executions in memory and allows fetching them for assertions.
  * A stop request is put in the execution stored: the instance that the job runs, most of the time.
- * Storing another instance of the execution keeps the request.
+ * Storing another instance of the execution keeps the request,
+ * and throws a {@see JobExecutionAlreadyFinishedException} if it is pending or running while the one stored has ended.
  */
 final class InMemoryJobExecutionStorage implements
     QueryableJobExecutionStorageInterface,
@@ -42,8 +44,17 @@ final class InMemoryJobExecutionStorage implements
     {
         $key = self::buildKeyFrom($execution);
         $stored = $this->executions[$key] ?? null;
-        if ($stored !== null && $stored !== $execution && !$execution->isStopRequested()) {
-            $execution->setStopRequestedAt($stored->getStopRequestedAt());
+        if ($stored !== null && $stored !== $execution) {
+            if ($stored->getStatus()->isFinished() && !$execution->getStatus()->isFinished()) {
+                throw new JobExecutionAlreadyFinishedException(
+                    $execution->getJobName(),
+                    $execution->getId(),
+                    $stored->getStatus(),
+                );
+            }
+            if (!$execution->isStopRequested()) {
+                $execution->setStopRequestedAt($stored->getStopRequestedAt());
+            }
         }
 
         $this->executions[$key] = $execution;
@@ -150,6 +161,8 @@ final class InMemoryJobExecutionStorage implements
         $startDateTo = $query->startTime()?->getTo();
         $endDateFrom = $query->endTime()?->getFrom();
         $endDateTo = $query->endTime()?->getTo();
+        $heartbeatFrom = $query->heartbeat()?->getFrom();
+        $heartbeatTo = $query->heartbeat()?->getTo();
 
         $executions = \array_filter($executions, function (JobExecution $execution) use (
             $jobs,
@@ -159,6 +172,8 @@ final class InMemoryJobExecutionStorage implements
             $startDateTo,
             $endDateFrom,
             $endDateTo,
+            $heartbeatFrom,
+            $heartbeatTo,
         ): bool {
             if ($jobs !== [] && !\in_array($execution->getJobName(), $jobs, true)) {
                 return false;
@@ -181,6 +196,13 @@ final class InMemoryJobExecutionStorage implements
                 return false;
             }
             if ($endDateTo !== null && ($endTime === null || $endTime > $endDateTo)) {
+                return false;
+            }
+            $heartbeat = $execution->getHeartbeatAt() ?? $startTime;
+            if ($heartbeatFrom !== null && ($heartbeat === null || $heartbeat < $heartbeatFrom)) {
+                return false;
+            }
+            if ($heartbeatTo !== null && ($heartbeat === null || $heartbeat > $heartbeatTo)) {
                 return false;
             }
 

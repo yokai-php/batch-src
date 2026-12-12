@@ -11,6 +11,7 @@ use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\ChainJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\JobExecutionParametersBuilderInterface;
+use Yokai\Batch\Job\FailStaleJobExecutionsJob;
 use Yokai\Batch\Job\JobExecutionAccessor;
 use Yokai\Batch\Job\JobExecutionStopper;
 use Yokai\Batch\Job\JobExecutionTicker;
@@ -18,6 +19,7 @@ use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
+use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 return static function (ContainerConfigurator $container): void {
@@ -56,6 +58,14 @@ return static function (ContainerConfigurator $container): void {
                 service(StoppableJobExecutionStorageInterface::class),
                 service(ConfigureClockPass::CLOCK),
             ])
+
+        // Removed by ConfigureStoragePass when the storage cannot be queried
+        ->set(FailStaleJobExecutionsJob::class)
+            ->args([
+                service(QueryableJobExecutionStorageInterface::class),
+                service(ConfigureClockPass::CLOCK),
+            ])
+            ->tag('yokai_batch.job', ['job' => FailStaleJobExecutionsJob::JOB_NAME])
 
         ->set(JobExecutor::class)
             ->args([
