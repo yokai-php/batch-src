@@ -115,4 +115,42 @@ final class LogLineFormatterTest extends TestCase
         self::assertStringStartsWith('[2026-12-12 13:14:15] INFO: Message [[[', $line);
         self::assertStringEndsWith(']]]', $line);
     }
+
+    public function testMessageThatCannotBeConvertedToAString(): void
+    {
+        self::assertSame(
+            '[2026-12-12 13:14:15] INFO: (message that cannot be converted to a string) []',
+            (new LogLineFormatter())->format(
+                new DateTimeImmutable('2026-12-12 13:14:15'),
+                LogLevel::INFO,
+                new class implements \Stringable {
+                    public function __toString(): string
+                    {
+                        throw new \RuntimeException('Cannot be converted');
+                    }
+                },
+                [],
+            ),
+        );
+    }
+
+    public function testContextThatCannotBeEncoded(): void
+    {
+        self::assertSame(
+            '[2026-12-12 13:14:15] INFO: Message {}',
+            (new LogLineFormatter())->format(
+                new DateTimeImmutable('2026-12-12 13:14:15'),
+                LogLevel::INFO,
+                'Message',
+                [
+                    'item' => new class implements \JsonSerializable {
+                        public function jsonSerialize(): mixed
+                        {
+                            throw new \RuntimeException('Cannot be encoded');
+                        }
+                    },
+                ],
+            ),
+        );
+    }
 }

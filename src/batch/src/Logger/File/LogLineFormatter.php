@@ -13,7 +13,9 @@ use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
  *
  * A line is always one line, and formatting never fails:
  * - new lines of the message are replaced by a space;
- * - invalid UTF-8 sequences of the context are replaced, values that cannot be encoded are replaced by null.
+ * - a message that cannot be converted to a string is replaced by a placeholder;
+ * - invalid UTF-8 sequences of the context are replaced, values that cannot be encoded are replaced by null;
+ * - a context that cannot be encoded at all (a {@see \JsonSerializable} that throws) is written as "{}".
  */
 final readonly class LogLineFormatter
 {
@@ -40,12 +42,24 @@ final readonly class LogLineFormatter
         string|\Stringable $message,
         array $context,
     ): string {
+        try {
+            $message = (string)$message;
+        } catch (\Throwable) {
+            $message = '(message that cannot be converted to a string)';
+        }
+
+        try {
+            $context = \json_encode($context, \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_PARTIAL_OUTPUT_ON_ERROR);
+        } catch (\Throwable) { // @phpstan-ignore catch.neverThrown (JsonSerializable::jsonSerialize() may throw)
+            $context = '{}';
+        }
+
         return \sprintf(
             '[%s] %s: %s %s',
             $at->format('Y-m-d H:i:s'),
             \is_string($level) ? self::LEVELS[$level] ?? '' : '',
-            \str_replace(["\r\n", "\r", "\n"], ' ', (string)$message),
-            \json_encode($context, \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_PARTIAL_OUTPUT_ON_ERROR),
+            \str_replace(["\r\n", "\r", "\n"], ' ', $message),
+            $context,
         );
     }
 }
