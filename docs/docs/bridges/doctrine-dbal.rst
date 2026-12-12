@@ -46,6 +46,16 @@ The after and limit will be used to execute the query as many times as needed.
 .. literalinclude:: doctrine-dbal/cursor-reader.php
    :language: php
 
+The {after} placeholder is bound as a query parameter:
+first with the ``start`` value, then with the ``column`` value of the last row read.
+It works with any column type: numbers, texts or dates.
+The ``start`` value is an ``int``, a ``float``, a ``string`` or a ``DateTimeInterface``,
+the latter being formatted with the date time format of the database platform.
+
+.. warning::
+   Never quote the {after} placeholder: write ``created_at > {after}``, not ``created_at > '{after}'``.
+   The reader refuses a quoted {after} placeholder.
+
 .. seealso::
    | :doc:`What is an item reader? </core-concepts/item-job/item-reader>`
 

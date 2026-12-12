@@ -694,6 +694,34 @@ The two interfaces have new, intentional public contracts. The previous `@intern
 
 ---
 
+### `DoctrineDBALQueryCursorReader`: `{after}` is bound, no longer interpolated (BREAKING)
+
+The `{after}` placeholder of the `$sql` argument used to be replaced with the cursor value as is: a text or date
+column required quotes around `{after}`, and a value containing a quote broke the query, or changed it.
+
+`{after}` is now replaced with a bound query parameter, for the `$start` value as for the values read afterwards,
+whatever the column type. `{limit}` is still replaced with the `$batch` integer.
+
+**Action required:** remove the quotes around `{after}`. The constructor now throws an `InvalidArgumentException`
+when `{after}` is quoted (`'`, `"` or `` ` ``).
+
+```diff
+ new DoctrineDBALQueryCursorReader(
+     $doctrine,
+-    "SELECT * FROM event WHERE created_at > '{after}' ORDER BY created_at LIMIT {limit}",
++    'SELECT * FROM event WHERE created_at > {after} ORDER BY created_at LIMIT {limit}',
+     'created_at',
+     '2026-01-01 00:00:00',
+ );
+```
+
+A query with an unquoted `{after}` (`WHERE id > {after}`) works without change.
+
+The `$start` argument is now typed `int|float|string|DateTimeInterface` (it was `mixed`).
+A `DateTimeInterface` is formatted with the date time format of the database platform.
+
+---
+
 ### Stricter checks on invalid values (BREAKING for invalid usages)
 
 Some components used to accept invalid values silently. They now throw an
