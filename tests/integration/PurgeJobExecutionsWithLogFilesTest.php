@@ -8,11 +8,13 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
+use Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
@@ -21,6 +23,7 @@ use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Launcher\SimpleJobLauncher;
+use Yokai\Batch\Logger\File\LogDirectory;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
@@ -39,13 +42,14 @@ final class PurgeJobExecutionsWithLogFilesTest extends TestCase
     }
 
     /**
+     * @param \Closure(ClockInterface): JobExecutionLoggerFactoryInterface                       $createLoggerFactory
      * @param \Closure(JobExecutionLoggerFactoryInterface): QueryableJobExecutionStorageInterface $createStorage
      */
-    #[DataProvider('storages')]
-    public function testPurgeDeletesLogFiles(\Closure $createStorage): void
+    #[DataProvider('loggerFactoriesAndStorages')]
+    public function testPurgeDeletesLogFiles(\Closure $createLoggerFactory, \Closure $createStorage): void
     {
         $clock = new SystemClock();
-        $loggerFactory = new StreamJobExecutionLoggerFactory(self::LOGS_DIR, $clock, subDirectories: 2);
+        $loggerFactory = $createLoggerFactory($clock);
         $storage = $createStorage($loggerFactory);
         $job = new class implements JobInterface {
             public function execute(JobExecution $jobExecution): void
@@ -76,7 +80,26 @@ final class PurgeJobExecutionsWithLogFilesTest extends TestCase
         self::assertSame([], self::logFiles());
     }
 
-    public static function storages(): \Generator
+    public static function loggerFactoriesAndStorages(): \Generator
+    {
+        $loggerFactories = [
+            'File' => fn(ClockInterface $clock) => new FileJobExecutionLoggerFactory(
+                new LogDirectory(self::LOGS_DIR, 2),
+                $clock,
+            ),
+            'Monolog stream' => fn(ClockInterface $clock) => new StreamJobExecutionLoggerFactory(
+                new LogDirectory(self::LOGS_DIR, 2),
+                $clock,
+            ),
+        ];
+        foreach ($loggerFactories as $loggerFactoryName => $createLoggerFactory) {
+            foreach (self::storages() as $storageName => [$createStorage]) {
+                yield "{$loggerFactoryName} logs, {$storageName} storage" => [$createLoggerFactory, $createStorage];
+            }
+        }
+    }
+
+    private static function storages(): \Generator
     {
         yield 'Filesystem' => [
             fn(JobExecutionLoggerFactoryInterface $loggerFactory) => new FilesystemJobExecutionStorage(
