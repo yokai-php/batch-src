@@ -788,11 +788,15 @@ transaction: every item of the batch is written, or none.
 | Exception | thrown, the job fails | same exception thrown, the job fails |
 | `write` summary value | did not count the 2 written items | exact: the failed batch is not counted, and none of its items is written |
 
-When a transaction is already active on the connection, the writers write in it, without savepoint: committing or
-rolling back that transaction is up to you.
+When a transaction is already active on the connection, or when the connection is not in auto-commit mode, the writers
+write in the transaction of the caller, without savepoint: committing or rolling back that transaction is up to you.
+In that case, as with `transactional: false`, a failed batch is not rolled back by the writer, and the `write` summary
+value does not count the items of that batch that were written, as before.
 
-**Action required:** none for most applications. If you write to a database or table that does not support
-transactions (MySQL MyISAM tables for instance), or if you relied on the partial writes of a failed batch, disable the
+On tables that do not support transactions (MySQL MyISAM tables for instance), the transaction has no effect: the batch
+is not atomic.
+
+**Action required:** none for most applications. If you relied on the partial writes of a failed batch, disable the
 transaction:
 
 ```php

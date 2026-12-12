@@ -16,7 +16,8 @@ use Yokai\Batch\Job\Item\ItemWriterInterface;
  * via a Doctrine {@see Connection}.
  * All items must be arrays.
  * Column types are inferred from the table schema on first write when not provided explicitly.
- * Each batch of items is written in a transaction: every row of the batch is inserted, or none.
+ * Each batch of items is written in a transaction: every row of the batch is inserted, or none,
+ * unless the transaction is disabled or a transaction of the caller is already active.
  */
 final class DoctrineDBALInsertWriter implements ItemWriterInterface
 {
@@ -33,7 +34,8 @@ final class DoctrineDBALInsertWriter implements ItemWriterInterface
      *   via table schema introspection. Pass an empty array to disable type resolution entirely.
      * @param bool $transactional
      *   Whether each batch of items is written in a transaction.
-     *   When a transaction is already active on the connection, items are written in it, without savepoint.
+     *   When a transaction is already active on the connection, or when the connection is not in auto-commit mode,
+     *   items are written in the transaction of the caller, without savepoint.
      *   Disable it for databases or tables that do not support transactions.
      */
     public function __construct(

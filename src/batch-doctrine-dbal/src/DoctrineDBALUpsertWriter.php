@@ -16,7 +16,8 @@ use Yokai\Batch\Warning;
  * This {@see ItemWriterInterface} will insert/update items to one or multiple tables,
  * via a Doctrine {@see Connection}.
  * All items must instance of {@see DoctrineDBALUpsert}.
- * Each batch of items is written in a transaction: every item of the batch is written, or none.
+ * Each batch of items is written in a transaction: every item of the batch is written, or none,
+ * unless the transaction is disabled or a transaction of the caller is already active.
  */
 final class DoctrineDBALUpsertWriter implements
     ItemWriterInterface,
@@ -29,7 +30,8 @@ final class DoctrineDBALUpsertWriter implements
     /**
      * @param bool $transactional
      *   Whether each batch of items is written in a transaction.
-     *   When a transaction is already active on the connection, items are written in it, without savepoint.
+     *   When a transaction is already active on the connection, or when the connection is not in auto-commit mode,
+     *   items are written in the transaction of the caller, without savepoint.
      *   Disable it for databases or tables that do not support transactions.
      */
     public function __construct(

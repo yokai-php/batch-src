@@ -63,8 +63,9 @@ Each batch of items is written in a transaction: every row of the batch is inser
 .. warning::
    When a transaction is already active on the connection, the writer writes in it, without savepoint:
    if writing fails, the rows of the batch already inserted are rolled back only if you roll back your transaction.
-   For databases or tables that do not support transactions (like MySQL MyISAM tables),
-   disable the transaction with ``transactional: false``.
+   The same goes for a connection that is not in auto-commit mode: committing is up to you.
+   On tables that do not support transactions (like MySQL MyISAM tables), the batch is not atomic.
+   The transaction can be disabled with ``transactional: false``.
 
 .. seealso::
    | :doc:`What is an item writer? </core-concepts/item-job/item-writer>`
@@ -83,8 +84,9 @@ Each batch of items is written in a transaction: every item of the batch is writ
 .. warning::
    When a transaction is already active on the connection, the writer writes in it, without savepoint:
    if writing fails, the items of the batch already written are rolled back only if you roll back your transaction.
-   For databases or tables that do not support transactions (like MySQL MyISAM tables),
-   disable the transaction with ``transactional: false``.
+   The same goes for a connection that is not in auto-commit mode: committing is up to you.
+   On tables that do not support transactions (like MySQL MyISAM tables), the batch is not atomic.
+   The transaction can be disabled with ``transactional: false``.
 
 Typically, this writer requires an ItemProcessorInterface to transform items into DoctrineDBALUpsert objects.
 These objects should contain:
