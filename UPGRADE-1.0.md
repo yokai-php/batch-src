@@ -773,3 +773,29 @@ A service built by a factory must declare a class implementing `JobInterface` (`
 Services without any class are not checked.
 
 **Action required:** give every job a unique and non-empty name, and only tag services implementing `JobInterface`.
+
+---
+
+### Doctrine DBAL writers write each batch in a transaction (BREAKING behavior change)
+
+`DoctrineDBALInsertWriter` and `DoctrineDBALUpsertWriter` now write each batch of items (each call to `write()`) in a
+transaction: every item of the batch is written, or none.
+
+| A batch fails on its 3rd item | Before | After |
+|-------------------------------|--------|-------|
+| First 2 items of the batch | written, and they stay in the table | rolled back |
+| Previous batches | written | written (unchanged) |
+| Exception | thrown, the job fails | same exception thrown, the job fails |
+| `write` summary value | did not count the 2 written items | exact: the failed batch is not counted, and none of its items is written |
+
+When a transaction is already active on the connection, the writers write in it, without savepoint: committing or
+rolling back that transaction is up to you.
+
+**Action required:** none for most applications. If you write to a database or table that does not support
+transactions (MySQL MyISAM tables for instance), or if you relied on the partial writes of a failed batch, disable the
+transaction:
+
+```php
+new DoctrineDBALInsertWriter($doctrine, 'user', transactional: false);
+new DoctrineDBALUpsertWriter($doctrine, transactional: false);
+```
