@@ -56,3 +56,27 @@ Usage:
 
 .. seealso::
    | :doc:`What is a job execution storage? </core-concepts/job-execution-storage>`
+
+
+Stop job command
+------------------------------------------------------------
+
+The `StopJobCommand <https://github.com/yokai-php/batch-symfony-console/blob/1.x/src/StopJobCommand.php>`__
+stops a job execution that has not started yet, or requests a job execution that is running to stop.
+
+The command accepts 2 arguments:
+
+* the job name
+* the job execution id
+
+Example:
+
+.. code-block:: console
+
+    bin/console yokai:batch:stop import 6e2b4c5d8a1f3
+
+It fails when the job execution cannot be found, when it has already ended,
+or when the storage does not support stopping a job execution.
+
+.. seealso::
+   | :doc:`How do I stop a running job? </core-concepts/stopping-a-job>`
