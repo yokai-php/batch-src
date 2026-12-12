@@ -63,6 +63,10 @@ a job that skipped items is still ``Completed``.
 .. note::
    The index is the key your item reader provided for the item.
    Most readers use incremental integers, but some may use something more meaningful, such as a line number.
+   It is the same index for an item skipped in the item processor of a
+   `TransformingWriter <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Writer/TransformingWriter.php>`__,
+   as the item writer receives every item with its index
+   (see :doc:`what an item writer receives </core-concepts/item-job/item-writer>`).
 
 What is in the summary of an item job?
 ------------------------------------------------------------

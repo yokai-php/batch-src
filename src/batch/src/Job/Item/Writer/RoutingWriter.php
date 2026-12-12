@@ -9,6 +9,7 @@ use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Finder\FinderInterface;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
 use Yokai\Batch\Job\Item\InitializableInterface;
+use Yokai\Batch\Job\Item\ItemBatch;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
 use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
@@ -40,10 +41,17 @@ final class RoutingWriter implements
     ) {
     }
 
+    /**
+     * Each writer receives an {@see ItemBatch} of its items, with the keys they had in the provided items.
+     */
     public function write(iterable $items): void
     {
         $writerAndItems = [];
-        foreach ($items as $item) {
+        foreach ($items as $index => $item) {
+            if (!\is_string($index) && !\is_int($index)) {
+                throw UnexpectedValueException::type('string|int', $index);
+            }
+
             $writer = $this->finder->find($item);
             if (!$writer instanceof ItemWriterInterface) {
                 throw UnexpectedValueException::type(ItemWriterInterface::class, $writer);
@@ -58,8 +66,8 @@ final class RoutingWriter implements
                 $this->writers[$writerId] = $writer;
             }
 
-            $writerAndItems[$writerId] ??= [$writer, []];
-            $writerAndItems[$writerId][1][] = $item;
+            $writerAndItems[$writerId] ??= [$writer, new ItemBatch()];
+            $writerAndItems[$writerId][1]->add($index, $item);
         }
 
         foreach ($writerAndItems as [$writer, $writerItems]) {

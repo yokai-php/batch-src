@@ -6,6 +6,35 @@ The item writer is used by the item job to load every processed item.
 It can be any class implementing
 `ItemWriterInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemWriterInterface.php>`__.
 
+What does an item writer receive?
+------------------------------------------------------------
+
+The item job calls ``write()`` once per batch of items, with an
+`ItemBatch <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemBatch.php>`__:
+an ``iterable`` that you can iterate over as many times as you need, and count with ``count()``.
+
+The key of each item is the index the item had in the :doc:`item reader </core-concepts/item-job/item-reader>`,
+not its position in the batch: with batches of 100 items, the first item of the third batch has the index ``200``
+(for a reader that yields incremental integers).
+This is the index used to report the items skipped by the item processor
+(see :doc:`how an item job handles errors </core-concepts/item-job/error-handling>`).
+
+Unlike the keys of an array, an index may appear several times in a batch:
+the items of an :ref:`ExpandProcessedItem <expand-processed-item>` all have the index of the item read,
+and a reader may yield the same index twice.
+So when you need a list of the items, do not call ``iterator_to_array($items)``,
+that would keep only the last item of each index:
+
+* ``$items->items()`` returns the list of the items, and ``$items->indexes()`` the list of their indexes,
+  in the same order;
+* ``iterator_to_array($items, false)`` returns the list of the items, whatever the iterable.
+
+.. note::
+   The parameter of ``write()`` is still typed ``iterable``: the decorating writers (``TransformingWriter``,
+   ``RoutingWriter``, ``ConditionalWriter``...) also give an ``ItemBatch`` to the writers they decorate,
+   keeping the index of every item, but your own code may call a writer with any iterable, an array for instance.
+   ``ItemBatch::fromList($items)`` builds a batch from a list, with positions as indexes.
+
 What types of item writers exist?
 ------------------------------------------------------------
 

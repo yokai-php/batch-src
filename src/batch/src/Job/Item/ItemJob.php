@@ -6,6 +6,7 @@ namespace Yokai\Batch\Job\Item;
 
 use Throwable;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
@@ -65,10 +66,12 @@ final class ItemJob implements JobInterface
         $summary = $jobExecution->getSummary();
         $logger = $jobExecution->getLogger();
 
-        $writeCount = 0;
-        $itemsToWrite = [];
-        /** @var int|string $readIndex */
+        $batch = new ItemBatch();
         foreach ($this->reader->read() as $readIndex => $readItem) {
+            if (!\is_string($readIndex) && !\is_int($readIndex)) {
+                throw UnexpectedValueException::type('string|int', $readIndex);
+            }
+
             $summary->increment('read');
 
             try {
@@ -90,24 +93,23 @@ final class ItemJob implements JobInterface
 
             $summary->increment('processed');
 
+            // Every item to write keeps the index of the item read, expanded items included
             foreach ($this->getItemsToWrite($processedItem) as $item) {
-                $itemsToWrite[] = $item;
-                $writeCount++;
+                $batch->add($readIndex, $item);
 
-                if ($writeCount % $this->batchSize === 0) {
-                    $this->writer->write($itemsToWrite);
-                    $summary->increment('write', $writeCount);
-                    $itemsToWrite = [];
-                    $writeCount = 0;
+                if (\count($batch) % $this->batchSize === 0) {
+                    $this->writer->write($batch);
+                    $summary->increment('write', \count($batch));
+                    $batch = new ItemBatch();
 
                     $this->executionStorage->store($rootExecution);
                 }
             }
         }
 
-        if ($writeCount > 0) {
-            $this->writer->write($itemsToWrite);
-            $summary->increment('write', $writeCount);
+        if (\count($batch) > 0) {
+            $this->writer->write($batch);
+            $summary->increment('write', \count($batch));
 
             $this->executionStorage->store($rootExecution);
         }
