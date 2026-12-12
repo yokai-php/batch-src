@@ -155,7 +155,8 @@ final class DoctrineDBALQueryCursorReaderTest extends DoctrineDBALTestCase
 
         $reader = new DoctrineDBALQueryCursorReader(
             $this->doctrine,
-            'SELECT id, name FROM user WHERE id > {after} AND {after} >= 0 ORDER BY id LIMIT {limit};',
+            // on SQLite, a text is always greater than a number: "{after} < 1000" requires an integer parameter
+            'SELECT id, name FROM user WHERE id > {after} AND {after} < 1000 ORDER BY id LIMIT {limit};',
             'id',
             0,
             null,
@@ -209,6 +210,66 @@ final class DoctrineDBALQueryCursorReaderTest extends DoctrineDBALTestCase
         yield 'double quotes' => ['SELECT * FROM event WHERE created_at > "{after}" LIMIT {limit};'];
         yield 'backticks' => ['SELECT * FROM event WHERE created_at > `{after}` LIMIT {limit};'];
         yield 'opening quote only' => ['SELECT * FROM event WHERE created_at > \'{after} LIMIT {limit};'];
+        yield 'closing quote only' => ['SELECT * FROM event WHERE created_at > {after}\' LIMIT {limit};'];
+    }
+
+    public function testFloatColumn(): void
+    {
+        $this->createTable('measure', [
+            'value' => Types::FLOAT,
+        ]);
+        // a bound float would be rounded by PDO: insert values as SQL literals
+        $this->connection->executeStatement(
+            'INSERT INTO measure (value) VALUES (0.1), (0.30000000000000004), (0.5), (0.7);',
+        );
+
+        $reader = new DoctrineDBALQueryCursorReader(
+            $this->doctrine,
+            'SELECT value FROM measure WHERE value > {after} ORDER BY value LIMIT {limit};',
+            'value',
+            0.0,
+            null,
+            1,
+        );
+
+        // the cursor 0.30000000000000004 must not be rounded to 0.3, which would read the same row again
+        self::assertSame(
+            [['value' => 0.1], ['value' => 0.30000000000000004], ['value' => 0.5], ['value' => 0.7]],
+            $this->readAtMost($reader, 10),
+        );
+    }
+
+    #[DataProvider('queryNotFilteringOnAfter')]
+    public function testQueryMustFilterOnAfter(string $sql): void
+    {
+        $this->createTable('customer', [
+            'id' => Types::INTEGER,
+            'name' => Types::STRING,
+        ]);
+        foreach (['Adams', "O'Brien", 'Smith', 'Taylor', 'Walker'] as $idx => $name) {
+            $this->connection->insert('customer', ['id' => $idx + 1, 'name' => $name]);
+        }
+
+        $reader = new DoctrineDBALQueryCursorReader($this->doctrine, $sql, 'id', 0, null, 2);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('The "id" column value of the last row read did not change');
+        $this->readAtMost($reader, 50);
+    }
+
+    public static function queryNotFilteringOnAfter(): Generator
+    {
+        yield 'in a string' => [
+            "SELECT id FROM customer WHERE name LIKE '%{after}%' OR id > 0 ORDER BY id LIMIT {limit};",
+        ];
+        yield 'in a multi lines string' => [
+            "SELECT id FROM customer WHERE name > '\n{after}\n' ORDER BY id LIMIT {limit};",
+        ];
+        yield 'in a multi lines comment' => [
+            'SELECT id FROM customer /* WHERE id > {after} */ ORDER BY id LIMIT {limit};',
+        ];
+        yield 'in a one line comment' => ["SELECT id FROM customer -- WHERE id > {after}\nORDER BY id LIMIT {limit};"];
+        yield 'greater or equal' => ['SELECT id FROM customer WHERE id >= {after} ORDER BY id LIMIT {limit};'];
     }
 
     public function testStartMustBeASupportedType(): void
@@ -267,6 +328,24 @@ final class DoctrineDBALQueryCursorReaderTest extends DoctrineDBALTestCase
             fn(array $row) => \array_map('strval', $row),
             \iterator_to_array($reader->read()),
         );
+    }
+
+    /**
+     * Read at most $max rows, so a reader that loops forever fails the test instead of hanging it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function readAtMost(DoctrineDBALQueryCursorReader $reader, int $max): array
+    {
+        $read = [];
+        foreach ($reader->read() as $row) {
+            $read[] = $row;
+            if (\count($read) > $max) {
+                self::fail(\sprintf('The reader read more than %d rows.', $max));
+            }
+        }
+
+        return $read;
     }
 
     /**

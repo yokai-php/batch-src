@@ -30,6 +30,10 @@ use Yokai\Batch\Job\Item\ItemReaderInterface;
  * then with the column value of the last row read. Whatever the column type, never quote it:
  *  SELECT * FROM event WHERE created_at > {after} ORDER BY created_at LIMIT {limit}
  * with a {@see DateTimeInterface} start value, formatted with the database platform date time format.
+ * The query is executed with a parameter: Doctrine parses it, and a literal "?" must be written "??".
+ *
+ * If the column value of the last row read does not change from a page to the next one,
+ * the query does not filter on {after} and would loop forever: the reader throws a {@see LogicException}.
  */
 final readonly class DoctrineDBALQueryCursorReader implements ItemReaderInterface
 {
@@ -53,7 +57,7 @@ final readonly class DoctrineDBALQueryCursorReader implements ItemReaderInterfac
             throw new InvalidArgumentException(
                 \sprintf(
                     '%s $sql argument must not quote "{after}": it is bound as a query parameter.'
-                    . ' Write "> {after}" instead of "> \'{after}\'".',
+                    . ' Write "> {after}" instead of "> \'{after}\'", see UPGRADE-1.0.md.',
                     __METHOD__,
                 ),
             );
@@ -77,12 +81,17 @@ final readonly class DoctrineDBALQueryCursorReader implements ItemReaderInterfac
      */
     public function read(): Generator
     {
-        $after = $this->start;
-        if ($after instanceof DateTimeInterface) {
-            $after = $after->format($this->connection->getDatabasePlatform()->getDateTimeFormatString());
-        }
+        $cursor = $this->start;
 
         do {
+            $after = $cursor;
+            if ($after instanceof DateTimeInterface) {
+                $after = $after->format($this->connection->getDatabasePlatform()->getDateTimeFormatString());
+            } elseif (\is_float($after)) {
+                // a string cast would round the value to the "precision" ini setting (14 digits by default)
+                $after = \sprintf('%.17g', $after);
+            }
+
             $statement = $this->connection->executeQuery(
                 $this->sql,
                 ['after' => $after],
@@ -99,7 +108,17 @@ final readonly class DoctrineDBALQueryCursorReader implements ItemReaderInterfac
                         \sprintf('Query must include "%s" column in results.', $this->column),
                     );
                 }
-                $after = $rows[$lastRowIdx][$this->column];
+                if ($rows[$lastRowIdx][$this->column] === $cursor) {
+                    throw new LogicException(
+                        \sprintf(
+                            'The "%s" column value of the last row read did not change from a page to the next one:'
+                            . ' the query must filter on an unquoted "{after}", like "%s > {after}".',
+                            $this->column,
+                            $this->column,
+                        ),
+                    );
+                }
+                $cursor = $rows[$lastRowIdx][$this->column];
             }
 
             foreach ($rows as $row) {
