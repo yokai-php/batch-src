@@ -150,11 +150,15 @@ final class JobWithChildJobsTest extends TestCase
 
     public function testStopRequestedBeforeAChild(): void
     {
-        $execution = $this->execute([
-            // A child that never checks for a stop request
-            'import' => $this->child(requestStop: true),
-            'report' => $this->child(),
-        ]);
+        $execution = $this->execute(
+            [
+                // A child that never checks for a stop request
+                'import' => $this->child(requestStop: true),
+                'report' => $this->child(),
+            ],
+            // The progress is stored after each child: the job does not stop there, but before the next child
+            new JobExecutionTicker($this->storage, new SystemClock(), 0),
+        );
 
         self::assertStatusSame(BatchStatus::Stopped, $execution);
         self::assertNotNull($import = $execution->getChildExecution('import'));
@@ -167,10 +171,14 @@ final class JobWithChildJobsTest extends TestCase
 
     public function testCompletesWhenAStopIsRequestedDuringTheLastChildThatNeverStops(): void
     {
-        $execution = $this->execute([
-            'import' => $this->child(),
-            'report' => $this->child(requestStop: true),
-        ]);
+        $execution = $this->execute(
+            [
+                'import' => $this->child(),
+                'report' => $this->child(requestStop: true),
+            ],
+            // The progress is stored after the last child: the job does not stop there
+            new JobExecutionTicker($this->storage, new SystemClock(), 0),
+        );
 
         // Every child was executed: the job completes
         self::assertStatusSame(BatchStatus::Completed, $execution);
