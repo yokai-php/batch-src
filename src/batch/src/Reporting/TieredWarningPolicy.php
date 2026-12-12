@@ -19,6 +19,18 @@ use Yokai\Batch\Exception\UnexpectedValueException;
 final readonly class TieredWarningPolicy implements WarningPolicyInterface
 {
     /**
+     * Thresholds of the warnings in {@see TieredWarningPolicy::default()}:
+     * no warning is kept in full, the first 1,000 warnings are reduced, the following ones are only counted.
+     */
+    public const DEFAULT_WARNINGS = [1000 => Detail::Reduced];
+
+    /**
+     * Thresholds of the traces in {@see TieredWarningPolicy::default()}:
+     * the first 10 traces are kept in full, the following ones are reduced up to the 1,000th, then not kept.
+     */
+    public const DEFAULT_TRACES = [10 => Detail::Full, 1000 => Detail::Reduced];
+
+    /**
      * Upper rank (included) => detail, sorted by rank.
      * @var array<int, Detail>
      */
@@ -65,10 +77,7 @@ final readonly class TieredWarningPolicy implements WarningPolicyInterface
      */
     public static function default(): self
     {
-        return new self(
-            [1000 => Detail::Reduced],
-            [10 => Detail::Full, 1000 => Detail::Reduced],
-        );
+        return new self(self::DEFAULT_WARNINGS, self::DEFAULT_TRACES);
     }
 
     /**

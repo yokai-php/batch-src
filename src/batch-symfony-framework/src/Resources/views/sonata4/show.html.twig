@@ -88,6 +88,7 @@
 {% block show_groups %}
     {% set failures = execution.failures %}
     {% set warnings = execution.warnings %}
+    {% set warningsCount = execution.countWarnings %}
     {% set jobName = execution.jobName %}
 
     <div class="job-show">
@@ -105,7 +106,7 @@
                         </a>
                     </li>
                 {% endif %}
-                {% if warnings|length > 0 %}
+                {% if warningsCount > 0 %}
                     <li>
                         <a href="#tab_job_warnings" class="changer-tab" aria-controls="tab_job_warnings" data-toggle="tab">
                             {{ 'job.tab.warnings'|trans }}
@@ -139,7 +140,7 @@
                         </div>
                     </div>
                 {% endif %}
-                {% if warnings|length > 0 %}
+                {% if warningsCount > 0 %}
                     <div class="tab-pane fade" id="tab_job_warnings">
                         <div class="job-show-warnings">
                             {% include [

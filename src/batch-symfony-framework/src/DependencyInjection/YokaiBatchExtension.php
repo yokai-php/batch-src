@@ -27,6 +27,7 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
+use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
@@ -35,6 +36,8 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\PerJobJobExecutionParamete
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParametersBuilder;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Logger\YokaiBatchLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
@@ -47,6 +50,8 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  * @phpstan-import-type ParametersConfig from Configuration
  * @phpstan-import-type UserInterfaceConfig from Configuration
  * @phpstan-import-type LoggingConfig from Configuration
+ * @phpstan-import-type WarningsConfig from Configuration
+ * @phpstan-import-type WarningPolicyConfig from Configuration
  */
 final class YokaiBatchExtension extends Extension
 {
@@ -102,6 +107,7 @@ final class YokaiBatchExtension extends Extension
         $this->configureParameters($container, $config['parameters']);
         $this->configureUserInterface($container, $loader, $config['ui']);
         $this->configureLogging($container, $config['logging']);
+        $this->configureWarnings($container, $config['warnings']);
 
         $jobExecutionIdGeneratorDefinition = JobExecutionIdGeneratorDefinitionFactory::fromType($config['id']);
         $container->setDefinition(JobExecutionIdGeneratorInterface::class, $jobExecutionIdGeneratorDefinition);
@@ -321,5 +327,50 @@ final class YokaiBatchExtension extends Extension
 
         $container->register(JobExecutionLoggerFactoryInterface::class, InMemoryJobExecutionLoggerFactory::class)
             ->setArguments([new Reference(ConfigureClockPass::CLOCK)]);
+    }
+
+    /**
+     * @param WarningsConfig $config
+     */
+    private function configureWarnings(ContainerBuilder $container, array $config): void
+    {
+        $warningPolicies = [];
+        foreach ($config['jobs'] as $jobName => $jobConfig) {
+            // What a job does not configure comes from the global configuration
+            $jobConfig['thresholds'] ??= $config['thresholds'];
+            $jobConfig['traces'] ??= $config['traces'];
+            $warningPolicies[$jobName] = $this->warningPolicy($jobConfig);
+        }
+
+        $container->getDefinition(JobExecutionFactory::class)
+            ->setArgument('$warningPolicy', $this->warningPolicy($config))
+            ->setArgument('$warningPolicies', $warningPolicies);
+    }
+
+    /**
+     * @param WarningPolicyConfig|WarningsConfig $config
+     */
+    private function warningPolicy(array $config): Reference|Definition
+    {
+        if ($config['service'] !== null) {
+            return new Reference($config['service']);
+        }
+
+        return new Definition(TieredWarningPolicy::class, [
+            $config['thresholds'] !== null ? $this->details(
+                $config['thresholds']
+            ) : TieredWarningPolicy::DEFAULT_WARNINGS,
+            $config['traces'] !== null ? $this->details($config['traces']) : TieredWarningPolicy::DEFAULT_TRACES,
+        ]);
+    }
+
+    /**
+     * @param array<int, 'full'|'reduced'|'none'> $thresholds
+     *
+     * @return array<int, Detail>
+     */
+    private function details(array $thresholds): array
+    {
+        return \array_map(Detail::from(...), $thresholds);
     }
 }

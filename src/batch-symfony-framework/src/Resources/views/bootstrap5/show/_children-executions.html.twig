@@ -30,8 +30,8 @@
                 {% endif %}
             </td>
             <td>
-                {% if childExecution.warnings|length > 0 %}
-                    <span class="badge text-bg-warning">{{ childExecution.warnings|length }}</span>
+                {% if childExecution.countWarnings > 0 %}
+                    <span class="badge text-bg-warning">{{ childExecution.countWarnings }}</span>
                 {% else %}
                     <span class="badge text-bg-light">0</span>
                 {% endif %}
