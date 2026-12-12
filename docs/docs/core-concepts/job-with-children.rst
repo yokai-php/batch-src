@@ -10,6 +10,10 @@ This is where ``JobWithChildJobs`` special job can be used.
 .. literalinclude:: job-with-children/example.php
    :language: php
 
+Between two children, the ``JobExecutionTicker`` stores the job execution if its interval has elapsed,
+and it always stores it after the last child,
+see :ref:`how often the progress is stored <item-job-progress>`.
+
 .. note::
    As always in our job, this is only a way to achieve this goal.
    There are pros and cons, and you might consider alternatives.
