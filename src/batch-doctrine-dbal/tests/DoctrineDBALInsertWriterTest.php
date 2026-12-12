@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Bridge\Doctrine\DBAL;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Exception\TableDoesNotExist;
 use Doctrine\DBAL\Types\Types;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALInsertWriter;
@@ -217,6 +218,67 @@ final class DoctrineDBALInsertWriterTest extends DoctrineDBALTestCase
 
         self::assertSame(0, $this->connection->getTransactionNestingLevel());
         self::assertSame([], $this->findAll('persons'));
+    }
+
+    public function testCallerCommitsAfterAFailure(): void
+    {
+        $this->createPersonsTableWithPrimaryKey();
+        $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons');
+
+        $this->connection->beginTransaction();
+
+        try {
+            $writer->write([
+                ['id' => 1, 'name' => 'John'],
+                ['id' => 2, 'name' => 'Jane'],
+                ['id' => 1, 'name' => 'John again'],
+            ]);
+            self::fail('The batch should have failed.');
+        } catch (UniqueConstraintViolationException) {
+        }
+        $this->connection->commit();
+
+        // the writer joined the transaction of the caller: the rows written before the failure are committed with it
+        self::assertSame(0, $this->connection->getTransactionNestingLevel());
+        self::assertSame([
+            ['id' => '1', 'name' => 'John'],
+            ['id' => '2', 'name' => 'Jane'],
+        ], $this->findAll('persons'));
+    }
+
+    public function testDatabaseRollsBackTheTransactionOnItsOwn(): void
+    {
+        if (!$this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            self::markTestSkipped('"ON CONFLICT ROLLBACK" is specific to SQLite.');
+        }
+
+        // like a deadlock with MySQL, the conflict makes SQLite roll back the whole transaction on its own
+        $this->connection->executeStatement(
+            'CREATE TABLE persons (id INTEGER NOT NULL PRIMARY KEY ON CONFLICT ROLLBACK, name VARCHAR(255) NOT NULL)',
+        );
+        $writer = new DoctrineDBALInsertWriter($this->doctrine, 'persons');
+
+        try {
+            $writer->write([
+                ['id' => 1, 'name' => 'John'],
+                ['id' => 1, 'name' => 'John again'],
+            ]);
+            self::fail('The batch should have failed.');
+        } catch (\Throwable $exception) {
+            // the original exception is rethrown, not the one of the failed rollback
+            self::assertInstanceOf(UniqueConstraintViolationException::class, $exception);
+            self::assertStringContainsString('UNIQUE constraint failed: persons.id', $exception->getMessage());
+        }
+
+        self::assertSame(0, $this->connection->getTransactionNestingLevel());
+        self::assertSame([], $this->findAll('persons'));
+
+        $writer->write([
+            ['id' => 1, 'name' => 'John'],
+        ]);
+        self::assertSame([
+            ['id' => '1', 'name' => 'John'],
+        ], $this->findAll('persons'));
     }
 
     public function testItemWithNonStringColumnName(): void
