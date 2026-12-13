@@ -6,6 +6,7 @@ namespace Yokai\Batch\Bridge\Doctrine\DBAL;
 
 use Closure;
 use Doctrine\DBAL\Connection;
+use PDO;
 use Throwable;
 
 /**
@@ -45,10 +46,28 @@ final readonly class ConnectionTransaction
                     $connection->rollBack();
                 } catch (Throwable) {
                     // the database already rolled back the transaction: the original exception matters
+                    self::forgetEndedTransaction($connection);
                 }
             }
 
             throw $exception;
+        }
+    }
+
+    /**
+     * Before PHP 8.4, PDO SQLite does not see that the database ended the transaction on its own:
+     * PDO still believes a transaction is active, and refuses to begin the next one.
+     * Starting a transaction in the database lets PDO roll it back, and forget about the ended one.
+     * Errors are silenced: when the connection is unusable, the original exception matters.
+     */
+    private static function forgetEndedTransaction(Connection $connection): void
+    {
+        $native = $connection->getNativeConnection();
+        if ($native instanceof PDO) {
+            $errorMode = $native->getAttribute(PDO::ATTR_ERRMODE);
+            $native->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+            $native->exec('BEGIN') !== false && $native->rollBack();
+            $native->setAttribute(PDO::ATTR_ERRMODE, $errorMode);
         }
     }
 }
