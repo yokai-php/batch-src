@@ -7,6 +7,7 @@ namespace Yokai\Batch\Bridge\League\Flysystem\Scheduler;
 use Closure;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemReader;
+use Yokai\Batch\Bridge\League\Flysystem\FileFailure;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
 use Yokai\Batch\JobExecution;
@@ -45,10 +46,11 @@ final readonly class FileFoundScheduler implements SchedulerInterface
                 return [];
             }
         } catch (FilesystemException $exception) {
-            $execution->addFailureException($exception);
-            $execution->getLogger()->error(
-                'Unable to assert that location exists on filesystem.',
-                ['file' => $location],
+            FileFailure::add(
+                $execution,
+                $exception,
+                'Unable to assert that location "{file}" exists on filesystem.',
+                ['{file}' => $location],
             );
 
             return [];

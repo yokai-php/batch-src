@@ -7,6 +7,7 @@ namespace Yokai\Batch\Bridge\League\Flysystem\Job;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemWriter;
 use League\Flysystem\UnableToDeleteFile;
+use Yokai\Batch\Bridge\League\Flysystem\FileFailure;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
@@ -42,18 +43,20 @@ final class DeleteFilesJob implements JobInterface
             try {
                 $this->filesystem->delete($location);
             } catch (UnableToDeleteFile $exception) {
-                $jobExecution->addFailureException($exception);
-                $jobExecution->getLogger()->error(
-                    'Unable to delete file from filesystem.',
-                    ['file' => $location],
+                FileFailure::add(
+                    $jobExecution,
+                    $exception,
+                    'Unable to delete file "{file}" from filesystem.',
+                    ['{file}' => $location],
                 );
 
                 continue;
             } catch (FilesystemException $exception) {
-                $jobExecution->addFailureException($exception);
-                $jobExecution->getLogger()->error(
-                    'Unable to delete file.',
-                    ['file' => $location],
+                FileFailure::add(
+                    $jobExecution,
+                    $exception,
+                    'Unable to delete file "{file}".',
+                    ['{file}' => $location],
                 );
 
                 continue;

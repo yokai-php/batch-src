@@ -20,9 +20,12 @@ use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotDeleteMemoryAdapter;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotReadMemoryAdapter;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotWriteMemoryAdapter;
+use Yokai\Batch\Tests\Bridge\League\Flysystem\FileFailureAssertions;
 
 final class MoveFilesJobTest extends TestCase
 {
+    use FileFailureAssertions;
+
     public function testWithOneFile(): void
     {
         $source = new Filesystem(new InMemoryFilesystemAdapter());
@@ -119,11 +122,12 @@ final class MoveFilesJobTest extends TestCase
         );
 
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        // The message of the failure is logged, then the line of the job, with the file
-        $logs = $execution->getLogger()->getLogsContent();
-        self::assertStringContainsString('ERROR: Unable to read file from location: file.txt. []', $logs);
-        self::assertStringContainsString('ERROR: Unable to read file from filesystem. {"file":"file.txt"}', $logs);
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToReadFile::class,
+            'Unable to read file "file.txt" from filesystem. Unable to read file from location: file.txt.',
+            ['{file}' => 'file.txt'],
+        );
     }
 
     public function testFilesystemExceptionOnRead(): void
@@ -142,7 +146,12 @@ final class MoveFilesJobTest extends TestCase
         );
 
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
+        self::assertSingleFileFailure(
+            $execution,
+            CorruptedPathDetected::class,
+            'Unable to move file "file.txt" to "file.txt".',
+            ['{source}' => 'file.txt', '{destination}' => 'file.txt'],
+        );
     }
 
     public function testCannotWriteDestination(): void
@@ -163,10 +172,11 @@ final class MoveFilesJobTest extends TestCase
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString(
-            'Unable to write file to filesystem.',
-            $execution->getLogger()->getLogsContent(),
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToWriteFile::class,
+            'Unable to write file "file.txt" to filesystem.',
+            ['{file}' => 'file.txt'],
         );
     }
 
@@ -188,8 +198,12 @@ final class MoveFilesJobTest extends TestCase
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString('Unable to move file.', $execution->getLogger()->getLogsContent());
+        self::assertSingleFileFailure(
+            $execution,
+            CorruptedPathDetected::class,
+            'Unable to move file "file.txt" to "file.txt".',
+            ['{source}' => 'file.txt', '{destination}' => 'file.txt'],
+        );
     }
 
     public function testCannotDeleteDestination(): void
@@ -210,10 +224,11 @@ final class MoveFilesJobTest extends TestCase
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertTrue($destination->has('file.txt'), 'file.txt now exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString(
-            'Unable to delete file from filesystem.',
-            $execution->getLogger()->getLogsContent(),
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToDeleteFile::class,
+            'Unable to delete file "file.txt" from filesystem.',
+            ['{file}' => 'file.txt'],
         );
     }
 
@@ -235,8 +250,12 @@ final class MoveFilesJobTest extends TestCase
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertTrue($destination->has('file.txt'), 'file.txt now exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString('Unable to move file.', $execution->getLogger()->getLogsContent());
+        self::assertSingleFileFailure(
+            $execution,
+            CorruptedPathDetected::class,
+            'Unable to move file "file.txt" to "file.txt".',
+            ['{source}' => 'file.txt', '{destination}' => 'file.txt'],
+        );
     }
 
     public function testWrongLocationType(): void

@@ -16,9 +16,12 @@ use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotDeleteMemoryAdapter;
+use Yokai\Batch\Tests\Bridge\League\Flysystem\FileFailureAssertions;
 
 final class DeleteFilesJobTest extends TestCase
 {
+    use FileFailureAssertions;
+
     public function testWithOneFile(): void
     {
         $filesystem = new Filesystem(new InMemoryFilesystemAdapter());
@@ -69,11 +72,12 @@ final class DeleteFilesJobTest extends TestCase
         );
 
         self::assertTrue($filesystem->has('file.txt'), 'file.txt still exists');
-        self::assertCount(1, $execution->getFailures());
-        // The message of the failure is logged, then the line of the job, with the file
-        $logs = $execution->getLogger()->getLogsContent();
-        self::assertStringContainsString('ERROR: Unable to delete file located at: file.txt. []', $logs);
-        self::assertStringContainsString('ERROR: Unable to delete file from filesystem. {"file":"file.txt"}', $logs);
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToDeleteFile::class,
+            'Unable to delete file "file.txt" from filesystem. Unable to delete file located at: file.txt.',
+            ['{file}' => 'file.txt'],
+        );
     }
 
     public function testFilesystemExceptionOnDelete(): void
@@ -89,8 +93,12 @@ final class DeleteFilesJobTest extends TestCase
         );
 
         self::assertTrue($filesystem->has('file.txt'), 'file.txt still exists');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString('Unable to delete file.', $execution->getLogger()->getLogsContent());
+        self::assertSingleFileFailure(
+            $execution,
+            CorruptedPathDetected::class,
+            'Unable to delete file "file.txt".',
+            ['{file}' => 'file.txt'],
+        );
     }
 
     public function testWrongLocationType(): void
