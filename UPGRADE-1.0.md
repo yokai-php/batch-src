@@ -6,7 +6,12 @@ If you are upgrading from 0.7, follow the [0.7 to 0.8 upgrade guide](UPGRADE-0.8
 
 All `yokai/batch*` packages must be upgraded together: they now require each other with `^1.0.0`.
 
-PHP, Symfony and Doctrine requirements are the same as in 0.8.
+PHP and Symfony requirements are the same as in 0.8, and so are the Doctrine ones, except one:
+`yokai/batch-doctrine-dbal` now requires `doctrine/dbal` `^4.4` (instead of `^4.0`). Its writers read the columns of
+their table with `AbstractSchemaManager::introspectTableByUnquotedName()`, added in DBAL 4.4.
+
+**Action required** if your project is locked on `doctrine/dbal` 4.0 to 4.3: upgrade it along with `yokai/batch*`
+(`composer update doctrine/dbal yokai/batch-doctrine-dbal --with-dependencies`).
 
 `yokai/batch` now requires `psr/clock` (interfaces only), see [dates come from a PSR-20 clock](#dates-come-from-a-psr-20-clock-breaking).
 

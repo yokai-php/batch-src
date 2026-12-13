@@ -14,7 +14,7 @@
     "php": "^8.2",
     "ext-json": "*",
     "composer-runtime-api": "^2.0",
-    "doctrine/dbal": "^4.0",
+    "doctrine/dbal": "^4.4",
     "doctrine/orm": "^3.0",
     "doctrine/persistence": "^4.0",
     "league/flysystem": "^3.0",
