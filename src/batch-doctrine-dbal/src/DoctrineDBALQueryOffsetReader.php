@@ -56,7 +56,9 @@ final readonly class DoctrineDBALQueryOffsetReader implements ItemReaderInterfac
             /** @var array<array<string, string>> $rows */
             $rows = $statement->fetchAllAssociative();
 
-            yield from $rows;
+            foreach ($rows as $row) {
+                yield $row;
+            }
 
             $iteration++;
         } while (\count($rows) === $this->batch);

@@ -78,7 +78,9 @@ final readonly class DoctrineDBALQueryCursorReader implements ItemReaderInterfac
                 $after = $rows[$lastRowIdx][$this->column];
             }
 
-            yield from $rows;
+            foreach ($rows as $row) {
+                yield $row;
+            }
         } while ($lastRowIdx !== null);
     }
 }
