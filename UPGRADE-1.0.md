@@ -1209,7 +1209,7 @@ What changes:
 | `addFailure(Failure $failure, bool $log = true)` | `addFailure(Failure $failure)`: the message of the failure is always logged |
 | `addFailureException(Throwable $exception, array $parameters = [], bool $log = true)` | `addFailureException(Throwable $exception, array $parameters = [])` |
 | `addFailure($failure, false)` and `addWarning($warning, false)` put back what a storage read | `JobExecution::createRoot()` and `createChild()` accept the `failures` and `warnings` read (two new optional last arguments), and log nothing |
-| the `league/flysystem` jobs (`CopyFilesJob`, `MoveFilesJob`, `DeleteFilesJob`) and `FileFoundScheduler` log their own error line for a failure | they also log the message of the failure, as `addFailureException()` always does |
+| the `league/flysystem` jobs (`CopyFilesJob`, `MoveFilesJob`, `DeleteFilesJob`) and `FileFoundScheduler` add a failure with the message of the Flysystem exception, without logging it, and log their own error line with the file in its context | they log a single line, the message of the failure, which now names the file before the message of the exception (`Unable to read file "a.csv" from filesystem. Unable to read file from location: a.csv.`); the file is kept in the parameters of the failure (`{file}`, or `{source}` and `{destination}`), and the class and the trace are still those of the exception |
 
 **Action required** if you read the details of warnings in the logs (the item, the trace of the exception):
 read them from the job execution, with `$execution->getWarnings()`, or in the user interface of the Symfony bundle.
