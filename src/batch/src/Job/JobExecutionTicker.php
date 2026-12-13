@@ -106,8 +106,11 @@ final class JobExecutionTicker
     private static function checkInterval(int|float $interval, string $subject): void
     {
         if (!\is_finite((float)$interval) || $interval < 0) {
+            // Since PHP 8.5, converting NAN to a string triggers a warning
+            $formatted = \is_nan((float)$interval) ? 'NAN' : (string)$interval;
+
             throw new InvalidArgumentException(
-                \sprintf('%s must be a finite number of seconds, positive or 0, got %s.', $subject, $interval),
+                \sprintf('%s must be a finite number of seconds, positive or 0, got %s.', $subject, $formatted),
             );
         }
     }
