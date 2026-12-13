@@ -203,14 +203,19 @@ public function delete(string $logsReference): void;
 - Logs that do not exist (anymore) are not an error.
 - Logs that exist but cannot be deleted make the removal fail (`CannotRemoveJobExecutionException` from `remove()`,
   `CannotDeleteLogsException` from the `purge()` of the DBAL storage): the job executions stay, and the removal
-  can be tried again. `QueryableJobExecutionStorageInterface::purge()` declares both exceptions, which extend
+  can be tried again. The DBAL storage purges by batches of 1,000 job executions: the batches before the failing
+  one are already removed.
+- A job execution is never removed without its logs: `purge()` only removes the job executions it has read, once
+  their logs are deleted. A job execution that starts to match the query during the purge (one that ends, when you
+  purge by status) is either removed with its logs, or left for the next purge. `QueryableJobExecutionStorageInterface::purge()` declares both exceptions, which extend
   `Yokai\Batch\Exception\RuntimeException`.
 
 **Action required** if you implemented `JobExecutionLoggerFactoryInterface` while testing 1.x: add `delete()`.
 It does nothing for logs that are already gone, ignores a reference that designates no logs of your factory,
 and throws `CannotDeleteLogsException` when logs exist but cannot be deleted.
 If you implemented your own storage, delete the logs of root job executions (child job executions share them)
-in `remove()` and `purge()`.
+in `remove()` and `purge()`, and in `purge()` only remove the job executions whose logs you deleted (by their ids,
+for instance), not every job execution that matches the query when you remove them.
 
 The `StreamJobExecutionLoggerFactory` of `yokai/batch-monolog` deletes the log file, and keeps the subdirectories.
 

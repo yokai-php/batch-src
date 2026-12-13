@@ -84,6 +84,11 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
             public array $deleted = [];
 
             /**
+             * Called after each deletion, with the logs reference.
+             */
+            public \Closure|null $afterDelete = null;
+
+            /**
              * @param list<string> $undeletable
              */
             public function __construct(
@@ -108,6 +113,9 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
                 }
 
                 $this->deleted[] = $logsReference;
+                if ($this->afterDelete !== null) {
+                    ($this->afterDelete)($logsReference);
+                }
             }
         };
     }
@@ -791,6 +799,10 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage->setup();
         $this->loadFixtures($storage);
 
+        // nothing matches: nothing is deleted
+        $storage->purge((new QueryBuilder())->jobs(['unknown'])->getQuery());
+        self::assertSame(4, $storage->count((new QueryBuilder())->getQuery()));
+
         // limit is ignored by purge — all "import" executions must be deleted (3 total)
         $storage->purge((new QueryBuilder())->jobs(['import'])->limit(1, 0)->getQuery());
 
@@ -823,12 +835,13 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         \sort($deleted);
         self::assertSame(['456.log', '789.log'], $deleted);
         self::assertExecutions([['export', '123']], $storage->query((new QueryBuilder())->getQuery()));
-        // job executions are still deleted with a single query
-        $deletes = \array_filter(
+        // job executions are deleted by their ids, with one query for the batch
+        $deletes = \array_values(\array_filter(
             $queries->getArrayCopy(),
             fn(string $sql) => \str_starts_with(\strtoupper($sql), 'DELETE'),
-        );
+        ));
         self::assertCount(1, $deletes);
+        self::assertStringContainsString('id IN (', $deletes[0]);
     }
 
     public function testPurgeReadsLogsReferencesByBatches(): void
@@ -854,6 +867,43 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
             fn(string $sql) => \str_starts_with(\strtoupper($sql), 'SELECT'),
         );
         self::assertCount(2 + 1, $selects); // 2 batches of logs references, then the count
+        $deletes = \array_filter(
+            $queries->getArrayCopy(),
+            fn(string $sql) => \str_starts_with(\strtoupper($sql), 'DELETE'),
+        );
+        self::assertCount(2, $deletes); // the job executions of each batch
+    }
+
+    public function testPurgeDoesNotDeleteAnExecutionThatMatchesAfterBeingRead(): void
+    {
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(loggerFactory: $logs);
+        $storage->setup();
+        $running = self::createRootWithLogs('100', 'import', '100.log');
+        $running->setStatus(BatchStatus::Running);
+        $storage->store($running);
+        foreach (['456', '789'] as $id) {
+            $completed = self::createRootWithLogs($id, 'import', "$id.log");
+            $completed->setStatus(BatchStatus::Completed);
+            $storage->store($completed);
+        }
+        // the running job execution ends while the logs of the completed ones are deleted
+        $logs->afterDelete = function (string $logsReference) use ($storage, $running): void {
+            if ($logsReference === '456.log') {
+                $running->setStatus(BatchStatus::Completed);
+                $storage->store($running);
+            }
+        };
+
+        $storage->purge((new QueryBuilder())->statuses([BatchStatus::Completed])->getQuery());
+
+        // it now matches the query, but it was not read: neither it nor its logs are deleted
+        self::assertSame(['456.log', '789.log'], $logs->deleted);
+        self::assertExecutions([['import', '100']], $storage->query((new QueryBuilder())->getQuery()));
+        self::assertSame(
+            BatchStatus::Completed,
+            $storage->retrieve('import', '100')->getStatus(),
+        );
     }
 
     public function testPurgeWhenLogsCannotBeDeleted(): void

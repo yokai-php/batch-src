@@ -40,6 +40,8 @@ interface QueryableJobExecutionStorageInterface extends ListableJobExecutionStor
      * Delete all job executions matching the given query, and their logs.
      * Note: limit and offset from the query are ignored — all matching executions are deleted.
      * See {@see JobExecutionStorageInterface::remove()} for how the logs are deleted.
+     * Only the executions whose logs were deleted are removed: an execution that starts to match the query
+     * while it is purged is either removed with its logs, or left as it is.
      *
      * @throws CannotRemoveJobExecutionException When an execution or its logs cannot be removed,
      *                                           by storages removing executions one by one
