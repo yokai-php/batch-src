@@ -895,7 +895,7 @@ final class YokaiBatchExtensionTest extends TestCase
         );
         self::assertSame([], $container->getDefinition(DummyJob::class)->getTag('yokai_batch.job'));
         self::assertSame(
-            [DummyJobWithName::NAME, DummyJobWithoutName::class],
+            [DummyJobWithName::NAME, DummyJobWithoutName::class, FailStaleJobExecutionsJob::JOB_NAME],
             $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
         );
     }
@@ -917,7 +917,7 @@ final class YokaiBatchExtensionTest extends TestCase
         );
 
         self::assertSame(
-            [DummyJobWithName::NAME, DummyJobWithoutName::class, DummyJob::class],
+            [DummyJobWithName::NAME, DummyJobWithoutName::class, DummyJob::class, FailStaleJobExecutionsJob::JOB_NAME],
             $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
         );
     }
@@ -936,7 +936,7 @@ final class YokaiBatchExtensionTest extends TestCase
         );
 
         self::assertSame(
-            [DummyJobWithName::NAME, 'manual.name'],
+            [DummyJobWithName::NAME, 'manual.name', FailStaleJobExecutionsJob::JOB_NAME],
             $container->getDefinition(JobFilterType::class)->getArgument('$jobs'),
         );
     }
