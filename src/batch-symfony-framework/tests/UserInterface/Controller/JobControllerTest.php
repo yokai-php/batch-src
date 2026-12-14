@@ -518,7 +518,14 @@ final class JobControllerTest extends TestCase
                 return true;
             }
         };
-        $security = new JobSecurity($authorizationChecker, 'JOB_LIST', 'JOB_VIEW', 'JOB_TRACES', 'JOB_LOGS');
+        $security = new JobSecurity(
+            $authorizationChecker,
+            'JOB_LIST',
+            'JOB_VIEW',
+            'JOB_TRACES',
+            'JOB_LOGS',
+            'JOB_STOP',
+        );
 
         $response = $this->controller(
             null,
