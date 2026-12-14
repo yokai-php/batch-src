@@ -332,7 +332,12 @@ final class JobControllerTest extends TestCase
     public function testBootstrap5Markup(): void
     {
         self::fixtures(50);
-        $execution = JobExecution::createRoot('64edbe399b58e', 'export', BatchStatus::Failed);
+        $execution = JobExecution::createRoot(
+            '64edbe399b58e',
+            'export',
+            new NullJobExecutionLogger(),
+            BatchStatus::Failed,
+        );
         $execution->addWarning(new Warning('Skipped suspicious record'));
         $execution->addFailure(new Failure('RuntimeException', 'Missing record #2', 0));
         $execution->addChildExecution(JobExecution::createChild($execution, 'download', BatchStatus::Completed));
