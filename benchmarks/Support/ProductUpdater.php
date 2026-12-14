@@ -24,7 +24,9 @@ final readonly class ProductUpdater implements ItemProcessorInterface
 
         $product = $this->registry->findOneBy(Product::class, ['sku' => $item['sku']]);
         \assert($product instanceof Product);
-        $product->name = $item['name'] . ' (updated)';
+        // A name that differs from one iteration to the next, each running in its own process:
+        // with the same name as the previous iteration, Doctrine would have nothing to update
+        $product->name = $item['name'] . ' (updated in ' . \getmypid() . ')';
 
         return $product;
     }
