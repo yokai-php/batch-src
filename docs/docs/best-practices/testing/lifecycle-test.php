@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Item\AbstractElementDecorator;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemReaderInterface;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
@@ -55,7 +57,7 @@ class LimitReaderTest extends TestCase
             new LimitReader($decorated, 3),
             new NullProcessor(),
             $writer,
-            new NullJobExecutionStorage(),
+            new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
         );
         $job->execute(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()));
 

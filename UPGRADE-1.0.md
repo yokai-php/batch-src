@@ -1136,3 +1136,52 @@ representation when it is an object.
 **Action required** for your own storages or serializers: put the warnings back with
 `$execution->restoreWarning($warning)` instead of `$execution->addWarning($warning, false)`, which now counts the
 warning and applies the policy. The number of warnings is restored with the summary.
+
+---
+
+### Item jobs store their progress at most every 5 seconds (BREAKING)
+
+`ItemJob` used to store the root job execution after each batch, and `JobWithChildJobs` after each child.
+Each store serializes the whole job execution, which grows with the items: the cost of storing became quadratic.
+
+Now both store their progress through a `Yokai\Batch\Job\JobExecutionTicker`, instead of the storage:
+the root execution is stored at most once per interval, 5 seconds by default, and always after the last batch
+(or the last child). The progress shown while a job is running can be one interval late.
+
+What changes:
+
+| Before | After |
+|--------|-------|
+| `new ItemJob($batchSize, $reader, $processor, $writer, $executionStorage)` | `new ItemJob($batchSize, $reader, $processor, $writer, $ticker)` |
+| `new JobWithChildJobs($executionStorage, $jobExecutor, $childJobs)` | `new JobWithChildJobs($ticker, $jobExecutor, $childJobs)` |
+| the execution is stored after each batch | at most once per interval, and always after the last batch, even when nothing was written |
+| `JobWithChildJobs::withAnonymousChildren($children, $storage, $clock, $dispatcher)` | unchanged, a new optional last argument is the ticker, defaults to a ticker with the default interval on `$storage` |
+
+**Action required** where you build an `ItemJob` or a `JobWithChildJobs`: give a `JobExecutionTicker`
+instead of the storage. With the Symfony bundle, it is a service: inject `JobExecutionTicker` instead of
+`JobExecutionStorageInterface`, and give it to `JobWithChildJobs::withAnonymousChildren()` as its last argument,
+to apply the `yokai_batch.progress` configuration.
+
+```php
+use Yokai\Batch\Job\JobExecutionTicker;
+
+$ticker = new JobExecutionTicker($executionStorage, $clock);
+// or with another interval, in seconds, for all jobs and for some jobs
+$ticker = new JobExecutionTicker($executionStorage, $clock, 10, ['import' => 60]);
+
+new ItemJob(500, $reader, $processor, $writer, $ticker);
+```
+
+To store the progress after each batch, as before, use an interval of `0`:
+`new JobExecutionTicker($executionStorage, $clock, 0)`, or with the Symfony bundle:
+
+```yaml
+# config/packages/yokai_batch.yaml
+yokai_batch:
+  progress:
+    interval: 0
+```
+
+A job of yours that stored the root execution while running can call `$ticker->tick($jobExecution)` instead,
+and `$ticker->tick($jobExecution, force: true)` when the execution must be stored anyway
+(`force` does not mean that the job ends).

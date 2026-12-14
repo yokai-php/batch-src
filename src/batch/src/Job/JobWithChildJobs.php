@@ -14,11 +14,13 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /**
  * This {@see JobInterface} will execute by triggering child jobs.
  * If a child job fails, following child jobs won't be executed.
+ * Its progress is stored by a {@see JobExecutionTicker}: at most once per interval of time between children,
+ * and always after the last child.
  */
 final class JobWithChildJobs implements JobInterface
 {
     public function __construct(
-        private readonly JobExecutionStorageInterface $executionStorage,
+        private readonly JobExecutionTicker $ticker,
         private readonly JobExecutor $jobExecutor,
         /**
          * @var iterable<string>
@@ -32,15 +34,20 @@ final class JobWithChildJobs implements JobInterface
      * You can do it by yourself, but this method will do it for you in one line.
      *
      * @param array<string, JobInterface> $children
+     * @param JobExecutionTicker|null $ticker Stores the progress between children,
+     *                                        defaults to a ticker with the default interval, on $executionStorage.
+     *                                        Give the ticker of your application to apply its intervals,
+     *                                        the JobExecutionTicker service with the Symfony bundle.
      */
     public static function withAnonymousChildren(
         array $children,
         JobExecutionStorageInterface $executionStorage,
         ClockInterface $clock,
         EventDispatcherInterface|null $eventDispatcher = null,
+        JobExecutionTicker|null $ticker = null,
     ): self {
         return new self(
-            $executionStorage,
+            $ticker ?? new JobExecutionTicker($executionStorage, $clock),
             new JobExecutor(JobRegistry::fromJobArray($children), $executionStorage, $eventDispatcher, $clock),
             \array_keys($children),
         );
@@ -71,9 +78,9 @@ final class JobWithChildJobs implements JobInterface
                 $logger->info('Child job executed successfully', ['job' => $jobName]);
             }
 
-            $this->executionStorage->store($jobExecution->getRootExecution());
+            $this->ticker->tick($jobExecution);
         }
 
-        $this->executionStorage->store($jobExecution->getRootExecution());
+        $this->ticker->tick($jobExecution, force: true);
     }
 }

@@ -8,7 +8,7 @@ use App\Entity\Specie;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
-use Yokai\Batch\Storage\JobExecutionStorageInterface;
+use Yokai\Batch\Job\JobExecutionTicker;
 
 #[AsJob(self::NAME)]
 final class ImportStarWarsCharacterJob extends AbstractImportStartWarsEntityJob
@@ -18,7 +18,7 @@ final class ImportStarWarsCharacterJob extends AbstractImportStartWarsEntityJob
     public function __construct(
         ValidatorInterface $validator,
         ManagerRegistry $doctrine,
-        JobExecutionStorageInterface $executionStorage,
+        JobExecutionTicker $ticker,
     ) {
         parent::__construct(
             __DIR__ . '/path/to/star-wars/species.csv',
@@ -36,7 +36,7 @@ final class ImportStarWarsCharacterJob extends AbstractImportStartWarsEntityJob
             },
             $validator,
             $doctrine,
-            $executionStorage,
+            $ticker,
         );
     }
 }

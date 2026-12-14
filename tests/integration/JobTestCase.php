@@ -14,6 +14,7 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParameters
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
 use Yokai\Batch\Failure;
 use Yokai\Batch\Job\JobExecutionAccessor;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
@@ -79,6 +80,11 @@ abstract class JobTestCase extends TestCase
     protected static function createJobExecutor(JobExecutionStorageInterface $storage, array $jobs): JobExecutor
     {
         return new JobExecutor(JobRegistry::fromJobArray($jobs), $storage, null, new SystemClock());
+    }
+
+    protected static function ticker(JobExecutionStorageInterface $storage): JobExecutionTicker
+    {
+        return new JobExecutionTicker($storage, new SystemClock());
     }
 
     abstract protected function createJob(JobExecutionStorageInterface $executionStorage): JobInterface;

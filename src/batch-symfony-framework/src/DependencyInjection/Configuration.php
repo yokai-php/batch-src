@@ -9,6 +9,7 @@ use Symfony\Component\Config\Definition\Builder\NodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 
@@ -23,6 +24,11 @@ use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
  *      ui: UserInterfaceConfig,
  *      logging: LoggingConfig,
  *      warnings: WarningsConfig,
+ *      progress: ProgressConfig,
+ *  }
+ * @phpstan-type ProgressConfig array{
+ *      interval: int|float,
+ *      jobs: array<string, int|float>,
  *  }
  * @phpstan-type WarningPolicyConfig array{
  *      thresholds: array<int, 'full'|'reduced'|'none'>|null,
@@ -107,6 +113,7 @@ final class Configuration implements ConfigurationInterface
                 ->append($this->ui())
                 ->append($this->logging())
                 ->append($this->warnings())
+                ->append($this->progress())
             ->end()
         ;
 
@@ -456,6 +463,46 @@ final class Configuration implements ConfigurationInterface
         ;
 
         return $node;
+    }
+
+    private function progress(): ArrayNodeDefinition
+    {
+        /** @var ArrayNodeDefinition $node */
+        $node = (new TreeBuilder('progress'))->getRootNode();
+
+        $node
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->floatNode('interval')
+                    ->info('Seconds between two stores of the progress of a job, 0 to store it each time.')
+                    ->min(0)
+                    ->defaultValue(JobExecutionTicker::DEFAULT_INTERVAL)
+                    ->validate()
+                        ->ifTrue($this->isNotFinite(...))
+                        ->thenInvalid('The interval must be a finite number of seconds.')
+                    ->end()
+                ->end()
+                ->arrayNode('jobs')
+                    ->info('The interval of some jobs, by job name.')
+                    ->normalizeKeys(false)
+                    ->useAttributeAsKey('name')
+                    ->floatPrototype()
+                        ->min(0)
+                        ->validate()
+                            ->ifTrue($this->isNotFinite(...))
+                            ->thenInvalid('The interval must be a finite number of seconds.')
+                        ->end()
+                    ->end()
+                ->end()
+            ->end()
+        ;
+
+        return $node;
+    }
+
+    private function isNotFinite(int|float $interval): bool
+    {
+        return !\is_finite((float)$interval);
     }
 
     /**

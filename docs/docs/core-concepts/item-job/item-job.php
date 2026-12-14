@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\ItemReaderInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 
 class ItemReader implements ItemReaderInterface
@@ -37,4 +39,10 @@ class ItemWriter implements ItemWriterInterface
     }
 }
 
-$job = new ItemJob(2, new ItemReader(), new ItemProcessor(), new ItemWriter(), new NullJobExecutionStorage());
+$job = new ItemJob(
+    2,
+    new ItemReader(),
+    new ItemProcessor(),
+    new ItemWriter(),
+    new JobExecutionTicker(new NullJobExecutionStorage(), new SystemClock()),
+);

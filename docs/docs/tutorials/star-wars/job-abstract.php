@@ -14,8 +14,8 @@ use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\ArrayMapProcessor;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\ChainProcessor;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
-use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
 abstract class AbstractImportStartWarsEntityJob extends AbstractDecoratedJob
 {
@@ -24,7 +24,7 @@ abstract class AbstractImportStartWarsEntityJob extends AbstractDecoratedJob
         Closure $process,
         ValidatorInterface $validator,
         ManagerRegistry $doctrine,
-        JobExecutionStorageInterface $executionStorage,
+        JobExecutionTicker $ticker,
     ) {
         parent::__construct(
             new ItemJob(
@@ -43,7 +43,7 @@ abstract class AbstractImportStartWarsEntityJob extends AbstractDecoratedJob
                     new SkipInvalidItemProcessor($validator),
                 ]),
                 new ObjectWriter($doctrine),
-                $executionStorage,
+                $ticker,
             ),
         );
     }

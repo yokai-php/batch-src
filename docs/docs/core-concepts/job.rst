@@ -18,6 +18,23 @@ How to create a job?
 The only requirement is implementing
 `JobInterface <https://github.com/yokai-php/batch/tree/1.x/src/Job/JobInterface.php>`__.
 
+How does a job show its progress while it runs?
+------------------------------------------------------------
+
+The job execution is stored when the job starts, and when it ends.
+A job that runs for a while can store it in between, so that its progress, its summary for instance, can be followed.
+Instead of the storage, inject the ``JobExecutionTicker``, and call its ``tick()`` method each time the job progressed:
+it stores the job execution at most once per interval of time, 5 seconds by default,
+see :ref:`how often the progress is stored <item-job-progress>`.
+
+.. literalinclude:: job/progress-job.php
+   :language: php
+
+Call ``tick($jobExecution, force: true)`` to store the job execution anyway, when the job reached a step that must be
+visible.
+``force`` means "store whatever the time elapsed since the last store", it does not mean that the job ends:
+a job can force a store at any step.
+
 What types of job exist?
 ------------------------------------------------------------
 

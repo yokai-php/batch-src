@@ -39,6 +39,7 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\PerJobJobExecutionParamete
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\JobExecutionParametersBuilderInterface;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Launcher\RoutingJobLauncher;
@@ -645,6 +646,42 @@ final class YokaiBatchExtensionTest extends TestCase
                 'Invalid configuration for path "yokai_batch.warnings.jobs.import": Configure either a "service", or "thresholds" and "traces".',
             ),
         ];
+        yield 'Progress : negative interval' => [
+            ['progress' => ['interval' => -1]],
+            new InvalidConfigurationException(
+                'The value -1 is too small for path "yokai_batch.progress.interval". Should be greater than or equal to 0',
+            ),
+        ];
+        yield 'Progress : negative interval for a job' => [
+            ['progress' => ['jobs' => ['import' => -0.5]]],
+            new InvalidConfigurationException(
+                'The value -0.5 is too small for path "yokai_batch.progress.jobs.import". Should be greater than or equal to 0',
+            ),
+        ];
+        yield 'Progress : infinite interval' => [
+            ['progress' => ['interval' => \INF]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.progress.interval": The interval must be a finite number of seconds.',
+            ),
+        ];
+        yield 'Progress : infinite interval for a job' => [
+            ['progress' => ['jobs' => ['import' => \INF]]],
+            new InvalidConfigurationException(
+                'Invalid configuration for path "yokai_batch.progress.jobs.import": The interval must be a finite number of seconds.',
+            ),
+        ];
+        yield 'Progress : interval for a job is not a number' => [
+            ['progress' => ['jobs' => ['import' => \NAN]]],
+            new InvalidConfigurationException(
+                'The value NAN is not allowed for path "yokai_batch.progress.jobs.import". Should be a number',
+            ),
+        ];
+        yield 'Progress : interval must be a number' => [
+            ['progress' => ['interval' => 'often']],
+            new InvalidConfigurationException(
+                'Invalid type for path "yokai_batch.progress.interval". Expected "float", but got "string".',
+            ),
+        ];
         yield 'Per job parameters value must be a string indexed array' => [
             ['parameters' => ['per_job' => ['job.foo' => [1, 2, 3]]]],
             new InvalidConfigurationException(
@@ -951,6 +988,43 @@ final class YokaiBatchExtensionTest extends TestCase
                 'import.products' => $tiered([10 => Detail::Full], [1 => Detail::Full]),
                 'import.users' => $service('app.other_policy'),
             ],
+        ];
+    }
+
+    #[DataProvider('progress')]
+    public function testProgress(array $config, int|float $interval, array $intervals): void
+    {
+        $container = $this->createContainer($config);
+
+        $ticker = $container->getDefinition(JobExecutionTicker::class);
+        self::assertSame(JobExecutionTicker::class, $ticker->getClass());
+        self::assertSame(JobExecutionStorageInterface::class, (string)$ticker->getArgument(0));
+        self::assertSame(ConfigureClockPass::CLOCK, (string)$ticker->getArgument(1));
+        self::assertSame($interval, $ticker->getArgument('$defaultInterval'));
+        self::assertSame($intervals, $ticker->getArgument('$intervals'));
+    }
+
+    public static function progress(): \Generator
+    {
+        yield 'Default config' => [
+            [],
+            JobExecutionTicker::DEFAULT_INTERVAL,
+            [],
+        ];
+        yield 'Interval' => [
+            ['progress' => ['interval' => 30]],
+            30,
+            [],
+        ];
+        yield 'Store on each call' => [
+            ['progress' => ['interval' => 0]],
+            0,
+            [],
+        ];
+        yield 'Per job' => [
+            ['progress' => ['interval' => 0.5, 'jobs' => ['import.products' => 60, 'export_orders' => 0]]],
+            0.5,
+            ['import.products' => 60, 'export_orders' => 0],
         ];
     }
 

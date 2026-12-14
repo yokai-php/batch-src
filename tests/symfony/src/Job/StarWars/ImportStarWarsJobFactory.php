@@ -16,9 +16,9 @@ use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\ArrayMapProcessor;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\ChainProcessor;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
-use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
 final readonly class ImportStarWarsJobFactory
 {
@@ -26,7 +26,7 @@ final readonly class ImportStarWarsJobFactory
         private ValidatorInterface $validator,
         private ManagerRegistry $doctrine,
         private ObjectRegistry $objectRegistry,
-        private JobExecutionStorageInterface $executionStorage,
+        private JobExecutionTicker $ticker,
     ) {
     }
 
@@ -48,7 +48,7 @@ final readonly class ImportStarWarsJobFactory
                 new SkipInvalidItemProcessor($this->validator),
             ]),
             new ObjectWriter($this->doctrine),
-            $this->executionStorage,
+            $this->ticker,
         );
     }
 }

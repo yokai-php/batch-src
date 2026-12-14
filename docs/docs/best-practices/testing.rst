@@ -30,6 +30,7 @@ Calling ``execute()`` on the item job directly is enough to fill the summary and
 but only the job executor sets the status, the start time and the end time of the
 :doc:`job execution </core-concepts/job-execution>`.
 Give it a ``FrozenClock`` to control these dates, see :doc:`the clock </core-concepts/clock>`.
+The item job stores its progress through a ``JobExecutionTicker``: give it the same storage and the same clock.
 
 .. literalinclude:: testing/item-job-test.php
    :language: php

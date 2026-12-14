@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests\Job;
 
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
+use Yokai\Batch\Tests\Dummy\SpyJobExecutionStorage;
 
 final class JobWithChildJobsTest extends TestCase
 {
@@ -93,17 +99,94 @@ final class JobWithChildJobsTest extends TestCase
     }
 
     /**
+     * @param list<string> $expected The status of each child, each time the execution was stored by the ticker.
+     */
+    #[DataProvider('progress')]
+    public function testStoresTheProgressBetweenChildren(int $interval, array $expected): void
+    {
+        $clock = new FrozenClock(new DateTimeImmutable('2026-01-01T00:00:00+00:00'));
+        $ticked = new SpyJobExecutionStorage(fn(JobExecution $execution) => \implode(', ', \array_map(
+            fn(JobExecution $child) => $child->getJobName() . ':' . $child->getStatus()->name,
+            $execution->getChildExecutions(),
+        )));
+        $job = new class($clock) implements JobInterface {
+            public function __construct(
+                private readonly FrozenClock $clock,
+            ) {
+            }
+
+            public function execute(JobExecution $jobExecution): void
+            {
+                $this->clock->advance('PT1S');
+            }
+        };
+
+        $this->execute(
+            ['import' => $job, 'report' => $job],
+            new JobExecutionTicker($ticked, $clock, $interval),
+            $clock,
+        );
+
+        self::assertSame($expected, $ticked->getStored());
+    }
+
+    public static function progress(): \Generator
+    {
+        yield 'Stored between children' => [
+            0,
+            ['import:Completed', 'import:Completed, report:Completed', 'import:Completed, report:Completed'],
+        ];
+        yield 'Stored after the last child only' => [
+            5,
+            ['import:Completed, report:Completed'],
+        ];
+    }
+
+    public function testUsesTheIntervalOfTheJobExecuted(): void
+    {
+        $ticked = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getJobName());
+        $child = new class implements JobInterface {
+            public function execute(JobExecution $jobExecution): void
+            {
+            }
+        };
+        $job = JobWithChildJobs::withAnonymousChildren(
+            ['import' => $child, 'report' => $child],
+            $this->storage,
+            new SystemClock(),
+            null,
+            new JobExecutionTicker($ticked, new SystemClock(), 5, ['nested' => 0]),
+        );
+
+        $root = JobExecution::createRoot('123', 'root', new InMemoryJobExecutionLogger(new SystemClock()));
+        $root->addChildExecution($nested = $root->createChildExecution('nested'));
+        $job->execute($nested);
+
+        // The interval of the nested job applies: the root execution is stored after each child, and at the end
+        self::assertSame(['root', 'root', 'root'], $ticked->getStored());
+    }
+
+    /**
      * @param array<string, JobInterface> $children
      */
-    private function execute(array $children): JobExecution
-    {
+    private function execute(
+        array $children,
+        JobExecutionTicker|null $ticker = null,
+        ClockInterface $clock = new SystemClock(),
+    ): JobExecution {
         (new JobExecutor(
             JobRegistry::fromJobArray([
-                'test' => JobWithChildJobs::withAnonymousChildren($children, $this->storage, new SystemClock()),
+                'test' => JobWithChildJobs::withAnonymousChildren(
+                    $children,
+                    $this->storage,
+                    $clock,
+                    null,
+                    $ticker,
+                ),
             ]),
             $this->storage,
             null,
-            new SystemClock(),
+            $clock,
         ))->execute(
             $execution = JobExecution::createRoot('650c0f7907774', 'test', new InMemoryJobExecutionLogger(
                 new SystemClock()

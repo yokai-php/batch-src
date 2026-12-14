@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Psr\Clock\ClockInterface;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\JobWithChildJobs;
@@ -36,7 +37,7 @@ $container = new JobContainer([
 ]);
 
 $job = new JobWithChildJobs(
-    executionStorage: $jobExecutionStorage,
+    ticker: new JobExecutionTicker($jobExecutionStorage, $clock),
     jobExecutor: new JobExecutor(
         jobRegistry: new JobRegistry($container),
         jobExecutionStorage: $jobExecutionStorage,
