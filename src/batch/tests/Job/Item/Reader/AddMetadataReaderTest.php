@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Reader\AddMetadataReader;
+use Yokai\Batch\Job\Item\Reader\IndexWithReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -36,6 +37,19 @@ final class AddMetadataReaderTest extends TestCase
 
         $decorated->assertWasConfigured();
         $decorated->assertWasUsed();
+    }
+
+    public function testReadPreservesItemIndex(): void
+    {
+        $reader = new AddMetadataReader(
+            IndexWithReader::withArrayKey(new StaticIterableReader([['sku' => 'AB-123']]), 'sku'),
+            ['source' => 'orders.csv'],
+        );
+
+        self::assertSame(
+            ['AB-123' => ['source' => 'orders.csv', 'sku' => 'AB-123']],
+            \iterator_to_array($reader->read()),
+        );
     }
 
     public function testReadDecoratedNotReturningAnArray(): void
