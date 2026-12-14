@@ -9,6 +9,7 @@ use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALInsertWriter;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALQueryCursorReader;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALQueryOffsetReader;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
 use Yokai\Batch\Job\Item\ItemJob;
@@ -46,7 +47,7 @@ final class DoctrineDBALBench
         // One import job with 10% of errors, stored as the bundle stores it by default, then copied:
         // the job executions an application lists in its user interface.
         $doctrine = Doctrine::open($directory . '/executions.sqlite');
-        $loggerFactory = new InMemoryJobExecutionLoggerFactory();
+        $loggerFactory = new InMemoryJobExecutionLoggerFactory(new SystemClock());
         $storage = new DoctrineDBALJobExecutionStorage($doctrine, $loggerFactory, []);
         $storage->setup();
         $job = new ItemJob(
@@ -152,7 +153,7 @@ final class DoctrineDBALBench
         \gc_enable();
         $storage = new DoctrineDBALJobExecutionStorage(
             Doctrine::open(Workspace::path(self::WORKSPACE) . '/executions.sqlite'),
-            new InMemoryJobExecutionLoggerFactory(),
+            new InMemoryJobExecutionLoggerFactory(new SystemClock()),
             [],
         );
 
