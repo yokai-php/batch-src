@@ -1,5 +1,6 @@
 includes:
   - phpstan-baseline.neon
+  - vendor/spaze/phpstan-disallowed-calls/extension.neon
 
 parameters:
   level: max
@@ -21,3 +22,53 @@ parameters:
     - src/batch-symfony-serializer/src/
     - src/batch-symfony-validator/src/
     - src/batch-monolog/src/
+  # Every date set by the library comes from a PSR-20 clock, so applications and tests can control it.
+  # Only SystemClock reads the time of the system.
+  disallowedFunctionCalls:
+    -
+      function:
+        - 'time()'
+        - 'microtime()'
+        - 'hrtime()'
+        - 'date()'
+        - 'gmdate()'
+        - 'idate()'
+        - 'getdate()'
+        - 'localtime()'
+        - 'gettimeofday()'
+        - 'mktime()'
+        - 'gmmktime()'
+        - 'strtotime()'
+        - 'strftime()'
+        - 'gmstrftime()'
+        - 'date_create()'
+        - 'date_create_immutable()'
+        - 'date_create_from_format()'
+        - 'date_create_immutable_from_format()'
+      message: 'use a Psr\Clock\ClockInterface instead'
+      allowIn:
+        - src/batch/src/Clock/SystemClock.php
+  disallowedMethodCalls:
+    -
+      method:
+        - 'DateTime::__construct()'
+        - 'DateTimeImmutable::__construct()'
+      message: 'use a Psr\Clock\ClockInterface instead'
+      allowIn:
+        - src/batch/src/Clock/SystemClock.php
+  disallowedStaticCalls:
+    -
+      # Stored dates are parsed with a format that contains every field
+      method:
+        - 'DateTime::createFromFormat()'
+        - 'DateTimeImmutable::createFromFormat()'
+      message: 'use a Psr\Clock\ClockInterface instead'
+      allowIn:
+        - src/batch/src/Clock/SystemClock.php
+        - src/batch/src/Serializer/JsonJobExecutionSerializer.php
+        - src/batch-doctrine-dbal/src/JobExecutionRowNormalizer.php
+  disallowedSuperglobals:
+    -
+      # $_SERVER['REQUEST_TIME'] is a read of the system time, and nothing else needs $_SERVER
+      superglobal: '$_SERVER'
+      message: 'use a Psr\Clock\ClockInterface instead'

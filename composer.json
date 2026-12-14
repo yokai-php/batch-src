@@ -53,7 +53,8 @@
     "symplify/easy-coding-standard": "^13.0",
     "symfony/http-client": "^7.4|^8.0",
     "symfony/scheduler": "^7.4|^8.0",
-    "phpbench/phpbench": "^1.4.3"
+    "phpbench/phpbench": "^1.4.3",
+    "spaze/phpstan-disallowed-calls": "^4.15"
   },
   "replace": {
     "yokai/batch": "self.version",
