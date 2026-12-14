@@ -11,6 +11,8 @@ use Throwable;
 use Yokai\Batch\Exception\ImmutablePropertyException;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
+use Yokai\Batch\Job\JobExecutionStopper;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\Logger\JobExecutionLoggerInterface;
 use Yokai\Batch\Reporting\Detail;
@@ -57,6 +59,12 @@ final class JobExecution
      * If null, the job has not been launched yet.
      */
     private DateTimeInterface|null $launchedAt = null;
+
+    /**
+     * The date and time when a stop of the job execution was requested (see {@see JobExecutionStopper}).
+     * If null, no stop was requested. Only a root execution has one: the request stops its children too.
+     */
+    private DateTimeInterface|null $stopRequestedAt = null;
 
     /**
      * List of failures that occurred in the execution.
@@ -192,9 +200,13 @@ final class JobExecution
         return $this->status;
     }
 
+    /**
+     * Change the status, unless the current one has a higher precedence (see {@see BatchStatus::precedence()}):
+     * a job execution that failed stays failed, a job execution that was stopped is not completed.
+     */
     public function setStatus(BatchStatus $status): void
     {
-        if ($status->value > $this->status->value) {
+        if ($status->precedence() > $this->status->precedence()) {
             $this->status = $status;
         }
     }
@@ -262,6 +274,34 @@ final class JobExecution
         }
 
         $this->launchedAt = $launchedAt;
+    }
+
+    public function getStopRequestedAt(): DateTimeInterface|null
+    {
+        return $this->stopRequestedAt;
+    }
+
+    /**
+     * Whether a stop of the job execution was requested, as far as this instance knows:
+     * a job execution that is running learns it from the storage, see {@see JobExecutionTicker}.
+     */
+    public function isStopRequested(): bool
+    {
+        return $this->stopRequestedAt !== null;
+    }
+
+    /**
+     * Restore when a stop was requested. To request a stop, use a {@see JobExecutionStopper}.
+     *
+     * @throws ImmutablePropertyException If {@see JobExecution::$stopRequestedAt} is not null.
+     */
+    public function setStopRequestedAt(DateTimeInterface|null $stopRequestedAt): void
+    {
+        if ($this->stopRequestedAt !== null) {
+            throw new ImmutablePropertyException(self::class, 'stopRequestedAt');
+        }
+
+        $this->stopRequestedAt = $stopRequestedAt;
     }
 
     public function getSummary(): Summary

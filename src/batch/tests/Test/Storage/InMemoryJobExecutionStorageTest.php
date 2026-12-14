@@ -423,4 +423,21 @@ final class InMemoryJobExecutionStorageTest extends TestCase
             $storage->query((new QueryBuilder())->getQuery()),
         );
     }
+
+    public function testStopRequests(): void
+    {
+        self::assertStopRequests(new InMemoryJobExecutionStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testRequestStopOnTheExecutionThatRuns(): void
+    {
+        $storage = new InMemoryJobExecutionStorage(
+            $running = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Running),
+        );
+
+        $storage->requestStop('export', '123', $requestedAt = new \DateTimeImmutable());
+
+        // The execution stored is the one that runs: it knows the request
+        self::assertSame($requestedAt, $running->getStopRequestedAt());
+    }
 }

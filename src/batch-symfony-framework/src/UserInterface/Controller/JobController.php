@@ -5,20 +5,28 @@ declare(strict_types=1);
 namespace Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Controller;
 
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Throwable;
 use Twig\Environment;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Form\JobFilter;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Form\JobFilterType;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\JobSecurity;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
+use Yokai\Batch\Exception\CannotStopJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
+use Yokai\Batch\Job\JobExecutionStopper;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
@@ -37,6 +45,15 @@ final readonly class JobController
         private Environment $twig,
         private TemplatingInterface $templating,
         private PaginationConfiguration $paginationConfiguration,
+        private UrlGeneratorInterface $urlGenerator,
+        /**
+         * Null when the storage does not keep the stop requests: job executions cannot be stopped.
+         */
+        private JobExecutionStopper|null $stopper,
+        /**
+         * Null when CSRF protection is not enabled: job executions cannot be stopped from the user interface.
+         */
+        private CsrfTokenManagerInterface|null $csrfTokenManager,
     ) {
     }
 
@@ -183,9 +200,72 @@ final readonly class JobController
                     'execution' => $execution,
                     'pathPrefix' => $pathPrefix,
                     'executionsPath' => $executionsPath,
+                    // The stop button is on the page of the root execution only
+                    'stopToken' => $path === null ? $this->stopToken($execution) : null,
                 ]),
             ),
         );
+    }
+
+    /**
+     * Stop a {@see JobExecution}, or request it to stop if it is running, then redirect to its page.
+     */
+    public function stop(Request $request, string $job, string $id): Response
+    {
+        if ($this->stopper === null) {
+            throw new NotFoundHttpException('The job execution storage does not support stopping a job execution.');
+        }
+
+        try {
+            $execution = $this->jobExecutionStorage->retrieve($job, $id);
+        } catch (JobExecutionNotFoundException $exception) {
+            throw new NotFoundHttpException(previous: $exception);
+        }
+
+        $this->security->denyAccessUnlessGrantedStop($execution);
+
+        $token = new CsrfToken(self::stopTokenId($execution), $request->request->getString('_token'));
+        if ($this->csrfTokenManager === null || !$this->csrfTokenManager->isTokenValid($token)) {
+            throw new BadRequestHttpException('Invalid CSRF token.');
+        }
+
+        try {
+            $this->stopper->stop($execution);
+        } catch (CannotStopJobExecutionException) {
+            // It has ended meanwhile: its page shows how
+        }
+
+        return new RedirectResponse(
+            $this->urlGenerator->generate('yokai_batch.job_view', ['job' => $job, 'id' => $id]),
+            Response::HTTP_SEE_OTHER,
+        );
+    }
+
+    /**
+     * The CSRF token of the stop button of a {@see JobExecution},
+     * or null if the user interface does not offer to stop it.
+     */
+    private function stopToken(JobExecution $execution): string|null
+    {
+        if ($this->stopper === null || $this->csrfTokenManager === null) {
+            return null;
+        }
+        if (!\in_array($execution->getStatus(), [BatchStatus::Pending, BatchStatus::Running], true)) {
+            return null;
+        }
+
+        try {
+            $this->security->denyAccessUnlessGrantedStop($execution);
+        } catch (AccessDeniedException) {
+            return null;
+        }
+
+        return $this->csrfTokenManager->getToken(self::stopTokenId($execution))->getValue();
+    }
+
+    private static function stopTokenId(JobExecution $execution): string
+    {
+        return \sprintf('yokai_batch.job_stop.%s.%s', $execution->getJobName(), $execution->getId());
     }
 
     /**

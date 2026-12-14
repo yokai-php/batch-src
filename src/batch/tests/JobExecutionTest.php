@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
@@ -180,6 +181,35 @@ final class JobExecutionTest extends TestCase
         $jobExecution->setLaunchedAt(new \DateTimeImmutable());
     }
 
+    public function testInitStopRequestedAt(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
+        self::assertNull($jobExecution->getStopRequestedAt());
+        self::assertFalse($jobExecution->isStopRequested());
+        $jobExecution->setStopRequestedAt(null);
+        self::assertFalse($jobExecution->isStopRequested());
+        $jobExecution->setStopRequestedAt($time = new \DateTimeImmutable());
+        self::assertSame($time, $jobExecution->getStopRequestedAt());
+        self::assertTrue($jobExecution->isStopRequested());
+    }
+
+    public function testStopRequestedAtIsImmutable(): void
+    {
+        $this->expectException(ImmutablePropertyException::class);
+
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
+        $jobExecution->setStopRequestedAt(new \DateTimeImmutable());
+        $jobExecution->setStopRequestedAt(new \DateTimeImmutable());
+    }
+
     public function testChangeStatus(): void
     {
         $jobExecution = JobExecution::createRoot(
@@ -190,6 +220,42 @@ final class JobExecutionTest extends TestCase
         self::assertSame(BatchStatus::Pending, $jobExecution->getStatus());
         $jobExecution->setStatus(BatchStatus::Completed);
         self::assertSame(BatchStatus::Completed, $jobExecution->getStatus());
+    }
+
+    /**
+     * Every pair of statuses: the status of higher precedence is kept, whatever the order they are set.
+     */
+    #[DataProvider('statusPairs')]
+    public function testChangeStatusKeepsTheStatusOfHigherPrecedence(
+        BatchStatus $first,
+        BatchStatus $second,
+        BatchStatus $expected,
+    ): void {
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger(), $first);
+        $jobExecution->setStatus($second);
+
+        self::assertSame($expected, $jobExecution->getStatus());
+    }
+
+    public static function statusPairs(): \Generator
+    {
+        $order = [
+            BatchStatus::Pending,
+            BatchStatus::Running,
+            BatchStatus::Completed,
+            BatchStatus::Stopped,
+            BatchStatus::Abandoned,
+            BatchStatus::Failed,
+        ];
+        foreach ($order as $firstRank => $first) {
+            foreach ($order as $secondRank => $second) {
+                yield $first->name . ' then ' . $second->name => [
+                    $first,
+                    $second,
+                    $firstRank >= $secondRank ? $first : $second,
+                ];
+            }
+        }
     }
 
     public function testManipulatesFailures(): void

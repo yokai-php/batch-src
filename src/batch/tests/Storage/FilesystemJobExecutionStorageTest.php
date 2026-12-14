@@ -14,6 +14,7 @@ use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\FilesystemException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
+use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
@@ -596,5 +597,146 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         }
 
         self::assertFileExists($dir . '/export/20210920.json');
+    }
+
+    public function testStopRequests(): void
+    {
+        self::assertStopRequests($this->createJsonStorage(), new \DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testReadsAndWritesAFileWhileHoldingTheLockOfTheJob(): void
+    {
+        $this->createJsonStorage()->store(
+            JobExecution::createRoot('locked', 'stop', new NullJobExecutionLogger(), BatchStatus::Running),
+        );
+        $json = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
+        $serializer = new class($json, self::STORAGE_DIR . '/stop/.lock') implements JobExecutionSerializerInterface {
+            /**
+             * @var list<string>
+             */
+            public array $locked = [];
+
+            public function __construct(
+                private readonly JobExecutionSerializerInterface $decorated,
+                private readonly string $lock,
+            ) {
+            }
+
+            public function serialize(JobExecution $jobExecution): string
+            {
+                $this->locked[] = 'serialize: ' . \var_export($this->isLocked(), true);
+
+                return $this->decorated->serialize($jobExecution);
+            }
+
+            public function unserialize(string $serializedJobExecution): JobExecution
+            {
+                $this->locked[] = 'unserialize: ' . \var_export($this->isLocked(), true);
+
+                return $this->decorated->unserialize($serializedJobExecution);
+            }
+
+            public function extension(): string
+            {
+                return $this->decorated->extension();
+            }
+
+            /**
+             * Whether another process holds the lock: another file description cannot take it.
+             */
+            private function isLocked(): bool
+            {
+                $lock = \fopen($this->lock, 'c');
+                \assert($lock !== false);
+                $locked = !\flock($lock, LOCK_EX | LOCK_NB);
+                \fclose($lock);
+
+                return $locked;
+            }
+        };
+        $storage = $this->createStorage(self::STORAGE_DIR, $serializer);
+
+        // Another process requests a stop: read, then written
+        $storage->requestStop('stop', 'locked', new \DateTimeImmutable());
+        // The process that runs the job stores it: read, to keep the request, then written
+        $storage->store(JobExecution::createRoot('locked', 'stop', new NullJobExecutionLogger(), BatchStatus::Running));
+        // A read only does not lock
+        $storage->retrieve('stop', 'locked');
+
+        self::assertSame(
+            [
+                'unserialize: true',
+                'serialize: true',
+                'unserialize: true',
+                'serialize: true',
+                'unserialize: false',
+            ],
+            $serializer->locked,
+        );
+    }
+
+    public function testStoreRemovesTheTemporaryFileWhenItCannotBeRenamed(): void
+    {
+        $storage = $this->createJsonStorage();
+        // A file cannot replace a directory
+        \mkdir(self::STORAGE_DIR . '/stop/directory.json');
+
+        try {
+            $storage->store(JobExecution::createRoot('directory', 'stop', new NullJobExecutionLogger()));
+            self::fail('The execution should not be stored');
+        } catch (CannotStoreJobExecutionException) {
+        }
+
+        self::assertSame(['directory.json'], \array_values(\array_filter(
+            \scandir(self::STORAGE_DIR . '/stop') ?: [],
+            fn(string $file) => \str_starts_with($file, 'directory'),
+        )));
+    }
+
+    public function testStoreReplacesAFileThatCannotBeRead(): void
+    {
+        $storage = $this->createJsonStorage();
+        \file_put_contents(self::STORAGE_DIR . '/stop/unreadable.json', 'not JSON');
+
+        $storage->store(JobExecution::createRoot('unreadable', 'stop', new NullJobExecutionLogger()));
+
+        self::assertFalse($storage->retrieve('stop', 'unreadable')->isStopRequested());
+        // Written aside, then renamed: no file is left behind
+        self::assertSame(['unreadable.json'], \array_values(\array_filter(
+            \scandir(self::STORAGE_DIR . '/stop') ?: [],
+            fn(string $file) => \str_starts_with($file, 'unreadable'),
+        )));
+    }
+
+    public function testRequestStopNotStored(): void
+    {
+        $this->expectException(CannotStoreJobExecutionException::class);
+
+        $this->createJsonStorage()->requestStop('stop', 'not_stored', new \DateTimeImmutable());
+    }
+
+    public function testIsStopRequestedFileCannotBeRead(): void
+    {
+        $storage = $this->createJsonStorage();
+        \file_put_contents(self::STORAGE_DIR . '/stop/corrupted.json', 'not JSON');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            \sprintf('Cannot read job execution file "%s/stop/corrupted.json". An error occurred.', self::STORAGE_DIR),
+        );
+
+        $storage->isStopRequested('stop', 'corrupted');
+    }
+
+    private function createJsonStorage(): FilesystemJobExecutionStorage
+    {
+        if (!\is_dir(self::STORAGE_DIR . '/stop')) {
+            \mkdir(self::STORAGE_DIR . '/stop', 0777, true);
+        }
+
+        return $this->createStorage(
+            self::STORAGE_DIR,
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
     }
 }

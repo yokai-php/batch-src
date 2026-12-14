@@ -484,6 +484,7 @@ Every security attribute the bundle is using is configurable:
             view: ROLE_JOB_VIEW # defaults to IS_AUTHENTICATED
             traces: ROLE_JOB_TRACES # defaults to IS_AUTHENTICATED
             logs: ROLE_JOB_LOGS # defaults to IS_AUTHENTICATED
+            stop: ROLE_JOB_STOP # defaults to IS_AUTHENTICATED
 
 Optionally, you can configure attributes of your own and register a voter for them.
 This is especially useful if you need different access control rules per ``JobExecution``.
@@ -499,6 +500,7 @@ This is especially useful if you need different access control rules per ``JobEx
             view: JOB_VIEW
             traces: JOB_TRACES
             logs: JOB_LOGS
+            stop: JOB_STOP
 
 .. warning::
    Do not prefix these attributes with ``ROLE_``.
@@ -514,6 +516,20 @@ retrieve the complete execution from the storage in the voter, at the cost of on
 
 .. literalinclude:: symfony-framework/ui-voter.php
    :language: php
+
+Stopping a job execution
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The page of a job execution that is pending or running has a "Stop" button,
+for the users granted the ``stop`` attribute.
+It posts to the ``yokai_batch.job_stop`` route, protected by a CSRF token,
+then shows the page again: when the job runs, it shows when the stop was requested,
+until the job stops at its next safe point.
+
+The button needs CSRF protection, enabled with ``framework.csrf_protection``
+(``composer require symfony/security-csrf``),
+and a storage that supports stopping a job execution, see :doc:`/core-concepts/stopping-a-job`.
+Without them, the page has no button.
 
 Integration with SonataAdminBundle
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -4,19 +4,27 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Test\Storage;
 
+use DateTimeInterface;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
+use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\SortDirection;
+use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 /**
  * This {@see QueryableJobExecutionStorageInterface} should be used in tests.
  * It stores executions in memory and allows fetching them for assertions.
+ * A stop request is put in the execution stored: the instance that the job runs, most of the time.
+ * Storing another instance of the execution keeps the request.
  */
-final class InMemoryJobExecutionStorage implements QueryableJobExecutionStorageInterface
+final class InMemoryJobExecutionStorage implements
+    QueryableJobExecutionStorageInterface,
+    StoppableJobExecutionStorageInterface
 {
     /**
      * @var array<string, JobExecution>
@@ -32,7 +40,13 @@ final class InMemoryJobExecutionStorage implements QueryableJobExecutionStorageI
 
     public function store(JobExecution $execution): void
     {
-        $this->executions[self::buildKeyFrom($execution)] = $execution;
+        $key = self::buildKeyFrom($execution);
+        $stored = $this->executions[$key] ?? null;
+        if ($stored !== null && $stored !== $execution && !$execution->isStopRequested()) {
+            $execution->setStopRequestedAt($stored->getStopRequestedAt());
+        }
+
+        $this->executions[$key] = $execution;
     }
 
     public function remove(JobExecution $execution): void
@@ -53,6 +67,33 @@ final class InMemoryJobExecutionStorage implements QueryableJobExecutionStorageI
         }
 
         return $this->executions[$key];
+    }
+
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool
+    {
+        $execution = $this->executions[self::buildKey($jobName, $executionId)]
+            ?? throw new CannotStoreJobExecutionException($jobName, $executionId);
+        $status = $execution->getStatus();
+        if ($status !== BatchStatus::Pending && $status !== BatchStatus::Running) {
+            return false;
+        }
+
+        if (!$execution->isStopRequested()) {
+            $execution->setStopRequestedAt($requestedAt);
+        }
+        if ($status === BatchStatus::Running) {
+            return false;
+        }
+
+        $execution->setStatus(BatchStatus::Stopped);
+        $execution->setEndTime($requestedAt);
+
+        return true;
+    }
+
+    public function isStopRequested(string $jobName, string $executionId): bool
+    {
+        return ($this->executions[self::buildKey($jobName, $executionId)] ?? null)?->isStopRequested() ?? false;
     }
 
     public function list(string $jobName): iterable

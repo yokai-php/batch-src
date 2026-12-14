@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Storage;
 
+use Closure;
+use DateTimeInterface;
 use Generator;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\FilesystemException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
+use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
 
@@ -29,8 +33,20 @@ use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
  *     ├── export/
  *     │   └── 61519f8e0f4a7.json
  *     │   └── 61519f8e46fb3.json
+ *
+ * A stop request is kept in the file of the execution: {@see FilesystemJobExecutionStorage::store()} reads the file
+ * before writing it, to keep a request written meanwhile by another process.
+ * Both read and write the file while they hold an exclusive lock (flock) on a ".lock" file, one per job directory,
+ * so that one never writes over what the other has just written.
+ * A filesystem that does not support locks (some network filesystems) leaves this race open:
+ * this storage is meant for development, or for a single machine with a few jobs.
+ *
+ * A file is written aside, then renamed: another process never reads a file that is half written.
+ * The file then belongs to the last process that wrote it, and every process needs to write in the directory.
  */
-final readonly class FilesystemJobExecutionStorage implements QueryableJobExecutionStorageInterface
+final readonly class FilesystemJobExecutionStorage implements
+    QueryableJobExecutionStorageInterface,
+    StoppableJobExecutionStorageInterface
 {
     public function __construct(
         private JobExecutionSerializerInterface $serializer,
@@ -42,9 +58,52 @@ final readonly class FilesystemJobExecutionStorage implements QueryableJobExecut
     public function store(JobExecution $execution): void
     {
         try {
-            $this->executionToFile($execution);
+            $this->locked($execution->getJobName(), function () use ($execution): void {
+                $this->keepStopRequest($execution);
+                $this->executionToFile($execution);
+            });
         } catch (Throwable $exception) {
             throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
+        }
+    }
+
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool
+    {
+        try {
+            return $this->locked($jobName, function () use ($jobName, $executionId, $requestedAt): bool {
+                $execution = $this->fileToExecution($this->buildFilePath($jobName, $executionId));
+                $status = $execution->getStatus();
+                if ($status !== BatchStatus::Pending && $status !== BatchStatus::Running) {
+                    return false;
+                }
+
+                if (!$execution->isStopRequested()) {
+                    $execution->setStopRequestedAt($requestedAt);
+                }
+                if ($status === BatchStatus::Pending) {
+                    $execution->setStatus(BatchStatus::Stopped);
+                    $execution->setEndTime($requestedAt);
+                }
+                $this->executionToFile($execution);
+
+                return $status === BatchStatus::Pending;
+            });
+        } catch (Throwable $exception) {
+            throw new CannotStoreJobExecutionException($jobName, $executionId, $exception);
+        }
+    }
+
+    public function isStopRequested(string $jobName, string $executionId): bool
+    {
+        $path = $this->buildFilePath($jobName, $executionId);
+        if (!\file_exists($path)) {
+            return false;
+        }
+
+        try {
+            return $this->fileToExecution($path)->isStopRequested();
+        } catch (Throwable $exception) {
+            throw RuntimeException::error($exception, \sprintf('Cannot read job execution file "%s".', $path));
         }
     }
 
@@ -235,6 +294,55 @@ final readonly class FilesystemJobExecutionStorage implements QueryableJobExecut
             . '.' . $this->serializer->extension();
     }
 
+    /**
+     * Run an operation that reads then writes a file of a job, while holding the lock of the job directory.
+     * Without the directory, no file of the job exists yet, and without lock support, the operation runs unlocked:
+     * the lock only protects a stop request from a process that writes the file at the same moment.
+     *
+     * @template T
+     *
+     * @param Closure(): T $operation
+     *
+     * @return T
+     */
+    private function locked(string $jobName, Closure $operation): mixed
+    {
+        $lock = @\fopen(\implode(DIRECTORY_SEPARATOR, [$this->directory, $jobName, '.lock']), 'c');
+        if ($lock === false) {
+            return $operation();
+        }
+
+        try {
+            \flock($lock, LOCK_EX);
+
+            return $operation();
+        } finally {
+            \flock($lock, LOCK_UN);
+            \fclose($lock);
+        }
+    }
+
+    /**
+     * The process that runs a job stores the execution it has in memory:
+     * a stop request written meanwhile in the file, by another process, is put in the execution, to be kept.
+     */
+    private function keepStopRequest(JobExecution $execution): void
+    {
+        $path = $this->buildFilePath($execution->getJobName(), $execution->getId());
+        if ($execution->isStopRequested() || !\file_exists($path)) {
+            return;
+        }
+
+        try {
+            $stored = $this->fileToExecution($path);
+        } catch (Throwable) {
+            // A file that cannot be read is replaced, as it always was
+            return;
+        }
+
+        $execution->setStopRequestedAt($stored->getStopRequestedAt());
+    }
+
     private function executionToFile(JobExecution $execution): void
     {
         $path = $this->buildFilePath($execution->getJobName(), $execution->getId());
@@ -245,7 +353,11 @@ final readonly class FilesystemJobExecutionStorage implements QueryableJobExecut
 
         $content = $this->serializer->serialize($execution);
 
-        if (@\file_put_contents($path, $content) === false) {
+        // Written aside, then renamed: another process never reads a file that is half written
+        $temporaryPath = $path . '.' . \bin2hex(\random_bytes(8)) . '.tmp';
+        if (@\file_put_contents($temporaryPath, $content) === false || !@\rename($temporaryPath, $path)) {
+            @\unlink($temporaryPath);
+
             throw FilesystemException::cannotWriteFile($path);
         }
     }

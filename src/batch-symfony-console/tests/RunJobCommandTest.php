@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Yokai\Batch\Bridge\Symfony\Console\RunJobCommand;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
@@ -21,6 +22,7 @@ use Yokai\Batch\Job\JobExecutionAccessor;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Reporting\TieredWarningPolicy;
@@ -72,6 +74,22 @@ final class RunJobCommandTest extends TestCase
         $this->job->expects($this->never())
             ->method('execute');
         $this->execute('"string"');
+    }
+
+    public function testRunStoppedOnRequest(): void
+    {
+        $this->job->expects($this->once())
+            ->method('execute')
+            ->willThrowException(new JobExecutionStoppedException(
+                JobExecution::createRoot('123', self::JOBNAME, new NullJobExecutionLogger()),
+            ));
+
+        [$code, $display] = $this->execute();
+
+        // The job did not complete
+        self::assertSame(RunJobCommand::EXIT_ERROR_CODE, $code);
+        self::assertStringContainsString('testing was stopped on request.', $display);
+        self::assertStringNotContainsString('error', $display);
     }
 
     #[DataProvider('verbosity')]

@@ -14,6 +14,7 @@ use RuntimeException;
 use Throwable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\ExpandProcessedItem;
@@ -632,6 +633,91 @@ final class ItemJobTest extends TestCase
         }
 
         self::assertSame([2], $storage->getStored());
+    }
+
+    public function testStopsAfterTheBatchDuringWhichAStopWasRequested(): void
+    {
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            $reader = new TestDebugReader(new StaticIterableReader(\range(1, 10))),
+            $processor = new TestDebugProcessor(new NullProcessor()),
+            $writer = new TestDebugWriter(new CallbackWriter(function (ItemBatch $items) use ($storage, &$written) {
+                $written[] = $items->items();
+                if ($items->items() === [3, 4]) {
+                    // Another process requests a stop while the second batch is written
+                    $storage->requestStop('testing', '123456', new DateTimeImmutable());
+                }
+            })),
+            new JobExecutionTicker($storage, new SystemClock(), 0),
+        );
+
+        try {
+            $job->execute($execution = self::execution());
+            self::fail('The job should have stopped');
+        } catch (JobExecutionStoppedException) {
+        }
+
+        // Stopped after the second batch, whose items are written, and counted
+        self::assertSame([[1, 2], [3, 4]], $written);
+        self::assertSame(4, $execution->getSummary()->get('read'));
+        self::assertSame(4, $execution->getSummary()->get('write'));
+        self::assertSame([2, 4], $storage->getStored());
+        self::assertSame([], $execution->getFailures());
+        $reader->assertWasTerminatedWith(BatchStatus::Stopped);
+        $processor->assertWasTerminatedWith(BatchStatus::Stopped);
+        $writer->assertWasTerminatedWith(BatchStatus::Stopped);
+    }
+
+    public function testNeverStopsInTheMiddleOfTheItemsExpandedFromAnItem(): void
+    {
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader(['a', 'b']),
+            new CallbackProcessor(fn(string $item) => new ExpandProcessedItem([$item . 1, $item . 2, $item . 3])),
+            $writer = new TestDebugWriter($inner = new InMemoryWriter()),
+            new JobExecutionTicker($storage, new SystemClock(), 0),
+        );
+        // The stop is requested before the job starts: it learns it after the first batch
+        $storage->requestStop('testing', '123456', new DateTimeImmutable());
+
+        try {
+            $job->execute($execution = self::execution());
+            self::fail('The job should have stopped');
+        } catch (JobExecutionStoppedException) {
+        }
+
+        // "a" fills a batch: the job stops after it, once the last item expanded from "a" is written
+        self::assertSame([['a1', 'a2'], ['a3']], $inner->getBatchItems());
+        self::assertSame(1, $execution->getSummary()->get('read'));
+        self::assertSame(3, $execution->getSummary()->get('write'));
+        $writer->assertWasTerminatedWith(BatchStatus::Stopped);
+    }
+
+    public function testCompletesWhenAStopIsRequestedDuringTheLastBatch(): void
+    {
+        $storage = new SpyJobExecutionStorage(fn(JobExecution $execution) => $execution->getSummary()->get('write'));
+        $job = new ItemJob(
+            2,
+            $reader = new TestDebugReader(new StaticIterableReader([1, 2, 3, 4, 5])),
+            $processor = new TestDebugProcessor(new NullProcessor()),
+            $writer = new TestDebugWriter(new CallbackWriter(function (ItemBatch $items) use ($storage) {
+                if ($items->items() === [5]) {
+                    $storage->requestStop('testing', '123456', new DateTimeImmutable());
+                }
+            })),
+            new JobExecutionTicker($storage, new SystemClock(), 0),
+        );
+
+        $job->execute($execution = self::execution());
+
+        // Every item was written: the job completes, its components are told so
+        self::assertSame(5, $execution->getSummary()->get('write'));
+        self::assertSame([2, 4, 5], $storage->getStored());
+        $reader->assertWasTerminatedWith(BatchStatus::Completed);
+        $processor->assertWasTerminatedWith(BatchStatus::Completed);
+        $writer->assertWasTerminatedWith(BatchStatus::Completed);
     }
 
     private static function execution(): JobExecution

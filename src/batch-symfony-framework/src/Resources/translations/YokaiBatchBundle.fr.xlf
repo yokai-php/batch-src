@@ -62,6 +62,10 @@
                 <source>job.field.end_time</source>
                 <target>Date de fin</target>
             </trans-unit>
+            <trans-unit id="job.field.stop_requested_at">
+                <source>job.field.stop_requested_at</source>
+                <target>Arrêt demandé le</target>
+            </trans-unit>
             <trans-unit id="job.field.summary">
                 <source>job.field.summary</source>
                 <target>Informations</target>
@@ -137,6 +141,14 @@
             <trans-unit id="job.action.download_logs">
                 <source>job.action.download_logs</source>
                 <target>Télécharger les logs</target>
+            </trans-unit>
+            <trans-unit id="job.action.stop">
+                <source>job.action.stop</source>
+                <target>Arrêter</target>
+            </trans-unit>
+            <trans-unit id="job.action.stop_confirm">
+                <source>job.action.stop_confirm</source>
+                <target>Arrêter cette exécution ? Un job en cours s'arrête à son prochain point sûr.</target>
             </trans-unit>
             <trans-unit id="job.action.pagination_first">
                 <source>job.action.pagination_first</source>

@@ -6,11 +6,13 @@ namespace Yokai\Batch\Job\Item;
 
 use Throwable;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Summary;
 
 /**
  * This job is at the very center of batch processing.
@@ -23,6 +25,8 @@ use Yokai\Batch\JobExecution;
  *
  * Its progress is stored by a {@see JobExecutionTicker}: at most once per interval of time,
  * and always after the last batch.
+ * When a stop was requested, it stops after the batch during which the ticker learns it,
+ * once every item read so far is written: its components are terminated with the Stopped status.
  */
 final class ItemJob implements JobInterface
 {
@@ -56,10 +60,14 @@ final class ItemJob implements JobInterface
         }
 
         $this->terminateElements($this->elements, $outcome, $jobExecution);
+
+        if ($outcome === BatchStatus::Stopped) {
+            throw new JobExecutionStoppedException($jobExecution);
+        }
     }
 
     /**
-     * Read, process and write every item.
+     * Read, process and write every item, or the items read until the job learns that a stop was requested.
      *
      * @return BatchStatus How the item job ended, given to {@see TerminableInterface::terminate()}.
      */
@@ -104,11 +112,8 @@ final class ItemJob implements JobInterface
             foreach ($this->getItemsToWrite($processedItem) as $item) {
                 $batch->add($readIndex, $item);
 
-                $writeCount = \count($batch);
-                if ($writeCount % $this->batchSize === 0) {
-                    // Counted before writing: the writer may change the batch
-                    $this->writer->write($batch);
-                    $summary->increment('write', $writeCount);
+                if (\count($batch) % $this->batchSize === 0) {
+                    $this->write($batch, $summary);
                     $batch = new ItemBatch();
                     $written = true;
                 }
@@ -116,20 +121,37 @@ final class ItemJob implements JobInterface
 
             // Between two items read, never in the middle of the items expanded from one item
             if ($written) {
-                $this->ticker->tick($jobExecution);
+                try {
+                    $this->ticker->tick($jobExecution);
+                } catch (JobExecutionStoppedException) {
+                    // A stop was requested: the items expanded from the last item read that are left are written
+                    $this->write($batch, $summary);
+
+                    return BatchStatus::Stopped;
+                }
             }
         }
 
+        $this->write($batch, $summary);
+
+        // The progress is always stored after the last batch, even if it was stored a moment ago.
+        // Every item was written: the job completes, even if a stop was requested meanwhile.
+        $this->ticker->tick($jobExecution, force: true, stoppable: false);
+
+        return BatchStatus::Completed;
+    }
+
+    /**
+     * Write a batch, unless it is empty.
+     */
+    private function write(ItemBatch $batch, Summary $summary): void
+    {
+        // Counted before writing: the writer may change the batch
         $writeCount = \count($batch);
         if ($writeCount > 0) {
             $this->writer->write($batch);
             $summary->increment('write', $writeCount);
         }
-
-        // The progress is always stored after the last batch, even if it was stored a moment ago
-        $this->ticker->tick($jobExecution, force: true);
-
-        return BatchStatus::Completed;
     }
 
     /**
