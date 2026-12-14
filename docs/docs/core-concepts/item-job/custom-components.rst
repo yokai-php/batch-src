@@ -156,6 +156,8 @@ It accepts any ``iterable``: an array, a generator...
 
 The item job writes every item it contains, as if the processor had returned them one by one,
 in the batches defined by the batch size of the job.
+Every one of them keeps the index of the item read:
+the item writer receives this index several times (see :doc:`what an item writer receives </core-concepts/item-job/item-writer>`).
 The ``write`` counter of the summary counts the expanded items, and ``processed`` counts the item read, only once.
 
 .. literalinclude:: custom-components/expand.php

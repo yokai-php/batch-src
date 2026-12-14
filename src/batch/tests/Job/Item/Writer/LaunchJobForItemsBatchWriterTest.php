@@ -6,6 +6,7 @@ namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Job\Item\ItemBatch;
 use Yokai\Batch\Job\Item\Writer\LaunchJobForItemsBatchWriter;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
@@ -31,13 +32,17 @@ final class LaunchJobForItemsBatchWriterTest extends TestCase
             ))
         );
         $writer->write([1, 2]);
-        $writer->write([3, 4]);
+        $items = new ItemBatch();
+        $items->add(250, 3);
+        $items->add(250, 4);
+        $writer->write($items);
 
         $executions = $launcher->getExecutions();
         self::assertCount(2, $executions);
         self::assertSame('456', $executions[0]->getId());
         self::assertSame('test.launched_job', $executions[0]->getJobName());
         self::assertSame([1, 2], $executions[0]->getParameters()->get('itemsInLaunchedJob'));
+        // the items of a batch are given as a list, that can be stored and encoded in JSON
         self::assertSame('789', $executions[1]->getId());
         self::assertSame('test.launched_job', $executions[1]->getJobName());
         self::assertSame([3, 4], $executions[1]->getParameters()->get('itemsInLaunchedJob'));

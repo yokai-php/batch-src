@@ -25,6 +25,10 @@ use Yokai\Batch\Warning;
 /**
  * This {@see ItemReaderInterface} will read from CSV/ODS/XLSX file
  * and return each line as an array.
+ * The index of each item is the rank of its row among the non-empty rows of the sheet, header included,
+ * starting at 1, as in the warnings of this reader: it is the row number when the sheet has no empty row.
+ * The first item is at index 2 when the first row is a header.
+ * Reading several sheets, an index is found once per sheet.
  */
 final class FlatFileReader implements
     ItemReaderInterface,
@@ -84,7 +88,8 @@ final class FlatFileReader implements
                     continue;
                 }
 
-                yield $item;
+                // The rank of the row among the non-empty rows of the sheet, as in warnings
+                yield $rowIndex => $item;
             }
         } finally {
             // Also runs when the generator is destroyed before its end, for instance when the job fails.
