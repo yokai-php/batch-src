@@ -760,7 +760,7 @@ wrap it with `iterator_to_array()` if you need an array (`DoctrineDBALJobExecuti
 
 The list of the user interface now calls `overview()` instead of `query()`.
 
-- **Voters**: the subject of the `view`, `traces` and `logs` attributes is now always a `JobExecutionOverview`,
+- **Voters**: the subject of the `view`, `traces`, `logs` and `stop` attributes is now always a `JobExecutionOverview`,
   no longer a `JobExecution`, in the list as on the page of an execution:
   the same execution gets the same decision everywhere.
   A voter that checks `$subject instanceof JobExecution` denies access to every execution:
