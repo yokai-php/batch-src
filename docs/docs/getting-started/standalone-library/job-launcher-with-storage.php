@@ -31,6 +31,7 @@ $clock = new SystemClock(); // or any implementation of \Psr\Clock\ClockInterfac
 $loggerFactory = new InMemoryJobExecutionLoggerFactory($clock);
 $jobExecutionStorage = new FilesystemJobExecutionStorage(
     new JsonJobExecutionSerializer($loggerFactory),
+    $loggerFactory,
     '/dir/where/jobs/are/stored',
 );
 $launcher = new SimpleJobLauncher(

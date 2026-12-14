@@ -29,8 +29,28 @@ is responsible for the full lifecycle:
   Returns a fresh logger ready to receive messages.
 * ``restore(string $logsReference)`` — called when a ``JobExecution`` is loaded from storage.
   Reconstructs the logger from the reference that was serialized with the execution.
+* ``delete(string $logsReference)`` — called when a ``JobExecution`` is removed from storage.
+  Deletes the logs designated by the reference.
 
 You should never have to call these methods yourself; the framework handles it internally.
+
+How are logs deleted?
+------------------------------------------------------------
+
+When a :doc:`job execution storage </core-concepts/job-execution-storage>` removes a job execution
+(``remove()``, or ``purge()`` for many), it asks the factory to delete the logs first, then removes the job execution.
+
+* Logs that do not exist (anymore) are not an error: the job execution is removed.
+* Logs that exist but cannot be deleted (a file the process is not allowed to delete, for instance)
+  make the removal fail with an exception, and the job execution stays.
+  Fix the cause, then remove the job execution again.
+* Child job executions share the logs of their root job execution: only the root one deletes them.
+
+If you write your own factory, ``delete()`` must follow the same rules:
+do nothing for logs that are already gone, ignore a reference that designates no logs of your factory,
+and throw a ``Yokai\Batch\Exception\CannotDeleteLogsException`` when logs exist but cannot be deleted.
+Keep references short (at most 255 characters):
+the Doctrine DBAL storage takes longer values for logs contents, and does not ask to delete them when purging.
 
 What implementations exist?
 ------------------------------------------------------------
@@ -39,7 +59,8 @@ What implementations exist?
 
 * `InMemoryJobExecutionLoggerFactory <https://github.com/yokai-php/batch/tree/1.x/src/Factory/JobExecutionLoggerFactory/InMemoryJobExecutionLoggerFactory.php>`__
   (default): keeps logs in memory during the execution.
-  The logs themselves are the reference, so they are stored with the job execution by the job execution storage.
+  The logs themselves are the reference, so they are stored with the job execution by the job execution storage,
+  and removed with it.
 * `NullJobExecutionLoggerFactory <https://github.com/yokai-php/batch/tree/1.x/src/Factory/JobExecutionLoggerFactory/NullJobExecutionLoggerFactory.php>`__:
   discards all log messages.
 

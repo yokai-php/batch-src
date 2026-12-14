@@ -42,6 +42,7 @@ final class StorageDefinitionFactory
 
         return new Definition(FilesystemJobExecutionStorage::class, [
             new Reference($dsn->getOption('serializer', JsonJobExecutionSerializer::class)),
+            new Reference(JobExecutionLoggerFactoryInterface::class),
             $dir,
         ]);
     }

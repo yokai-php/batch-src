@@ -58,9 +58,11 @@ final class ProductProcessor implements ItemProcessorInterface
 
 $directory = \sys_get_temp_dir() . '/yokai-batch-first-job';
 $clock = new SystemClock();
+$loggerFactory = new InMemoryJobExecutionLoggerFactory($clock);
 
 $executionStorage = new FilesystemJobExecutionStorage(
-    new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory($clock)),
+    new JsonJobExecutionSerializer($loggerFactory),
+    $loggerFactory,
     $directory . '/executions',
 );
 
@@ -77,7 +79,7 @@ $launcher = new SimpleJobLauncher(
         new JobExecutionFactory(
             new UniqidJobExecutionIdGenerator(),
             new NullJobExecutionParametersBuilder(),
-            new InMemoryJobExecutionLoggerFactory($clock),
+            $loggerFactory,
             $clock,
         ),
         $executionStorage,

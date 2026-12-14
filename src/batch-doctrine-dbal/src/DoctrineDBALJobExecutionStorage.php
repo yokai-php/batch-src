@@ -19,6 +19,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ConnectionRegistry;
 use Generator;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Exception\CannotDeleteLogsException;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
@@ -34,6 +35,10 @@ use Yokai\Batch\Storage\SortDirection;
 /**
  * This {@see JobExecutionStorageInterface} will store
  * {@see JobExecution} in an SQL database using doctrine/dbal.
+ *
+ * Removing a {@see JobExecution} also deletes its logs, with the {@see JobExecutionLoggerFactoryInterface}.
+ * When purging, only logs references up to 255 characters are read: longer values are logs contents
+ * (stored by the in-memory logger), that go away with the rows.
  *
  * @phpstan-import-type RowData from JobExecutionRowNormalizer
  * @phpstan-import-type OverviewRowData from JobExecutionRowNormalizer
@@ -51,6 +56,16 @@ final class DoctrineDBALJobExecutionStorage implements
      * The columns read by {@see DoctrineDBALJobExecutionStorage::overview()}.
      */
     private const OVERVIEW_COLUMNS = ['id', 'job_name', 'status', 'start_time', 'end_time', 'launched_at'];
+
+    /**
+     * Logs references are short (a relative file path, for instance), unlike logs contents.
+     */
+    private const MAX_LOGS_REFERENCE_LENGTH = 255;
+
+    /**
+     * Number of logs references read at once when purging.
+     */
+    private const PURGE_BATCH_SIZE = 1000;
 
     private readonly Connection $connection;
     private readonly string $table;
@@ -123,11 +138,21 @@ final class DoctrineDBALJobExecutionStorage implements
         }
     }
 
+    /**
+     * Remove the execution, after its logs.
+     * The logs are deleted even when the execution is not stored (anymore):
+     * the storage does not check that a row exists before.
+     */
     public function remove(JobExecution $execution): void
     {
         try {
+            // Logs first: if they cannot be deleted, the job execution stays, and its removal can be tried again.
+            // Child job executions share the logs of their root job execution.
+            if ($execution->getParentExecution() === null) {
+                $this->loggerFactory->delete($execution->getLogger()->getReference());
+            }
             $this->connection->delete($this->table, $this->identity($execution));
-        } catch (DBALException $exception) {
+        } catch (DBALException|CannotDeleteLogsException $exception) {
             throw new CannotRemoveJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
         }
     }
@@ -188,14 +213,66 @@ final class DoctrineDBALJobExecutionStorage implements
         return $result;
     }
 
+    /**
+     * Delete the matching executions by batches, ordered by id, so they are never all loaded in memory:
+     * for each batch, the logs of the executions read, then these executions only, by their ids.
+     * An execution that starts to match the query while the purge runs (a job execution that ends,
+     * when purging by status) is either read in a later batch, and deleted with its logs, or left as it is:
+     * an execution is never deleted without its logs.
+     *
+     * Limit: the database computes the length of the logs column of every matching row,
+     * even when it contains the logs themselves (with the in-memory logger).
+     */
     public function purge(Query $query): void
     {
+        // Only logs references are read: longer values are logs contents, that go away with the rows.
         $qb = $this->connection->createQueryBuilder();
-        $qb->delete($this->table);
-
+        $qb->select(
+            'id',
+            \sprintf(
+                'CASE WHEN %s <= %d THEN logs ELSE NULL END AS logs_reference',
+                $this->connection->getDatabasePlatform()->getLengthExpression('logs'),
+                self::MAX_LOGS_REFERENCE_LENGTH,
+            ),
+        )
+            ->from($this->table);
         [$queryParameters, $queryTypes] = $this->addWheres($query, $qb);
+        $qb->andWhere($qb->expr()->gt('id', ':lastId'))
+            ->orderBy('id', 'asc')
+            ->setMaxResults(self::PURGE_BATCH_SIZE);
+        $queryTypes['lastId'] = Types::STRING;
 
-        $this->connection->executeStatement($qb->getSQL(), $queryParameters, $queryTypes);
+        $delete = $this->connection->createQueryBuilder();
+        $delete->delete($this->table)
+            ->where($delete->expr()->in('id', ':ids'));
+
+        $lastId = '';
+        do {
+            $queryParameters['lastId'] = $lastId;
+            /** @var list<array{id: string, logs_reference: string|null}> $rows */
+            $rows = $this->connection->executeQuery($qb->getSQL(), $queryParameters, $queryTypes)
+                ->fetchAllAssociative();
+            if ($rows === []) {
+                break;
+            }
+
+            // Logs first: if some cannot be deleted, the job executions of this batch stay,
+            // and the purge can be tried again.
+            $ids = [];
+            foreach ($rows as $row) {
+                if ($row['logs_reference'] !== null) {
+                    $this->loggerFactory->delete($row['logs_reference']);
+                }
+                $ids[] = $lastId = $row['id'];
+            }
+
+            // Then the job executions read, and only them.
+            $this->connection->executeStatement(
+                $delete->getSQL(),
+                ['ids' => $ids],
+                ['ids' => ArrayParameterType::STRING],
+            );
+        } while (\count($rows) === self::PURGE_BATCH_SIZE);
     }
 
     private function getSchema(): Schema

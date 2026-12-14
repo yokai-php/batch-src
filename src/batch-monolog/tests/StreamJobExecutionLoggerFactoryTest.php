@@ -13,6 +13,7 @@ use Symfony\Component\Filesystem\Filesystem;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLogger;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\CannotDeleteLogsException;
 use Yokai\Batch\Exception\InvalidArgumentException;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Test\Clock\FrozenClock;
@@ -256,5 +257,137 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         self::assertInstanceOf(InMemoryJobExecutionLogger::class, $logger);
         self::assertSame($logs, $logger->getLogsContent());
         self::assertSame([], \glob($this->tmpDir . '/*'));
+    }
+
+    #[DataProvider('invalidJobExecutionIds')]
+    public function testCreateRefusesIdsThatWouldDesignateAnotherFile(string $id, int $subDirectories): void
+    {
+        $factory = new StreamJobExecutionLoggerFactory(
+            $this->tmpDir . '/logs',
+            new SystemClock(),
+            subDirectories: $subDirectories,
+        );
+
+        try {
+            $factory->create($id);
+            self::fail('An exception should have been thrown.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringContainsString($id, $exception->getMessage());
+        }
+
+        self::assertSame([], \glob($this->tmpDir . '/*'));
+    }
+
+    public static function invalidJobExecutionIds(): \Generator
+    {
+        yield 'parent directory' => ['../escape', 0];
+        yield 'parent directory in subdirectories' => ['../../../escape', 2];
+        yield 'absolute path' => ['/absolute', 0];
+        yield 'Windows drive' => ['a:b', 0];
+        yield 'parent directory with backslashes' => ['x\\..\\..\\escape', 0];
+        yield 'new line' => ["exec\n1", 0];
+        yield 'null byte' => ["exec\0", 0];
+    }
+
+    public function testDeleteRemovesLogFile(): void
+    {
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $logger = $factory->create('exec-delete');
+        $logger->info('to be deleted');
+        $kept = $factory->create('exec-kept');
+        $kept->info('to be kept');
+        self::assertFileExists($this->tmpDir . '/exec-delete.log');
+
+        $factory->delete($logger->getReference());
+
+        self::assertFileDoesNotExist($this->tmpDir . '/exec-delete.log');
+        self::assertFileExists($this->tmpDir . '/exec-kept.log');
+    }
+
+    public function testDeleteRemovesLogFileInSubdirectoriesAndKeepsSubdirectories(): void
+    {
+        $factory = new StreamJobExecutionLoggerFactory(
+            $this->tmpDir,
+            new SystemClock(),
+            subDirectories: 2,
+            charsPerDirectory: 2,
+        );
+        $logger = $factory->create('60996f72-4f54-4184-9268-35ffdecf0de6');
+        $logger->info('to be deleted');
+        self::assertFileExists($this->tmpDir . '/44/69/60996f72-4f54-4184-9268-35ffdecf0de6.log');
+
+        $factory->delete($logger->getReference());
+
+        self::assertFileDoesNotExist($this->tmpDir . '/44/69/60996f72-4f54-4184-9268-35ffdecf0de6.log');
+        self::assertDirectoryExists($this->tmpDir . '/44/69');
+    }
+
+    public function testDeleteMissingLogFile(): void
+    {
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        // nothing was logged: the file was never created
+        $logger = $factory->create('exec-nothing-logged');
+
+        $factory->delete($logger->getReference());
+        $factory->delete('ab/cd/already-deleted.log');
+
+        self::assertSame([], \glob($this->tmpDir . '/*'));
+    }
+
+    public function testDeleteLogFileThatCannotBeDeleted(): void
+    {
+        // a directory cannot be deleted with unlink, whatever the user running the tests
+        \mkdir($this->tmpDir . '/not-a-file.log');
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+
+        try {
+            $factory->delete('not-a-file.log');
+            self::fail('An exception should have been thrown.');
+        } catch (CannotDeleteLogsException $exception) {
+            self::assertSame('Cannot delete logs "not-a-file.log".', $exception->getMessage());
+            self::assertNotNull($exception->getPrevious());
+            self::assertStringContainsString('/not-a-file.log', $exception->getPrevious()->getMessage());
+        }
+
+        self::assertDirectoryExists($this->tmpDir . '/not-a-file.log');
+    }
+
+    #[DataProvider('referencesOutsideTheDirectory')]
+    public function testDeleteIgnoresReferencesOutsideTheDirectory(string $reference): void
+    {
+        $reference = \str_replace('%tmp%', (string)\realpath($this->tmpDir), $reference);
+        // files of the factory are in a subdirectory: "victim.log" is next to it
+        // the subdirectories exist, so that a path going through them would designate "victim.log"
+        \mkdir($this->tmpDir . '/logs/ab', 0755, true);
+        \file_put_contents($this->tmpDir . '/victim.log', 'not a log file of the factory');
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir . '/logs', new SystemClock());
+
+        $factory->delete($reference);
+
+        self::assertFileExists($this->tmpDir . '/victim.log');
+    }
+
+    #[DataProvider('referencesOutsideTheDirectory')]
+    public function testRestoreReadsReferencesOutsideTheDirectoryAsInMemoryLogs(string $reference): void
+    {
+        $reference = \str_replace('%tmp%', (string)\realpath($this->tmpDir), $reference);
+        \file_put_contents($this->tmpDir . '/victim.log', 'not a log file of the factory');
+        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir . '/logs', new SystemClock());
+
+        $logger = $factory->restore($reference);
+
+        self::assertInstanceOf(InMemoryJobExecutionLogger::class, $logger);
+        self::assertSame($reference, $logger->getLogsContent());
+    }
+
+    public static function referencesOutsideTheDirectory(): \Generator
+    {
+        yield 'parent directory' => ['../victim.log'];
+        yield 'parent directory after a subdirectory' => ['ab/../../victim.log'];
+        yield 'parent directory with backslashes' => ['ab\\..\\..\\victim.log'];
+        yield 'absolute path' => ['%tmp%/victim.log'];
+        yield 'absolute Windows path' => ['C:\\victim.log'];
+        yield 'null byte' => ["victim.log\0.log"];
+        yield 'in-memory logs' => ["[2026-11-25T10:00:00+00:00] INFO: Job started []\n../victim.log"];
     }
 }

@@ -44,6 +44,22 @@ named after a hash of the job execution id, so files are spread evenly whatever 
    :language: php
 
 
+Delete log files
+------------------------------------------------------------
+
+When a job execution is removed from the :doc:`storage </core-concepts/job-execution-storage>`, its log file is deleted.
+
+* A log file that does not exist (anymore) is not an error.
+* A log file that cannot be deleted (the user of the process is not allowed to, for instance)
+  makes the removal fail, and the job execution stays.
+* Subdirectories are never deleted, even when empty: another log file may be created in them at the same time.
+
+.. note::
+   The reference of the logs is the path of the file, relative to the directory.
+   A reference that could designate a file outside the directory (an absolute path, a ``..`` segment)
+   is never read nor deleted: it is read as in-memory logs.
+
+
 Customize the Monolog stack
 ------------------------------------------------------------
 
