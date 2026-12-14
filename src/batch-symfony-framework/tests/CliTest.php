@@ -17,6 +17,7 @@ final class CliTest extends KernelTestCase
         \sort($names);
         self::assertSame(
             [
+                'yokai:batch:fail-stale',
                 'yokai:batch:run',
                 'yokai:batch:setup-storage',
                 'yokai:batch:stop',

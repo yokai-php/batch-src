@@ -67,6 +67,13 @@ final class JobExecution
     private DateTimeInterface|null $stopRequestedAt = null;
 
     /**
+     * The date and time of the last sign of life of the process that runs the job:
+     * when the {@see JobExecutionTicker} last stored its progress.
+     * If null, the progress was never stored by the ticker. Only a root execution has one.
+     */
+    private DateTimeInterface|null $heartbeatAt = null;
+
+    /**
      * List of failures that occurred in the execution.
      * @var list<Failure>
      */
@@ -302,6 +309,20 @@ final class JobExecution
         }
 
         $this->stopRequestedAt = $stopRequestedAt;
+    }
+
+    public function getHeartbeatAt(): DateTimeInterface|null
+    {
+        return $this->heartbeatAt;
+    }
+
+    /**
+     * Record a sign of life of the process that runs the job, set by the {@see JobExecutionTicker} on the root
+     * execution each time it stores the progress. Unlike the other dates, it changes while the job runs.
+     */
+    public function setHeartbeatAt(DateTimeInterface|null $heartbeatAt): void
+    {
+        $this->heartbeatAt = $heartbeatAt;
     }
 
     public function getSummary(): Summary

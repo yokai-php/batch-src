@@ -7,6 +7,7 @@ namespace Yokai\Batch\Storage;
 use DateTimeInterface;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
+use Yokai\Batch\JobExecution;
 
 /**
  * Fluent interface for building {@see Query}.
@@ -19,6 +20,7 @@ use Yokai\Batch\Exception\UnexpectedValueException;
  *         ->statuses([BatchStatus::Running, BatchStatus::Completed])
  *         ->startTime(new \DateTimeImmutable('2023-07-07 15:18'), new \DateTime('2023-07-07 16:30'))
  *         ->endTime(new \DateTimeImmutable('2023-07-07 15:18'), new \DateTime('2023-07-07 16:30'))
+ *         ->heartbeat(null, new \DateTimeImmutable('2023-07-07 15:18'))
  *         ->sort(SortDirection::EndDesc)
  *         ->limit(6, 12)
  *         ->getQuery();
@@ -31,6 +33,7 @@ use Yokai\Batch\Exception\UnexpectedValueException;
  *     $builder->statuses([BatchStatus::Running, BatchStatus::Completed]);
  *     $builder->startTime(new \DateTimeImmutable('2023-07-07 15:18'), new \DateTime('2023-07-07 16:30'));
  *     $builder->endTime(new \DateTimeImmutable('2023-07-07 15:18'), new \DateTime('2023-07-07 16:30'));
+ *     $builder->heartbeat(null, new \DateTimeImmutable('2023-07-07 15:18'));
  *     $builder->sort(SortDirection::EndDesc);
  *     $builder->limit(6, 12);
  *     $builder->getQuery();
@@ -55,6 +58,8 @@ final class QueryBuilder
     private TimeFilter|null $startTime = null;
 
     private TimeFilter|null $endTime = null;
+
+    private TimeFilter|null $heartbeat = null;
 
     private SortDirection|null $sortBy = null;
 
@@ -157,6 +162,27 @@ final class QueryBuilder
     }
 
     /**
+     * Filter executions whose last sign of life is in a frame:
+     * their heartbeat (see {@see JobExecution::getHeartbeatAt()}), or their start time when they have none.
+     * Executions that have not started are never in the frame.
+     * Both frame boundaries are optional.
+     * Calling this method with both null boundaries result in removing the filter.
+     *
+     * @param DateTimeInterface|null $from Beginning of the time frame
+     * @param DateTimeInterface|null $to   End of the time frame
+     */
+    public function heartbeat(DateTimeInterface|null $from, DateTimeInterface|null $to): self
+    {
+        if ($from === null && $to === null) {
+            $this->heartbeat = null;
+        } else {
+            $this->heartbeat = new TimeFilter($from, $to);
+        }
+
+        return $this;
+    }
+
+    /**
      * Sort executions.
      */
     public function sort(SortDirection $by): self
@@ -198,6 +224,7 @@ final class QueryBuilder
             $this->sortBy,
             $this->limit,
             $this->offset,
+            $this->heartbeat,
         );
     }
 }

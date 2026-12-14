@@ -18,6 +18,7 @@ What kind of information does it hold?
 * ``JobExecution::$startTime``: Start time
 * ``JobExecution::$endTime``: End time
 * ``JobExecution::$stopRequestedAt``: The date and time when a stop was requested, see :doc:`/core-concepts/stopping-a-job`
+* ``JobExecution::$heartbeatAt``: The last sign of life of the process that runs the job, see :doc:`/core-concepts/dead-process`
 * ``JobExecution::$failures``: A list of failures (usually exceptions)
 * ``JobExecution::$warnings``: A list of warnings (usually skipped items), bounded by a :doc:`warning policy </core-concepts/warning-policy>`
 * ``JobExecution::$summary``: A summary (can contain any data you wish to store)
@@ -34,3 +35,4 @@ The dates come from a :doc:`clock </core-concepts/clock>`.
    | :doc:`Where do the dates come from? </core-concepts/clock>`
    | :doc:`How many warnings are kept? </core-concepts/warning-policy>`
    | :doc:`How do I stop a running job? </core-concepts/stopping-a-job>`
+   | :doc:`What happens when the process running a job dies? </core-concepts/dead-process>`

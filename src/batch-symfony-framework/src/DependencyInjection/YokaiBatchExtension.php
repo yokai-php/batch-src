@@ -34,6 +34,7 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\PerJobJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParametersBuilder;
+use Yokai\Batch\Job\FailStaleJobExecutionsJob;
 use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Logger\YokaiBatchLogger;
@@ -54,6 +55,7 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  * @phpstan-import-type WarningsConfig from Configuration
  * @phpstan-import-type WarningPolicyConfig from Configuration
  * @phpstan-import-type ProgressConfig from Configuration
+ * @phpstan-import-type StaleExecutionsConfig from Configuration
  */
 final class YokaiBatchExtension extends Extension
 {
@@ -111,6 +113,7 @@ final class YokaiBatchExtension extends Extension
         $this->configureLogging($container, $config['logging']);
         $this->configureWarnings($container, $config['warnings']);
         $this->configureProgress($container, $config['progress']);
+        $this->configureStaleExecutions($container, $config['stale_executions']);
 
         $jobExecutionIdGeneratorDefinition = JobExecutionIdGeneratorDefinitionFactory::fromType($config['id']);
         $container->setDefinition(JobExecutionIdGeneratorInterface::class, $jobExecutionIdGeneratorDefinition);
@@ -375,6 +378,16 @@ final class YokaiBatchExtension extends Extension
         $container->getDefinition(JobExecutionTicker::class)
             ->setArgument('$defaultInterval', $config['interval'])
             ->setArgument('$intervals', $config['jobs']);
+    }
+
+    /**
+     * @param StaleExecutionsConfig $config
+     */
+    private function configureStaleExecutions(ContainerBuilder $container, array $config): void
+    {
+        $container->getDefinition(FailStaleJobExecutionsJob::class)
+            ->setArgument('$defaultThreshold', $config['default_threshold'])
+            ->setArgument('$thresholds', $config['jobs']);
     }
 
     /**

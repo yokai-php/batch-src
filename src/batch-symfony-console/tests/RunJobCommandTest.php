@@ -10,8 +10,10 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\Symfony\Console\RunJobCommand;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Factory\JobExecutionFactory;
@@ -90,6 +92,23 @@ final class RunJobCommandTest extends TestCase
         self::assertSame(RunJobCommand::EXIT_ERROR_CODE, $code);
         self::assertStringContainsString('testing was stopped on request.', $display);
         self::assertStringNotContainsString('error', $display);
+    }
+
+    public function testRunEndedInAnotherProcess(): void
+    {
+        $this->job->expects($this->once())
+            ->method('execute')
+            ->willThrowException(new JobExecutionAlreadyFinishedException(self::JOBNAME, '123', BatchStatus::Failed));
+
+        [$code, $display] = $this->execute();
+
+        self::assertSame(RunJobCommand::EXIT_ERROR_CODE, $code);
+        self::assertStringContainsString('An error occurred during the testing execution.', $display);
+        self::assertStringContainsString(
+            'Job execution "123" of job "testing" has ended in another process, with the Failed status:'
+            . ' it is not stored again.',
+            $display,
+        );
     }
 
     #[DataProvider('verbosity')]

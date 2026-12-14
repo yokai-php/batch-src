@@ -7,7 +7,9 @@ namespace Yokai\Batch\Job;
 use DateTimeInterface;
 use Psr\Clock\ClockInterface;
 use WeakMap;
+use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Exception\InvalidArgumentException;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\JobExecution;
@@ -29,6 +31,12 @@ use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
  * the stop requests ({@see StoppableJobExecutionStorageInterface}): if so, {@see JobExecutionTicker::tick()} throws
  * a {@see JobExecutionStoppedException}, that the job lets through, after releasing what it holds.
  * A call to {@see JobExecutionTicker::tick()} is a point where the job can stop safely.
+ *
+ * Each time it stores the root execution, it records a sign of life of the process that runs the job,
+ * the heartbeat of the root execution ({@see JobExecution::getHeartbeatAt()}): a job execution whose process died
+ * stops recording it, and the {@see FailStaleJobExecutionsJob} marks it as failed, once silent for long enough.
+ * If the job execution has ended meanwhile, in another process, the storage throws
+ * a {@see JobExecutionAlreadyFinishedException}, that the job lets through, after releasing what it holds.
  */
 final class JobExecutionTicker
 {
@@ -70,6 +78,7 @@ final class JobExecutionTicker
      * The time is counted from the start of the root execution, until this service stores it for the first time.
      * If the clock went back in time since then, the root execution is stored, and the time is counted from now.
      * Once stored, if a stop of the root execution was requested, the job is stopped.
+     * The heartbeat of the root execution is set to now each time it is stored, and only then.
      *
      * @param bool $force     Store the root execution, whatever the time elapsed since it was last stored.
      *                        It does not mean that the job ends: a job can force a store at any step that must be
@@ -79,11 +88,13 @@ final class JobExecutionTicker
      *                        batch: a job that did all its work completes, even if a stop was requested meanwhile.
      *
      * @throws JobExecutionStoppedException If the job can stop at this point, and a stop was requested.
+     * @throws JobExecutionAlreadyFinishedException If the root execution has ended in the storage, in another process.
      */
     public function tick(JobExecution $execution, bool $force = false, bool $stoppable = true): void
     {
         $rootExecution = $execution->getRootExecution();
-        $now = $this->timestamp($this->clock->now());
+        $date = DefaultTimezone::now($this->clock);
+        $now = $this->timestamp($date);
         $startTime = $rootExecution->getStartTime();
         $lastStored = $this->lastStored[$rootExecution] ??= $startTime !== null ? $this->timestamp($startTime) : $now;
 
@@ -92,6 +103,8 @@ final class JobExecutionTicker
             return;
         }
 
+        // The progress and the sign of life of the process are stored together, in one write
+        $rootExecution->setHeartbeatAt($date);
         $this->executionStorage->store($rootExecution);
         $this->lastStored[$rootExecution] = $now;
 

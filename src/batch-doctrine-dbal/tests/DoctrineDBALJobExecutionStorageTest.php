@@ -24,6 +24,7 @@ use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Exception\RuntimeException as BatchRuntimeException;
 use Yokai\Batch\Exception\UnexpectedValueException;
@@ -31,6 +32,8 @@ use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
+use Yokai\Batch\Job\FailStaleJobExecutionsJob;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
@@ -79,6 +82,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
                 'end_time',
                 'launched_at',
                 'stop_requested_at',
+                'heartbeat_at',
                 'summary',
                 'failures',
                 'warnings',
@@ -108,6 +112,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
                 'end_time',
                 'launched_at',
                 'stop_requested_at',
+                'heartbeat_at',
                 'summary',
                 'failures',
                 'warnings',
@@ -293,6 +298,81 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage->setup();
 
         self::assertStopRequests($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testEndedExecutionsAreNotReopened(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertEndedExecutionsAreNotReopened($storage);
+    }
+
+    public function testStoresIfRunning(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertStoresIfRunning($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testStoreIfRunningFailing(): void
+    {
+        $this->expectException(CannotStoreJobExecutionException::class);
+
+        /** not calling {@see DoctrineDBALJobExecutionStorage::setup} will cause table to not exists */
+        $this->createStorage()->storeIfRunning(
+            JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Failed),
+        );
+    }
+
+    public function testSortsSameDatesById(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertSortsSameDatesById($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testQueriesByHeartbeat(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertQueriesByHeartbeat($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testFailsAJobExecutionWhoseProcessIsSilentAndKeepsItFailed(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+        $clock = new FrozenClock(new DateTimeImmutable('2026-12-12 10:00:00'));
+
+        // The process stores the progress of its job, then is silent for 2 hours
+        $execution = JobExecution::createRoot('123', 'import', new NullJobExecutionLogger(), BatchStatus::Running);
+        $execution->setStartTime($clock->now());
+        $ticker = new JobExecutionTicker($storage, $clock, 0);
+        $ticker->tick($execution);
+        $clock->advance('PT2H');
+
+        $detector = JobExecution::createRoot('456', FailStaleJobExecutionsJob::JOB_NAME, new NullJobExecutionLogger());
+        (new FailStaleJobExecutionsJob($storage, $clock))->execute($detector);
+        self::assertSame(['checked' => 1, 'failed' => 1], $detector->getSummary()->all());
+
+        // The process was alive after all: storing its progress stops it, and what the detector stored is kept
+        try {
+            $ticker->tick($execution);
+            self::fail('The job should have been stopped');
+        } catch (JobExecutionAlreadyFinishedException $exception) {
+            self::assertSame(BatchStatus::Failed, $exception->getStatus());
+        }
+
+        $stored = $storage->retrieve('import', '123');
+        self::assertSame(BatchStatus::Failed, $stored->getStatus());
+        self::assertSame('2026-12-12 10:00:00', $stored->getHeartbeatAt()?->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-12 12:00:00', $stored->getEndTime()?->format('Y-m-d H:i:s'));
+        self::assertCount(1, $stored->getFailures());
+        self::assertSame(FailStaleJobExecutionsJob::class, $stored->getFailures()[0]->getClass());
     }
 
     public function testRequestStopWithAMutableDate(): void
@@ -527,8 +607,9 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
             [
                 ['import', '456'],
                 ['export', '123'],
-                ['import', '987'],
+                // Both are not ended: the id decides
                 ['import', '789'],
+                ['import', '987'],
             ],
         ];
         yield 'Filter start time lower boundary' => [

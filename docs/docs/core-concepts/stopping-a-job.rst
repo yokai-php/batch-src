@@ -45,6 +45,7 @@ even when its job ends normally afterwards.
 .. warning::
    A job execution whose process was killed stays ``Running``:
    requesting it to stop changes nothing, as no process will read the request.
+   It is marked as failed once silent for long enough, see :doc:`/core-concepts/dead-process`.
 
 Where does a job stop?
 ------------------------------------------------------------

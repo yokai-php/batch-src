@@ -8,13 +8,16 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WeakReference;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\InvalidArgumentException;
+use Yokai\Batch\Exception\JobExecutionAlreadyFinishedException;
 use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Clock\FrozenClock;
+use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 use Yokai\Batch\Tests\Dummy\SpyJobExecutionStorage;
 
 final class JobExecutionTickerTest extends TestCase
@@ -159,6 +162,59 @@ final class JobExecutionTickerTest extends TestCase
         $ticker->tick($slow);
 
         self::assertSame(['parent@01.000000', 'parent@11.000000'], $this->storage->getStored());
+    }
+
+    public function testRecordsASignOfLifeOnTheRootEachTimeItStores(): void
+    {
+        // Each store is recorded with the heartbeat of the root execution, at the time of the write
+        $storage = new SpyJobExecutionStorage(
+            fn(JobExecution $execution) => $execution->getHeartbeatAt()?->format('i:s'),
+        );
+        $ticker = new JobExecutionTicker($storage, $this->clock);
+        $parent = self::execution('parent');
+        $parent->addChildExecution($child = $parent->createChildExecution('child'));
+
+        $ticker->tick($child);
+        self::assertNull($parent->getHeartbeatAt(), 'Not stored: no sign of life');
+        $this->clock->advance('PT5S');
+        $ticker->tick($child);
+        $this->clock->advance('PT4S');
+        $ticker->tick($child);
+        $this->clock->advance('PT1S');
+        $ticker->tick($child, force: true);
+
+        self::assertSame(['00:05', '00:10'], $storage->getStored());
+        self::assertSame($this->clock->now()->getTimestamp(), $parent->getHeartbeatAt()?->getTimestamp());
+        self::assertNull($child->getHeartbeatAt(), 'Only the root execution has a heartbeat');
+    }
+
+    public function testTheSignOfLifeIsInTheDefaultTimezone(): void
+    {
+        $timezone = \date_default_timezone_get();
+        \date_default_timezone_set('America/New_York');
+
+        try {
+            $ticker = new JobExecutionTicker($this->storage, $this->clock, 0);
+            $execution = self::execution('import');
+            $ticker->tick($execution);
+        } finally {
+            \date_default_timezone_set($timezone);
+        }
+
+        self::assertSame('2025-12-31T19:00:00-05:00', $execution->getHeartbeatAt()?->format(DATE_ATOM));
+    }
+
+    public function testAJobExecutionThatHasEndedElsewhereIsLetThrough(): void
+    {
+        $execution = self::execution('import');
+        $storage = new InMemoryJobExecutionStorage(
+            JobExecution::createRoot($execution->getId(), 'import', new NullJobExecutionLogger(), BatchStatus::Failed),
+        );
+        $ticker = new JobExecutionTicker($storage, $this->clock, 0);
+        $execution->setStatus(BatchStatus::Running);
+
+        $this->expectException(JobExecutionAlreadyFinishedException::class);
+        $ticker->tick($execution, stoppable: false);
     }
 
     public function testSuccessiveExecutionsAreCountedApart(): void
