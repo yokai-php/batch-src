@@ -6,7 +6,12 @@ If you are upgrading from 0.7, follow the [0.7 to 0.8 upgrade guide](UPGRADE-0.8
 
 All `yokai/batch*` packages must be upgraded together: they now require each other with `^1.0.0`.
 
-PHP, Symfony and Doctrine requirements are the same as in 0.8.
+PHP and Symfony requirements are the same as in 0.8, and so are the Doctrine ones, except one:
+`yokai/batch-doctrine-dbal` now requires `doctrine/dbal` `^4.4` (instead of `^4.0`). Its writers read the columns of
+their table with `AbstractSchemaManager::introspectTableByUnquotedName()`, added in DBAL 4.4.
+
+**Action required** if your project is locked on `doctrine/dbal` 4.0 to 4.3: upgrade it along with `yokai/batch*`
+(`composer update doctrine/dbal yokai/batch-doctrine-dbal --with-dependencies`).
 
 `yokai/batch` now requires `psr/clock` (interfaces only), see [dates come from a PSR-20 clock](#dates-come-from-a-psr-20-clock-breaking).
 
@@ -773,3 +778,33 @@ A service built by a factory must declare a class implementing `JobInterface` (`
 Services without any class are not checked.
 
 **Action required:** give every job a unique and non-empty name, and only tag services implementing `JobInterface`.
+
+---
+
+### Doctrine DBAL writers write each batch in a transaction (BREAKING behavior change)
+
+`DoctrineDBALInsertWriter` and `DoctrineDBALUpsertWriter` now write each batch of items (each call to `write()`) in a
+transaction: every item of the batch is written, or none.
+
+| A batch fails on its 3rd item | Before | After |
+|-------------------------------|--------|-------|
+| First 2 items of the batch | written, and they stay in the table | rolled back |
+| Previous batches | written | written (unchanged) |
+| Exception | thrown, the job fails | same exception thrown, the job fails |
+| `write` summary value | did not count the 2 written items | exact: the failed batch is not counted, and none of its items is written |
+
+When a transaction is already active on the connection, or when the connection is not in auto-commit mode, the writers
+write in the transaction of the caller, without savepoint: committing or rolling back that transaction is up to you.
+In that case, as with `transactional: false`, a failed batch is not rolled back by the writer, and the `write` summary
+value does not count the items of that batch that were written, as before.
+
+On tables that do not support transactions (MySQL MyISAM tables for instance), the transaction has no effect: the batch
+is not atomic.
+
+**Action required:** none for most applications. If you relied on the partial writes of a failed batch, disable the
+transaction:
+
+```php
+new DoctrineDBALInsertWriter($doctrine, 'user', transactional: false);
+new DoctrineDBALUpsertWriter($doctrine, transactional: false);
+```

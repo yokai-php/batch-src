@@ -13,6 +13,7 @@ new DoctrineDBALInsertWriter(
     doctrine: $connectionRegistry,
     table: 'user',
     connection: null, // will use default one, but you can pick any registered connection name
+    // transactional: false, // each batch is written in a transaction, unless disabled
 );
 
 // Or provide explicit type hints to override auto-detection
