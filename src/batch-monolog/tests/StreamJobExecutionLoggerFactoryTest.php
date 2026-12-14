@@ -14,7 +14,8 @@ use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLogger;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\CannotDeleteLogsException;
-use Yokai\Batch\Exception\InvalidArgumentException;
+use Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory;
+use Yokai\Batch\Logger\File\LogDirectory;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Test\Clock\FrozenClock;
 
@@ -35,14 +36,14 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCreateReturnsStreamJobExecutionLogger(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
 
         self::assertInstanceOf(StreamJobExecutionLogger::class, $factory->create('exec-1'));
     }
 
     public function testCreateUsesJobExecutionIdAsRelativeReference(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
 
         $logger = $factory->create('exec-abc');
 
@@ -51,7 +52,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCreateGeneratesDistinctReferencePerExecutionId(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
 
         $first = $factory->create('exec-1');
         $second = $factory->create('exec-2');
@@ -61,7 +62,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCreatedLoggerIsInitiallyEmpty(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
 
         $logger = $factory->create('exec-empty');
 
@@ -71,7 +72,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testRestoreReturnsLoggerWithGivenReference(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
 
         $logger = $factory->restore('existing.log');
 
@@ -80,7 +81,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testRestoreReadsExistingFileContent(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
 
         \file_put_contents($this->tmpDir . '/existing.log', "line one\nline two\n");
 
@@ -93,7 +94,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testClockIsPassedToLoggers(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir),
             new FrozenClock(new DateTimeImmutable('2026-12-12 13:14:15')),
         );
 
@@ -109,7 +110,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testProcessorIsPassedToLogger(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir),
             new SystemClock(),
             [new PsrLogMessageProcessor()],
         );
@@ -123,7 +124,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testFormatterIsPassedToLogger(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir),
             new SystemClock(),
             [],
             new JsonFormatter(),
@@ -141,10 +142,8 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testCreateWithSubDirectoriesBuildsNestedReference(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir, 2, 2),
             new SystemClock(),
-            subDirectories: 2,
-            charsPerDirectory: 2,
         );
 
         $logger = $factory->create('60996f72-4f54-4184-9268-35ffdecf0de6');
@@ -156,10 +155,8 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testCreateWithSubDirectoriesWritesFileInSubdirectory(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir, 2, 2),
             new SystemClock(),
-            subDirectories: 2,
-            charsPerDirectory: 2,
         );
 
         $logger = $factory->create('60996f72-4f54-4184-9268-35ffdecf0de6');
@@ -172,10 +169,8 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testRestoreWithSubDirectoryReferenceReadsFileContent(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir, 2, 2),
             new SystemClock(),
-            subDirectories: 2,
-            charsPerDirectory: 2,
         );
 
         \mkdir($this->tmpDir . '/60/99', 0755, true);
@@ -190,10 +185,8 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testSubDirectoriesSpreadIdsSharingTheSamePrefix(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir, 2, 2),
             new SystemClock(),
-            subDirectories: 2,
-            charsPerDirectory: 2,
         );
 
         // uniqid() values generated a few seconds apart share their first characters
@@ -205,7 +198,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testCharsPerDirectoryDefaultsToTwo(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock(), subDirectories: 3);
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir, 3), new SystemClock());
 
         self::assertSame(
             '44/69/e7/60996f72-4f54-4184-9268-35ffdecf0de6.log',
@@ -213,32 +206,13 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         );
     }
 
-    #[DataProvider('invalidSubDirectories')]
-    public function testInvalidSubDirectoriesConfiguration(int $subDirectories, int $charsPerDirectory): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
-            new SystemClock(),
-            subDirectories: $subDirectories,
-            charsPerDirectory: $charsPerDirectory,
-        );
-    }
-
-    public static function invalidSubDirectories(): \Generator
-    {
-        yield 'negative depth' => [-1, 2];
-        yield 'no chars per directory' => [2, 0];
-        yield 'negative chars per directory' => [2, -1];
-        yield 'longer than the hash' => [5, 7];
-    }
-
     public function testRestoreEmptyReferenceFallsBackToInMemoryLogger(): void
     {
         // A job execution stored by the in-memory logger before anything was logged,
         // for instance a pending execution waiting in a message queue when switching to this factory.
-        $logger = (new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock()))->restore('');
+        $logger = (new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock()))->restore(
+            ''
+        );
 
         self::assertInstanceOf(InMemoryJobExecutionLogger::class, $logger);
 
@@ -252,46 +226,49 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         // A job execution which logs were stored by the in-memory logger before switching to this factory.
         $logs = "[2026-11-25T10:00:00+00:00] INFO: Job started []\n[2026-11-25T10:00:01+00:00] INFO: Job ended []\n";
 
-        $logger = (new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock()))->restore($logs);
+        $logger = (new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock()))->restore(
+            $logs
+        );
 
         self::assertInstanceOf(InMemoryJobExecutionLogger::class, $logger);
         self::assertSame($logs, $logger->getLogsContent());
         self::assertSame([], \glob($this->tmpDir . '/*'));
     }
 
-    #[DataProvider('invalidJobExecutionIds')]
-    public function testCreateRefusesIdsThatWouldDesignateAnotherFile(string $id, int $subDirectories): void
-    {
+    #[DataProvider('unsafeJobExecutionIds')]
+    public function testCreateEncodesIdsThatWouldDesignateAnotherFile(
+        string $id,
+        int $subDirectories,
+        string $expectedFile,
+    ): void {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir . '/logs',
+            new LogDirectory($this->tmpDir . '/logs', $subDirectories),
             new SystemClock(),
-            subDirectories: $subDirectories,
         );
 
-        try {
-            $factory->create($id);
-            self::fail('An exception should have been thrown.');
-        } catch (InvalidArgumentException $exception) {
-            self::assertStringContainsString($id, $exception->getMessage());
-        }
+        $logger = $factory->create($id);
+        $logger->info('Job started');
 
-        self::assertSame([], \glob($this->tmpDir . '/*'));
+        self::assertSame($expectedFile, $logger->getReference());
+        self::assertFileExists($this->tmpDir . '/logs/' . $expectedFile);
+        self::assertSame(['logs'], \array_map('basename', (array)\glob($this->tmpDir . '/*')));
+        self::assertSame($logger->getLogsContent(), $factory->restore($logger->getReference())->getLogsContent());
     }
 
-    public static function invalidJobExecutionIds(): \Generator
+    public static function unsafeJobExecutionIds(): \Generator
     {
-        yield 'parent directory' => ['../escape', 0];
-        yield 'parent directory in subdirectories' => ['../../../escape', 2];
-        yield 'absolute path' => ['/absolute', 0];
-        yield 'Windows drive' => ['a:b', 0];
-        yield 'parent directory with backslashes' => ['x\\..\\..\\escape', 0];
-        yield 'new line' => ["exec\n1", 0];
-        yield 'null byte' => ["exec\0", 0];
+        yield 'parent directory' => ['../escape', 0, '..%2Fescape.log'];
+        yield 'parent directory in subdirectories' => ['../../../escape', 2, '6f/1b/..%2F..%2F..%2Fescape.log'];
+        yield 'absolute path' => ['/absolute', 0, '%2Fabsolute.log'];
+        yield 'Windows drive' => ['a:b', 0, 'a%3Ab.log'];
+        yield 'parent directory with backslashes' => ['x\\..\\..\\escape', 0, 'x%5C..%5C..%5Cescape.log'];
+        yield 'new line' => ["exec\n1", 0, 'exec%0A1.log'];
+        yield 'null byte' => ["exec\0", 0, 'exec%00.log'];
     }
 
     public function testDeleteRemovesLogFile(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
         $logger = $factory->create('exec-delete');
         $logger->info('to be deleted');
         $kept = $factory->create('exec-kept');
@@ -307,10 +284,8 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     public function testDeleteRemovesLogFileInSubdirectoriesAndKeepsSubdirectories(): void
     {
         $factory = new StreamJobExecutionLoggerFactory(
-            $this->tmpDir,
+            new LogDirectory($this->tmpDir, 2, 2),
             new SystemClock(),
-            subDirectories: 2,
-            charsPerDirectory: 2,
         );
         $logger = $factory->create('60996f72-4f54-4184-9268-35ffdecf0de6');
         $logger->info('to be deleted');
@@ -324,7 +299,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
 
     public function testDeleteMissingLogFile(): void
     {
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
         // nothing was logged: the file was never created
         $logger = $factory->create('exec-nothing-logged');
 
@@ -338,7 +313,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         // a directory cannot be deleted with unlink, whatever the user running the tests
         \mkdir($this->tmpDir . '/not-a-file.log');
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir, new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir), new SystemClock());
 
         try {
             $factory->delete('not-a-file.log');
@@ -360,7 +335,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         // the subdirectories exist, so that a path going through them would designate "victim.log"
         \mkdir($this->tmpDir . '/logs/ab', 0755, true);
         \file_put_contents($this->tmpDir . '/victim.log', 'not a log file of the factory');
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir . '/logs', new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir . '/logs'), new SystemClock());
 
         $factory->delete($reference);
 
@@ -372,7 +347,7 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
     {
         $reference = \str_replace('%tmp%', (string)\realpath($this->tmpDir), $reference);
         \file_put_contents($this->tmpDir . '/victim.log', 'not a log file of the factory');
-        $factory = new StreamJobExecutionLoggerFactory($this->tmpDir . '/logs', new SystemClock());
+        $factory = new StreamJobExecutionLoggerFactory(new LogDirectory($this->tmpDir . '/logs'), new SystemClock());
 
         $logger = $factory->restore($reference);
 
@@ -389,5 +364,30 @@ final class StreamJobExecutionLoggerFactoryTest extends TestCase
         yield 'absolute Windows path' => ['C:\\victim.log'];
         yield 'null byte' => ["victim.log\0.log"];
         yield 'in-memory logs' => ["[2026-11-25T10:00:00+00:00] INFO: Job started []\n../victim.log"];
+    }
+
+    public function testLogsAreReadByTheFileLoggerFactoryAndTheOtherWayAround(): void
+    {
+        $directory = new LogDirectory($this->tmpDir, 2);
+        $clock = new FrozenClock(new DateTimeImmutable('2026-12-12 13:14:15'));
+        $stream = new StreamJobExecutionLoggerFactory($directory, $clock);
+        $file = new FileJobExecutionLoggerFactory($directory, $clock);
+
+        // same file for the same job execution
+        $streamLogger = $stream->create('60996f72-4f54-4184-9268-35ffdecf0de6');
+        $fileLogger = $file->create('60996f72-4f54-4184-9268-35ffdecf0de6');
+        self::assertSame($streamLogger->getReference(), $fileLogger->getReference());
+
+        $streamLogger->info('Written by monolog');
+        $fileLogger->info('Written by the file logger');
+
+        $expected = $streamLogger->getLogsContent();
+        self::assertStringContainsString('Written by monolog', $expected);
+        self::assertStringContainsString('Written by the file logger', $expected);
+        self::assertSame($expected, $file->restore($streamLogger->getReference())->getLogsContent());
+        self::assertSame($expected, $stream->restore($fileLogger->getReference())->getLogsContent());
+
+        $file->delete($streamLogger->getReference());
+        self::assertSame('', $stream->restore($streamLogger->getReference())->getLogsContent());
     }
 }

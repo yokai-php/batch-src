@@ -28,7 +28,7 @@ final class UserInterfaceTest extends WebTestCase
 
     public static function setUpBeforeClass(): void
     {
-        (new Filesystem())->remove(__DIR__ . '/../var/batch/');
+        (new Filesystem())->remove([__DIR__ . '/../var/batch/', __DIR__ . '/../var/log/batch/']);
 
         $container = self::getContainer();
         /** @var JobLauncherInterface $launcher */
@@ -124,6 +124,24 @@ final class UserInterfaceTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         $expected($http->getInternalResponse()->getContent());
+    }
+
+    public function testLogsOfAnotherServer(): void
+    {
+        // the log file was written on another server, or removed since
+        $execution = self::$executions[CountryJob::NAME];
+        $file = __DIR__ . '/../var/log/batch/' . $execution->getLogger()->getReference();
+        self::assertFileExists($file);
+        \rename($file, $file . '.moved');
+
+        try {
+            $http = self::createClient();
+            $http->request('get', "/jobs/{$execution->getJobName()}/{$execution->getId()}/logs");
+
+            self::assertResponseStatusCodeSame(404);
+        } finally {
+            \rename($file . '.moved', $file);
+        }
     }
 
     public static function logs(): \Generator

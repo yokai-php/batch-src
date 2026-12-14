@@ -173,8 +173,7 @@ define a service, or an alias, with this id to give the bundle a clock of its ow
 Configure job execution log storage
 ------------------------------------------------------------
 
-By default, job execution logs are kept in memory during the execution,
-and stored with the job execution by the job execution storage.
+By default, job execution logs are written to files, one per job execution, in ``%kernel.logs_dir%/batch``.
 You can configure a different strategy using the ``logging`` key:
 
 .. code-block:: yaml
@@ -182,12 +181,46 @@ You can configure a different strategy using the ``logging`` key:
     # config/packages/yokai_batch.yaml
     yokai_batch:
       logging:
-        type: memory  # memory (default) | null | stream | service
+        type: file  # file (default) | memory | null | stream | service
 
-* ``memory``: keeps logs in memory, then stores them with the job execution (default) — suitable when you have few logs per job
+* ``file``: writes one log file per job execution (default)
+* ``memory``: keeps logs in memory, then stores them with the job execution — suitable when you have few logs per job,
+  and processes that share nothing but the job execution storage
 * ``null``: discards all logs
 * ``stream``: writes one log file per job execution via Monolog (requires ``yokai/batch-monolog``)
 * ``service``: delegates to a custom service implementing ``JobExecutionLoggerFactoryInterface``
+
+.. seealso::
+   | :doc:`Which one to choose? </core-concepts/job-execution-logger>`
+
+File logging (default)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      logging:
+        type: file
+        file:
+          directory: '%kernel.logs_dir%/batch'  # where log files are stored
+          sub_directories: 0                     # number of subdirectory levels (0 = flat)
+          chars_per_directory: 2                 # characters in each subdirectory name
+
+The directory is created when needed, on every server. Subdirectories work like the ones of the ``stream`` type, below.
+
+.. warning::
+   The directory must be writable by every process that launches or executes job executions,
+   and readable by the user interface (web server, Messenger workers, etc.).
+   With several servers or containers, make it a shared volume:
+   otherwise, the user interface cannot read the logs of executions which ran elsewhere, and answers "not found".
+   Do not let a ``logrotate`` or a cleanup of ``var/log`` remove the files: they are deleted with their job executions.
+
+.. note::
+   Job executions stored before switching to ``file`` keep the logs they were stored with:
+   their logs are still displayed, and logs written to them afterwards are stored with the job execution.
+   The other way around does not work: switching from ``file`` to ``memory``, job executions logged to files
+   show the path of their log file as logs.
 
 Stream logging (file-based)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -222,9 +255,11 @@ It requires the ``yokai/batch-monolog`` package:
 .. warning::
    The directory must be shared by every process that launches, executes or displays job executions
    (web server, Messenger workers, etc.).
-   Otherwise, the user interface shows empty logs for executions which ran elsewhere.
+   Otherwise, the user interface cannot read the logs of executions which ran elsewhere, and answers "not found".
 
 .. note::
+   The ``file`` and ``stream`` types name and read log files the same way:
+   switching from one to the other keeps logs readable.
    Job executions stored before switching to ``stream`` keep the logs they were stored with:
    their logs are still displayed, and logs written to them afterwards are stored with the job execution.
 

@@ -4,6 +4,9 @@ Bridge with ``monolog/monolog``
 Refer to the `official documentation <https://seldaek.github.io/monolog/>`__ on Monolog's website.
 
 This bridge provides file-based log storage for job executions using Monolog's ``StreamHandler``.
+The core library already writes job execution logs to files, without Monolog
+(see :doc:`job execution logger </core-concepts/job-execution-logger>`):
+use this bridge when you need Monolog processors or formatters.
 
 
 Store job execution logs in files
@@ -11,8 +14,10 @@ Store job execution logs in files
 
 The
 `StreamJobExecutionLoggerFactory <https://github.com/yokai-php/batch-monolog/blob/1.x/src/StreamJobExecutionLoggerFactory.php>`__
-creates one log file per job execution, named after the job execution id.
+creates one log file per job execution, named after the job execution id, in a ``LogDirectory``.
 Logs written during execution are readable afterwards via the same reference.
+Log files are named, read and deleted like the ones of the ``FileJobExecutionLoggerFactory`` of the core library:
+switching from one factory to the other keeps logs readable.
 It gives Monolog the :doc:`clock </core-concepts/clock>` that dates the log records.
 
 .. warning::
@@ -37,7 +42,7 @@ Organize log files in subdirectories
 
 By default, all log files land in the same directory.
 For large workloads this can become a filesystem performance issue.
-You can configure the factory to spread files across nested subdirectories,
+You can configure the ``LogDirectory`` to spread files across nested subdirectories,
 named after a hash of the job execution id, so files are spread evenly whatever the id generator:
 
 .. literalinclude:: monolog/stream-logger-factory-with-subdirectories.php
@@ -58,6 +63,7 @@ When a job execution is removed from the :doc:`storage </core-concepts/job-execu
    The reference of the logs is the path of the file, relative to the directory.
    A reference that could designate a file outside the directory (an absolute path, a ``..`` segment)
    is never read nor deleted: it is read as in-memory logs.
+   A job execution id that could designate another file (``../x``, for instance) is encoded to name the file.
 
 
 Customize the Monolog stack

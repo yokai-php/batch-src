@@ -6,44 +6,32 @@ namespace Yokai\Batch\Logger;
 
 use Psr\Clock\ClockInterface;
 use Psr\Log\AbstractLogger;
-use Psr\Log\LogLevel;
 use Yokai\Batch\Clock\DefaultTimezone;
+use Yokai\Batch\Logger\File\FileJobExecutionLogger;
+use Yokai\Batch\Logger\File\LogLineFormatter;
 
 /**
- * Default {@see JobExecutionLoggerInterface} implementation.
+ * A {@see JobExecutionLoggerInterface} implementation that accumulates logs in an in-memory string.
  *
- * Formats log messages and accumulates them in an in-memory string.
- * Use {@see NullJobExecutionLogger} to discard all logs, or implement
- * {@see JobExecutionLoggerInterface} yourself to write to a file, database, etc.
+ * The logs are the reference: they are stored with the job execution.
+ * Lines are formatted by {@see LogLineFormatter}, like the ones of {@see FileJobExecutionLogger}.
+ * Use {@see NullJobExecutionLogger} to discard all logs.
  */
 final class InMemoryJobExecutionLogger extends AbstractLogger implements JobExecutionLoggerInterface
 {
-    private const LEVELS = [
-        LogLevel::DEBUG => 'DEBUG',
-        LogLevel::INFO => 'INFO',
-        LogLevel::NOTICE => 'NOTICE',
-        LogLevel::WARNING => 'WARNING',
-        LogLevel::ERROR => 'ERROR',
-        LogLevel::CRITICAL => 'CRITICAL',
-        LogLevel::ALERT => 'ALERT',
-        LogLevel::EMERGENCY => 'EMERGENCY',
-    ];
+    private readonly LogLineFormatter $formatter;
 
     public function __construct(
         private readonly ClockInterface $clock,
         private string $logs = '',
     ) {
+        $this->formatter = new LogLineFormatter();
     }
 
     public function log($level, string|\Stringable $message, array $context = []): void
     {
-        $this->logs .= \sprintf(
-            '[%s] %s: %s %s',
-            $this->date(),
-            \is_string($level) ? self::LEVELS[$level] ?? '' : '',
-            $message,
-            \json_encode($context, JSON_THROW_ON_ERROR),
-        ) . \PHP_EOL;
+        $this->logs .= $this->formatter->format(DefaultTimezone::now($this->clock), $level, $message, $context)
+            . \PHP_EOL;
     }
 
     public function getReference(): string
@@ -64,13 +52,5 @@ final class InMemoryJobExecutionLogger extends AbstractLogger implements JobExec
     public function getLogsContent(): string
     {
         return $this->logs;
-    }
-
-    /**
-     * The current date of the clock, written in the default timezone of PHP.
-     */
-    private function date(): string
-    {
-        return DefaultTimezone::now($this->clock)->format('Y-m-d H:i:s');
     }
 }

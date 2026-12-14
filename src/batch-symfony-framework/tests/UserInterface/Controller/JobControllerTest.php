@@ -552,6 +552,21 @@ final class JobControllerTest extends TestCase
                 LOG,
             ];
             yield [
+                function () {
+                    // no logs: written to a file of another server, or removed since
+                    $execution = JobExecution::createRoot(
+                        '64f1f6d5e7e19',
+                        'export',
+                        logger: new InMemoryJobExecutionLogger(new SystemClock()),
+                    );
+                    self::$storage->store($execution);
+                },
+                'export',
+                '64f1f6d5e7e19',
+                $security,
+                $granted ? Response::HTTP_NOT_FOUND : Response::HTTP_FORBIDDEN,
+            ];
+            yield [
                 fn() => null,
                 'job.unknown',
                 'unknown_id',

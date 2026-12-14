@@ -189,7 +189,7 @@ final readonly class JobController
     }
 
     /**
-     * Download {@see JobExecution} logs.
+     * Download {@see JobExecution} logs, not found when there are none.
      */
     public function logs(string $job, string $id): Response
     {
@@ -201,9 +201,17 @@ final readonly class JobController
 
         $this->security->denyAccessUnlessGrantedLogs($execution);
 
+        // Start reading the logs to know if there are any: logs written to a file of another server,
+        // or a log file removed since, are not found rather than downloaded as an empty file.
+        $logger = $execution->getLogger();
+        $lines = (static fn(): \Generator => yield from $logger->getLogs())();
+        if (!$lines->valid()) {
+            throw new NotFoundHttpException('This job execution has no logs.');
+        }
+
         $filename = \sprintf('%s-%s.log', $execution->getJobName(), $execution->getId());
-        $response = new StreamedResponse(static function () use ($execution): void {
-            foreach ($execution->getLogger()->getLogs() as $line) {
+        $response = new StreamedResponse(static function () use ($lines): void {
+            foreach ($lines as $line) {
                 echo $line . \PHP_EOL;
             }
         });

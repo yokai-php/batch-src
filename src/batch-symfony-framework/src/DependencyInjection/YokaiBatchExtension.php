@@ -28,12 +28,14 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTe
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
+use Yokai\Batch\Factory\JobExecutionLoggerFactory\FileJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\PerJobJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParametersBuilder;
 use Yokai\Batch\Launcher\JobLauncherInterface;
+use Yokai\Batch\Logger\File\LogDirectory;
 use Yokai\Batch\Logger\YokaiBatchLogger;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
@@ -302,12 +304,10 @@ final class YokaiBatchExtension extends Extension
 
             $container->register(JobExecutionLoggerFactoryInterface::class, StreamJobExecutionLoggerFactory::class)
                 ->setArguments([
-                    $config['stream']['directory'],
+                    $this->logDirectory($config['stream']),
                     new Reference(ConfigureClockPass::CLOCK),
                     \array_map(fn(string $id) => new Reference($id), $config['stream']['processors']),
                     $config['stream']['formatter'] !== null ? new Reference($config['stream']['formatter']) : null,
-                    $config['stream']['sub_directories'],
-                    $config['stream']['chars_per_directory'],
                 ]);
 
             return;
@@ -319,7 +319,25 @@ final class YokaiBatchExtension extends Extension
             return;
         }
 
-        $container->register(JobExecutionLoggerFactoryInterface::class, InMemoryJobExecutionLoggerFactory::class)
-            ->setArguments([new Reference(ConfigureClockPass::CLOCK)]);
+        if ($config['type'] === 'memory') {
+            $container->register(JobExecutionLoggerFactoryInterface::class, InMemoryJobExecutionLoggerFactory::class)
+                ->setArguments([new Reference(ConfigureClockPass::CLOCK)]);
+
+            return;
+        }
+
+        $container->register(JobExecutionLoggerFactoryInterface::class, FileJobExecutionLoggerFactory::class)
+            ->setArguments([$this->logDirectory($config['file']), new Reference(ConfigureClockPass::CLOCK)]);
+    }
+
+    /**
+     * @param array{directory: string, sub_directories: int, chars_per_directory: int} $config
+     */
+    private function logDirectory(array $config): Definition
+    {
+        return new Definition(
+            LogDirectory::class,
+            [$config['directory'], $config['sub_directories'], $config['chars_per_directory']],
+        );
     }
 }
