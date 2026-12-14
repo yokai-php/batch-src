@@ -36,6 +36,7 @@ use Yokai\Batch\Storage\SortDirection;
  * {@see JobExecution} in an SQL database using doctrine/dbal.
  *
  * @phpstan-import-type RowData from JobExecutionRowNormalizer
+ * @phpstan-import-type OverviewRowData from JobExecutionRowNormalizer
  */
 final class DoctrineDBALJobExecutionStorage implements
     QueryableJobExecutionStorageInterface,
@@ -45,6 +46,11 @@ final class DoctrineDBALJobExecutionStorage implements
         'table' => 'yokai_batch_job_execution',
         'connection' => null,
     ];
+
+    /**
+     * The columns read by {@see DoctrineDBALJobExecutionStorage::overview()}.
+     */
+    private const OVERVIEW_COLUMNS = ['id', 'job_name', 'status', 'start_time', 'end_time', 'launched_at'];
 
     private readonly Connection $connection;
     private readonly string $table;
@@ -149,24 +155,23 @@ final class DoctrineDBALJobExecutionStorage implements
 
     public function query(Query $query): iterable
     {
-        $qb = $this->connection->createQueryBuilder();
-        $qb->select('*')
-            ->from($this->table);
+        [$sql, $queryParameters, $queryTypes] = $this->buildListQuery($query, '*');
 
-        [$queryParameters, $queryTypes] = $this->addWheres($query, $qb);
+        yield from $this->queryList($sql, $queryParameters, $queryTypes);
+    }
 
-        match ($query->sort()) {
-            SortDirection::StartAsc  => $qb->orderBy('start_time', 'asc'),
-            SortDirection::StartDesc => $qb->orderBy('start_time', 'desc'),
-            SortDirection::EndAsc    => $qb->orderBy('end_time', 'asc'),
-            SortDirection::EndDesc   => $qb->orderBy('end_time', 'desc'),
-            default => null,
-        };
+    public function overview(Query $query): iterable
+    {
+        [$sql, $queryParameters, $queryTypes] = $this->buildListQuery($query, ...self::OVERVIEW_COLUMNS);
 
-        $qb->setMaxResults($query->limit());
-        $qb->setFirstResult($query->offset());
+        $statement = $this->connection->executeQuery($sql, $queryParameters, $queryTypes);
 
-        yield from $this->queryList($qb->getSQL(), $queryParameters, $queryTypes);
+        while ($row = $statement->fetchAssociative()) {
+            /** @var OverviewRowData $row */
+            yield $this->getNormalizer()->overviewFromRow($row);
+        }
+
+        $statement->free();
     }
 
     public function count(Query $query): int
@@ -335,6 +340,37 @@ final class DoctrineDBALJobExecutionStorage implements
         );
 
         return $this->normalizer;
+    }
+
+    /**
+     * Build the query selecting the given columns of the executions matching the query, sorted and limited.
+     *
+     * @return array{
+     *     string,
+     *     array<string, mixed>,
+     *     array<string, string|ArrayParameterType>,
+     * }
+     */
+    private function buildListQuery(Query $query, string ...$columns): array
+    {
+        $qb = $this->connection->createQueryBuilder();
+        $qb->select(...$columns)
+            ->from($this->table);
+
+        [$queryParameters, $queryTypes] = $this->addWheres($query, $qb);
+
+        match ($query->sort()) {
+            SortDirection::StartAsc  => $qb->orderBy('start_time', 'asc'),
+            SortDirection::StartDesc => $qb->orderBy('start_time', 'desc'),
+            SortDirection::EndAsc    => $qb->orderBy('end_time', 'asc'),
+            SortDirection::EndDesc   => $qb->orderBy('end_time', 'desc'),
+            default => null,
+        };
+
+        $qb->setMaxResults($query->limit());
+        $qb->setFirstResult($query->offset());
+
+        return [$qb->getSQL(), $queryParameters, $queryTypes];
     }
 
     /**

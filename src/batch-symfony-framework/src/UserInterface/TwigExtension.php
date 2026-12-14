@@ -8,6 +8,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Storage\JobExecutionOverview;
 
 /**
  * Twig utils for user interface.
@@ -40,19 +41,19 @@ final class TwigExtension extends AbstractExtension
             ),
             new TwigFunction(
                 'yokai_batch_grant_view',
-                fn(JobExecution $execution) => $isGranted(
+                fn(JobExecution|JobExecutionOverview $execution) => $isGranted(
                     fn() => $this->security->denyAccessUnlessGrantedView($execution),
                 ),
             ),
             new TwigFunction(
                 'yokai_batch_grant_traces',
-                fn(JobExecution $execution) => $isGranted(
+                fn(JobExecution|JobExecutionOverview $execution) => $isGranted(
                     fn() => $this->security->denyAccessUnlessGrantedTraces($execution),
                 ),
             ),
             new TwigFunction(
                 'yokai_batch_grant_logs',
-                fn(JobExecution $execution) => $isGranted(
+                fn(JobExecution|JobExecutionOverview $execution) => $isGranted(
                     fn() => $this->security->denyAccessUnlessGrantedLogs($execution),
                 ),
             ),

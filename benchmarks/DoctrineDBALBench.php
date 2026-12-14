@@ -146,22 +146,46 @@ final class DoctrineDBALBench
     }
 
     /**
-     * Lists a page of stored job executions, as the user interface does: in an array, for the template.
+     * Lists a page of stored job executions, as the user interface does: overviews in an array, for the template.
      */
     public function benchListJobExecutions(): void
     {
+        $storage = $this->executionStorage();
+
+        $query = (new QueryBuilder())->limit(self::STORED_EXECUTIONS, 0)->getQuery();
+
+        $executions = [];
+        foreach ($storage->overview($query) as $execution) {
+            $executions[] = $execution;
+        }
+        \assert(\count($executions) === self::STORED_EXECUTIONS);
+    }
+
+    /**
+     * Lists the same page of complete job executions, with their warnings and logs, in an array.
+     */
+    public function benchListJobExecutionsInFull(): void
+    {
+        $storage = $this->executionStorage();
+
+        $query = (new QueryBuilder())->limit(self::STORED_EXECUTIONS, 0)->getQuery();
+
+        $executions = [];
+        foreach ($storage->query($query) as $execution) {
+            $executions[] = $execution;
+        }
+        \assert(\count($executions) === self::STORED_EXECUTIONS);
+    }
+
+    private function executionStorage(): DoctrineDBALJobExecutionStorage
+    {
         \gc_enable();
-        $storage = new DoctrineDBALJobExecutionStorage(
+
+        return new DoctrineDBALJobExecutionStorage(
             Doctrine::open(Workspace::path(self::WORKSPACE) . '/executions.sqlite'),
             new InMemoryJobExecutionLoggerFactory(new SystemClock()),
             [],
         );
-
-        $executions = [];
-        foreach ($storage->query((new QueryBuilder())->limit(self::STORED_EXECUTIONS, 0)->getQuery()) as $execution) {
-            $executions[] = $execution;
-        }
-        \assert(\count($executions) === self::STORED_EXECUTIONS);
     }
 
     private function read(DoctrineDBALQueryOffsetReader|DoctrineDBALQueryCursorReader $reader): void

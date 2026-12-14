@@ -53,6 +53,9 @@ use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
+use Yokai\Batch\Storage\JobExecutionOverview;
+use Yokai\Batch\Storage\Query;
+use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Summary;
 use Yokai\Batch\Warning;
 
@@ -379,6 +382,116 @@ final class JobControllerTest extends TestCase
         self::assertBootstrap4MarkupAbsent($show);
     }
 
+    public function testListShowsOverviews(): void
+    {
+        $execution = JobExecution::createRoot(
+            '64edbe399b58e',
+            'export',
+            new NullJobExecutionLogger(),
+            BatchStatus::Failed,
+        );
+        $execution->setStartTime(new \DateTimeImmutable('2021-01-01 10:00'));
+        $execution->setEndTime(new \DateTimeImmutable('2021-01-01 11:00'));
+        $execution->addWarning(new Warning('Skipped suspicious record'));
+        $execution->addFailure(new Failure('RuntimeException', 'Missing record #2', 0));
+        $execution->addChildExecution(JobExecution::createChild($execution, 'download', BatchStatus::Completed));
+        $execution->getLogger()->info('Exported');
+        self::$storage->store($execution);
+
+        // the list must not load complete executions
+        $storage = new class(self::$storage) implements QueryableJobExecutionStorageInterface {
+            public function __construct(private readonly QueryableJobExecutionStorageInterface $decorated)
+            {
+            }
+
+            public function store(JobExecution $execution): void
+            {
+                throw new \LogicException('Not expected to be called.');
+            }
+
+            public function remove(JobExecution $execution): void
+            {
+                throw new \LogicException('Not expected to be called.');
+            }
+
+            public function retrieve(string $jobName, string $executionId): JobExecution
+            {
+                throw new \LogicException('Not expected to be called.');
+            }
+
+            public function list(string $jobName): iterable
+            {
+                throw new \LogicException('Not expected to be called.');
+            }
+
+            public function query(Query $query): iterable
+            {
+                throw new \LogicException('Not expected to be called.');
+            }
+
+            public function overview(Query $query): iterable
+            {
+                return $this->decorated->overview($query);
+            }
+
+            public function count(Query $query): int
+            {
+                return $this->decorated->count($query);
+            }
+
+            public function purge(Query $query): void
+            {
+                throw new \LogicException('Not expected to be called.');
+            }
+        };
+
+        // voters are called with the overview of each execution
+        $authorizationChecker = new class implements AuthorizationCheckerInterface {
+            /**
+             * @var list<array{mixed, mixed}>
+             */
+            public array $calls = [];
+
+            public function isGranted(
+                mixed $attribute,
+                mixed $subject = null,
+                AccessDecision|null $accessDecision = null,
+            ): bool {
+                $this->calls[] = [$attribute, $subject];
+
+                return true;
+            }
+        };
+        $security = new JobSecurity($authorizationChecker, 'JOB_LIST', 'JOB_VIEW', 'JOB_TRACES', 'JOB_LOGS');
+
+        $response = $this->controller(
+            null,
+            $security,
+            new ConfigurableTemplating('@YokaiBatch/bootstrap5', ['base_template' => 'base.html.twig']),
+            $storage,
+        )->list(Request::create('/jobs'));
+
+        self::assertResponseStatusCodeSame($response, Response::HTTP_OK);
+        $page = new Crawler((string)$response->getContent());
+        $rows = $page->filter('.job-list > tbody > tr');
+        self::assertCount(1, $rows);
+        self::assertSame(
+            ['64edbe399b58e', 'job.job_name.export', 'Failed', 'January 1, 2021 10:00', 'January 1, 2021 11:00'],
+            \array_slice($rows->filter('td')->each(fn(Crawler $cell) => \trim($cell->text())), 0, 5),
+        );
+        self::assertCount(1, $rows->filter('a[href="/jobs/export/64edbe399b58e/logs"]'));
+
+        self::assertSame(['JOB_LIST', null], $authorizationChecker->calls[0]);
+        $subjects = [];
+        foreach (\array_slice($authorizationChecker->calls, 1) as [$attribute, $subject]) {
+            self::assertContains($attribute, ['JOB_VIEW', 'JOB_LOGS']);
+            self::assertInstanceOf(JobExecutionOverview::class, $subject);
+            $subjects[] = $subject->getJobName() . '/' . $subject->getId();
+        }
+        self::assertNotEmpty($subjects);
+        self::assertSame(['export/64edbe399b58e'], \array_values(\array_unique($subjects)));
+    }
+
     #[DataProvider('logs')]
     public function testLogs(
         \Closure $fixtures,
@@ -528,6 +641,7 @@ final class JobControllerTest extends TestCase
         FormFactoryInterface|null $formFactory,
         JobSecurity $security,
         TemplatingInterface $templating,
+        QueryableJobExecutionStorageInterface|null $storage = null,
     ): JobController {
         $twig = new Environment(
             $loader = new FilesystemLoader(
@@ -566,7 +680,7 @@ final class JobControllerTest extends TestCase
         ]));
 
         return new JobController(
-            self::$storage,
+            $storage ?? self::$storage,
             $formFactory,
             $security,
             $twig,

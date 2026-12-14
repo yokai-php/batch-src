@@ -670,6 +670,77 @@ The built-in `DoctrineDBALJobExecutionStorage` and `FilesystemJobExecutionStorag
 
 ---
 
+### New method: `QueryableJobExecutionStorageInterface::overview()` (BREAKING for custom implementations)
+
+A new method has been added to `QueryableJobExecutionStorageInterface`:
+
+```php
+/** @return iterable<JobExecutionOverview> */
+public function overview(Query $query): iterable;
+```
+
+It returns the same executions as `query()`, filtered, sorted and paginated the same way,
+but as a `Yokai\Batch\Storage\JobExecutionOverview`: id, job name, status, start, end and launch dates only.
+Parameters, summary, failures, warnings, child executions and logs are not loaded.
+`query()` is unchanged, and still returns complete `JobExecution` objects.
+
+An overview is not a `JobExecution`, so it cannot be stored: call `retrieve()` to get the complete execution.
+
+#### Impact on custom implementations
+
+If you have a class that implements `QueryableJobExecutionStorageInterface`, you must add an `overview()` method.
+The simplest one maps the result of `query()`:
+
+```php
+use Yokai\Batch\Storage\JobExecutionOverview;
+
+public function overview(Query $query): iterable
+{
+    foreach ($this->query($query) as $execution) {
+        yield JobExecutionOverview::fromJobExecution($execution);
+    }
+}
+```
+
+The built-in `DoctrineDBALJobExecutionStorage`, `FilesystemJobExecutionStorage` and `InMemoryJobExecutionStorage`
+already implement this method — no action required if you use one of them.
+
+`FilesystemJobExecutionStorage::query()` now returns a generator instead of an array:
+it reads the files of the requested page one at a time, while you iterate it.
+It can be iterated only once, and it cannot be counted or accessed by index:
+wrap it with `iterator_to_array()` if you need an array (`DoctrineDBALJobExecutionStorage::query()` already returned a generator).
+
+#### Symfony bundle: the list of executions shows overviews, voters decide on overviews
+
+The list of the user interface now calls `overview()` instead of `query()`.
+
+- **Voters**: the subject of the `view`, `traces` and `logs` attributes is now always a `JobExecutionOverview`,
+  no longer a `JobExecution`, in the list as on the page of an execution:
+  the same execution gets the same decision everywhere.
+  A voter that checks `$subject instanceof JobExecution` denies access to every execution:
+  check `$subject instanceof JobExecutionOverview` instead, and only use its getters
+  (`getId()`, `getJobName()`, `getStatus()`, `getStartTime()`, `getEndTime()`, `getLaunchedAt()`).
+  If your voter decides on something else, like the parameters of the execution (`$subject->getParameters()`),
+  retrieve the complete execution in the voter
+  (`$storage->retrieve($subject->getJobName(), $subject->getId())`, one read per listed execution).
+- **Twig functions and `JobSecurity`**: `yokai_batch_grant_view()`, `yokai_batch_grant_traces()`,
+  `yokai_batch_grant_logs()` and the matching `denyAccessUnlessGranted*()` methods accept either a `JobExecution`
+  or a `JobExecutionOverview`, and give the voters a `JobExecutionOverview`.
+- **Templates**: if you override `list.html.twig`, `executions` contains `JobExecutionOverview` objects.
+  `execution.id`, `execution.jobName`, `execution.status`, `execution.startTime`, `execution.endTime`
+  and `execution.launchedAt` still work; anything else (`execution.summary`, `execution.warnings`,
+  `execution.parameters`, …) does not: display it on the page of the execution instead.
+  The `_status.html.twig` and `_job-name.html.twig` partials receive either type.
+
+```diff
+-if (!$subject instanceof JobExecution) {
++if (!$subject instanceof JobExecutionOverview) {
+     return $attribute === 'JOB_LIST';
+ }
+```
+
+---
+
 ### OpenSpout — `HeaderStrategy` and `SheetFilter` interface changes (BREAKING)
 
 The two interfaces have new, intentional public contracts. The previous `@internal` methods have been removed.

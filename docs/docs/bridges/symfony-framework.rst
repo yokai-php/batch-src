@@ -427,6 +427,13 @@ This is especially useful if you need different access control rules per ``JobEx
    Symfony's role voter also votes on such attributes, and with the default ``affirmative`` strategy,
    any user who has the role is granted access, whatever your voter decides.
 
+The subject of the ``list`` attribute is ``null``.
+The subject of the other attributes is a ``JobExecutionOverview``, in the list of executions as on the page of an execution:
+it knows only the id, the job name, the status and the dates, and the same execution gets the same decision everywhere.
+
+If your voter decides on something the overview does not know, like the parameters of the execution,
+retrieve the complete execution from the storage in the voter, at the cost of one read per listed execution.
+
 .. literalinclude:: symfony-framework/ui-voter.php
    :language: php
 
@@ -467,6 +474,11 @@ Examples:
 
 * ``templates/bundles/YokaiBatchBundle/bootstrap5/list.html.twig``
 * ``templates/bundles/YokaiBatchBundle/bootstrap5/show/_parameters.html.twig``
+
+.. note::
+   The list template receives each execution as a ``JobExecutionOverview``:
+   it knows only the id, the job name, the status and the dates.
+   The page of an execution receives the complete ``JobExecution``.
 
 But you can also register job name dedicated templates if you need some specific view for one of your jobs:
 

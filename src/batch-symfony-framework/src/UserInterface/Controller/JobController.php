@@ -20,6 +20,7 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
@@ -41,6 +42,7 @@ final readonly class JobController
 
     /**
      * List/filter {@see JobExecution} and view it in a Twig template.
+     * The list shows {@see JobExecutionOverview}, not to load what the list does not show (warnings, logs, etc.).
      */
     public function list(Request $request): Response
     {
@@ -92,7 +94,7 @@ final readonly class JobController
 
         // transform iterable executions to array
         $executions = [];
-        foreach ($this->jobExecutionStorage->query($query->getQuery()) as $execution) {
+        foreach ($this->jobExecutionStorage->overview($query->getQuery()) as $execution) {
             $executions[] = $execution;
         }
 

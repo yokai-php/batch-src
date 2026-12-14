@@ -37,6 +37,8 @@ The 1.0 guide covers these topics:
 * ``BatchStatus`` is now a backed enum (breaking);
 * ``SortDirection`` is now a backed enum (breaking);
 * new method ``QueryableJobExecutionStorageInterface::purge()`` (breaking for custom implementations);
+* new method ``QueryableJobExecutionStorageInterface::overview()``, used by the list of the user interface
+  (breaking for custom implementations, voters and overridden list templates);
 * OpenSpout: ``HeaderStrategy`` and ``SheetFilter`` interface changes (breaking);
 * stricter checks on invalid values (breaking for invalid usages);
 * dates come from a PSR-20 clock (breaking).
