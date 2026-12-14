@@ -87,5 +87,14 @@ A CSV file has no sheet: the sheet of every ``WriteToSheetItem`` is ignored,
 and all the rows are written one after the other in the same file.
 
 
+What happens to the file when the job fails?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The writer closes the file whatever the outcome of the job, so an XLSX or ODS file is always a valid one.
+When the job does not complete, the file is kept by default, with the rows written so far:
+it may look complete, check the status of the job before using it.
+The ``onFailure`` and ``temporarySuffix`` arguments of the writer change this behavior,
+see :ref:`what happens to the files of a failed job <partial-output>`.
+
 .. seealso::
    | :doc:`What is an item writer? </core-concepts/item-job/item-writer>`

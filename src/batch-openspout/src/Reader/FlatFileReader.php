@@ -59,34 +59,37 @@ final class FlatFileReader implements
 
         $reader->open($path);
 
-        foreach ($this->rows($reader) as $rowIndex => $row) {
-            try {
-                $item = $this->headerStrategy->process($row, $rowIndex === 1);
-            } catch (InvalidRowSizeException $exception) {
-                $this->jobExecution->addWarning(
-                    new Warning(
-                        \sprintf(
-                            'Expecting row %s to have exactly %d columns(s), but got %d.',
-                            $rowIndex,
-                            \count($exception->getHeaders()),
-                            \count($exception->getRow()),
+        try {
+            foreach ($this->rows($reader) as $rowIndex => $row) {
+                try {
+                    $item = $this->headerStrategy->process($row, $rowIndex === 1);
+                } catch (InvalidRowSizeException $exception) {
+                    $this->jobExecution->addWarning(
+                        new Warning(
+                            \sprintf(
+                                'Expecting row %s to have exactly %d columns(s), but got %d.',
+                                $rowIndex,
+                                \count($exception->getHeaders()),
+                                \count($exception->getRow()),
+                            ),
+                            [],
+                            ['headers' => $exception->getHeaders(), 'row' => $exception->getRow()],
                         ),
-                        [],
-                        ['headers' => $exception->getHeaders(), 'row' => $exception->getRow()],
-                    ),
-                );
+                    );
 
-                continue;
+                    continue;
+                }
+
+                if ($item === null) {
+                    continue;
+                }
+
+                yield $item;
             }
-
-            if ($item === null) {
-                continue;
-            }
-
-            yield $item;
+        } finally {
+            // Also runs when the generator is destroyed before its end, for instance when the job fails.
+            $reader->close();
         }
-
-        $reader->close();
     }
 
     /**

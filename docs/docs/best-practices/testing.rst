@@ -76,7 +76,7 @@ register a ``BufferingJobLauncher`` as a service in the ``test`` environment, an
 How do I check how my components are used by a job?
 ------------------------------------------------------------
 
-An item job gives some context to the components it runs, and calls ``initialize()`` and ``flush()`` on them.
+An item job gives some context to the components it runs, and calls ``initialize()`` and ``terminate()`` on them.
 You must take care of this yourself when your component decorates another one,
 see :ref:`how to write a component that decorates another one <lifecycle-interfaces>`.
 
@@ -98,17 +98,21 @@ which provides the assertions:
    It received none of them.
 
 ``assertWasUsed()``
-   The component was initialized, flushed, and used.
+   The component was initialized, terminated, and used.
    Used means that ``read()``, ``process()`` or ``write()`` was called, depending on the class.
 
 ``assertWasNotUsed()``
-   The component was not used, and by default not initialized and not flushed.
-   Give ``true`` as the ``$initialized`` or ``$flushed`` argument if it must have been initialized or flushed.
+   The component was not used, and by default not initialized and not terminated.
+   Give ``true`` as the ``$initialized`` or ``$terminated`` argument if it must have been initialized or terminated.
+
+``assertWasTerminatedWith()``
+   The component was terminated exactly once, with the given ``BatchStatus``.
+   Use it to check what a component does when the job fails.
 
 .. literalinclude:: testing/lifecycle-test.php
    :language: php
 
-The test above fails if ``LimitReader`` forgets to propagate the job execution context, or the call to ``flush()``,
+The test above fails if ``LimitReader`` forgets to propagate the job execution context, or the call to ``terminate()``,
 to the reader it decorates.
 
 .. note::

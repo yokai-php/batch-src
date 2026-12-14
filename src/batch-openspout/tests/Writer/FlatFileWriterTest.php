@@ -9,15 +9,18 @@ use OpenSpout\Common\Entity\Style\CellAlignment;
 use OpenSpout\Common\Entity\Style\Color;
 use OpenSpout\Common\Exception\UnsupportedTypeException;
 use OpenSpout\Writer\CSV\Options as CSVOptions;
+use OpenSpout\Writer\Exception\InvalidSheetNameException;
 use OpenSpout\Writer\ODS\Options as ODSOptions;
 use OpenSpout\Writer\XLSX\Options as XLSXOptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
 use Yokai\Batch\Bridge\OpenSpout\Writer\WriteToSheetItem;
 use Yokai\Batch\Exception\BadMethodCallException;
 use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Exception\UnexpectedValueException;
+use Yokai\Batch\Job\Item\Writer\Filesystem\PartialOutput;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -44,7 +47,7 @@ final class FlatFileWriterTest extends TestCase
 
         $writer->initialize();
         $writer->write($itemsToWrite);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
 
         self::assertFileContents($file, $expectedContent);
     }
@@ -215,13 +218,13 @@ CSV;
     }
 
     #[DataProvider('types')]
-    public function testShouldInitializeBeforeFlush(string $type): void
+    public function testShouldInitializeBeforeTerminate(string $type): void
     {
         $this->expectException(BadMethodCallException::class);
 
-        $file = self::WRITE_DIR . '/should-initialize-before-flush.' . $type;
+        $file = self::WRITE_DIR . '/should-initialize-before-terminate.' . $type;
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($file));
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
     }
 
     public static function types(): \Generator
@@ -247,7 +250,7 @@ CSV;
             WriteToSheetItem::row('English', Row::fromValues(['Jack', 'Doe'])),
             WriteToSheetItem::row('Français', Row::fromValues(['Jacques', 'Ouzi'])),
         ]);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
 
         if ($type === 'csv') {
             self::assertFileContents($file, <<<CSV
@@ -300,6 +303,230 @@ CSV;
         // with XLSX file, XLSXOptions is expected
         yield ['xlsx', new CSVOptions()];
         yield ['xlsx', new ODSOptions()];
+    }
+
+    #[DataProvider('typesAndUnsuccessfulStatuses')]
+    public function testCloseAndKeepFileWhenJobDoesNotComplete(string $type, BatchStatus $status): void
+    {
+        $file = self::WRITE_DIR . '/keep-' . $status->name . '.' . $type;
+        $streams = \count(\get_resources('stream'));
+
+        $writer = self::writer($file);
+        $writer->write([['John', 'Doe'], ['Jane', 'Doe']]);
+        $writer->terminate($status);
+
+        self::assertCount($streams, \get_resources('stream'), 'Every file was closed');
+        self::assertFileContents($file, <<<CSV
+        firstName,lastName
+        John,Doe
+        Jane,Doe
+        CSV);
+    }
+
+    #[DataProvider('typesAndUnsuccessfulStatuses')]
+    public function testDeleteFileWhenJobDoesNotComplete(string $type, BatchStatus $status): void
+    {
+        $file = self::WRITE_DIR . '/delete-' . $status->name . '.' . $type;
+        $streams = \count(\get_resources('stream'));
+
+        $writer = self::writer($file, PartialOutput::Delete);
+        $writer->write([['John', 'Doe']]);
+        self::assertFileExists($file);
+        $writer->terminate($status);
+
+        self::assertCount($streams, \get_resources('stream'), 'Every file was closed');
+        self::assertFileDoesNotExist($file);
+    }
+
+    #[DataProvider('types')]
+    public function testDeleteFileOnlyWhenJobDoesNotComplete(string $type): void
+    {
+        $file = self::WRITE_DIR . '/delete-completed.' . $type;
+
+        $writer = self::writer($file, PartialOutput::Delete);
+        $writer->write([['John', 'Doe']]);
+        $writer->terminate(BatchStatus::Completed);
+
+        self::assertFileContents($file, 'John,Doe');
+    }
+
+    #[DataProvider('types')]
+    public function testRenameTemporaryFileWhenJobCompletes(string $type): void
+    {
+        $file = self::WRITE_DIR . '/temporary-completed.' . $type;
+
+        $writer = self::writer($file, PartialOutput::Keep, '.partial');
+        $writer->write([['John', 'Doe']]);
+        self::assertFileExists($file . '.partial');
+        self::assertFileDoesNotExist($file);
+        $writer->terminate(BatchStatus::Completed);
+
+        self::assertFileDoesNotExist($file . '.partial');
+        self::assertFileContents($file, <<<CSV
+        firstName,lastName
+        John,Doe
+        CSV);
+    }
+
+    #[DataProvider('typesAndUnsuccessfulStatuses')]
+    public function testKeepTemporaryFileWhenJobDoesNotComplete(string $type, BatchStatus $status): void
+    {
+        $file = self::WRITE_DIR . '/temporary-keep-' . $status->name . '.' . $type;
+
+        $writer = self::writer($file, PartialOutput::Keep, '.partial');
+        $writer->write([['John', 'Doe']]);
+        $writer->terminate($status);
+
+        self::assertFileDoesNotExist($file);
+        self::assertFileExists($file . '.partial');
+        // the temporary file is complete as well, under its temporary name
+        \rename($file . '.partial', $file);
+        self::assertFileContents($file, 'John,Doe');
+    }
+
+    #[DataProvider('typesAndUnsuccessfulStatuses')]
+    public function testDeleteTemporaryFileWhenJobDoesNotComplete(string $type, BatchStatus $status): void
+    {
+        $file = self::WRITE_DIR . '/temporary-delete-' . $status->name . '.' . $type;
+
+        $writer = self::writer($file, PartialOutput::Delete, '.partial');
+        $writer->write([['John', 'Doe']]);
+        $writer->terminate($status);
+
+        self::assertFileDoesNotExist($file);
+        self::assertFileDoesNotExist($file . '.partial');
+    }
+
+    public function testCannotRenameTemporaryFile(): void
+    {
+        $file = self::WRITE_DIR . '/temporary-cannot-rename.csv';
+        \mkdir($file, 0777, true);
+
+        $writer = self::writer($file, PartialOutput::Keep, '.partial');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(\sprintf('Cannot rename %s.partial to %s.', $file, $file));
+        $writer->terminate(BatchStatus::Completed);
+    }
+
+    public function testDeleteTemporaryFileWhenRenameFails(): void
+    {
+        $file = self::WRITE_DIR . '/temporary-cannot-rename-delete.csv';
+        \mkdir($file, 0777, true);
+
+        $writer = self::writer($file, PartialOutput::Delete, '.partial');
+
+        try {
+            $writer->terminate(BatchStatus::Completed);
+            self::fail('The file should not have been renamed');
+        } catch (RuntimeException $error) {
+            self::assertSame(\sprintf('Cannot rename %s.partial to %s.', $file, $file), $error->getMessage());
+        }
+
+        self::assertFileDoesNotExist($file . '.partial');
+    }
+
+    #[DataProvider('partialOutputs')]
+    public function testReleaseFileWhenInitializationFails(string $type, PartialOutput $onFailure): void
+    {
+        $file = self::WRITE_DIR . '/invalid-sheet-name-' . $onFailure->name . '.' . $type;
+        $streams = \count(\get_resources('stream'));
+
+        $writer = new FlatFileWriter(
+            filePath: new StaticValueParameterAccessor($file),
+            defaultSheet: 'invalid/name',
+            onFailure: $onFailure,
+        );
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
+
+        try {
+            $writer->initialize();
+            self::fail('The writer should have failed');
+        } catch (InvalidSheetNameException) {
+        }
+
+        self::assertCount($streams, \get_resources('stream'), 'Every file was closed');
+        if ($onFailure === PartialOutput::Keep) {
+            self::assertFileExists($file);
+        } else {
+            self::assertFileDoesNotExist($file);
+        }
+    }
+
+    public static function partialOutputs(): \Generator
+    {
+        foreach (['ods', 'xlsx'] as $type) {
+            yield [$type, PartialOutput::Keep];
+            yield [$type, PartialOutput::Delete];
+        }
+    }
+
+    public function testCannotDeleteFile(): void
+    {
+        $dir = self::WRITE_DIR . '/cannot-delete';
+        $file = $dir . '/file.csv';
+
+        $writer = self::writer($file, PartialOutput::Delete);
+        \chmod($dir, 0555);
+
+        try {
+            $writer->terminate(BatchStatus::Failed);
+            self::fail('The file should not have been deleted');
+        } catch (RuntimeException $error) {
+            self::assertSame(\sprintf('Cannot delete %s.', $file), $error->getMessage());
+        } finally {
+            \chmod($dir, 0777);
+        }
+
+        self::assertFileExists($file);
+    }
+
+    public function testDeletedFileIsNotAnError(): void
+    {
+        $file = self::WRITE_DIR . '/already-deleted.csv';
+
+        $writer = self::writer($file, PartialOutput::Delete);
+        \unlink($file);
+        $writer->terminate(BatchStatus::Failed);
+
+        self::assertFileDoesNotExist($file);
+    }
+
+    #[DataProvider('typesAndUnsuccessfulStatuses')]
+    public function testTerminateWithoutInitializeWhenJobDoesNotComplete(string $type, BatchStatus $status): void
+    {
+        $file = self::WRITE_DIR . '/never-initialized.' . $type;
+        $writer = new FlatFileWriter(new StaticValueParameterAccessor($file));
+        $writer->terminate($status);
+
+        self::assertFileDoesNotExist($file);
+    }
+
+    public static function typesAndUnsuccessfulStatuses(): \Generator
+    {
+        foreach (self::types() as [$type]) {
+            yield [$type, BatchStatus::Failed];
+            yield [$type, BatchStatus::Stopped];
+        }
+    }
+
+    private static function writer(
+        string $file,
+        PartialOutput $onFailure = PartialOutput::Keep,
+        string|null $temporarySuffix = null,
+    ): FlatFileWriter {
+        $writer = new FlatFileWriter(
+            new StaticValueParameterAccessor($file),
+            null,
+            null,
+            ['firstName', 'lastName'],
+            $onFailure,
+            $temporarySuffix,
+        );
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
+        $writer->initialize();
+
+        return $writer;
     }
 
     private static function assertFileContents(string $filePath, string $inlineData): void

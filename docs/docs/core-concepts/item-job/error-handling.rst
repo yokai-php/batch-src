@@ -108,13 +108,15 @@ Then throw a ``SkipItemException`` yourself, with your cause as the second argum
 What happens with any other exception?
 ------------------------------------------------------------
 
-The item job does not catch it, and stops right there.
+The item job stops right there: it terminates its components, and lets the exception go up.
 This is true for exceptions thrown by the item reader, the item processor and the item writer.
 In that case:
 
 * items already written by previous batches stay written, and the ones waiting for the next batch are not;
-* the ``flush()`` method of the
-  :ref:`FlushableInterface <lifecycle-interfaces>` components is not called;
+* the ``terminate()`` method of the
+  :ref:`TerminableInterface <lifecycle-interfaces>` components is called with the ``Failed`` status,
+  so they can release their resources (the files of the built-in file writers are closed and
+  :ref:`kept by default <partial-output>`);
 * the
   `JobExecutor <https://github.com/yokai-php/batch/blob/1.x/src/Job/JobExecutor.php>`__
   catches the exception, and adds a
@@ -129,6 +131,8 @@ Before choosing the status, the ``JobExecutor`` dispatches an
 `ExceptionEvent <https://github.com/yokai-php/batch/blob/1.x/src/Event/ExceptionEvent.php>`__
 to the event dispatcher you gave it (if any).
 The status is ``Failed`` unless a listener calls ``setStatus()`` on the event.
+The components of the item job were already terminated at that point: they received ``Failed``,
+whatever status the listener chooses.
 The failure is added to the job execution in all cases.
 The other events of a job execution are listed in :doc:`/core-concepts/events`.
 

@@ -28,7 +28,7 @@ class LimitReader extends AbstractElementDecorator implements ItemReaderInterfac
     protected function getDecoratedElements(): iterable
     {
         // Everything returned here receives the job execution context,
-        // and is initialized and flushed along with this reader.
+        // and is initialized and terminated along with this reader.
         return [$this->reader];
     }
 }

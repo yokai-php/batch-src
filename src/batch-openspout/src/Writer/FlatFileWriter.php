@@ -14,12 +14,15 @@ use OpenSpout\Writer\ODS\Writer as ODSWriter;
 use OpenSpout\Writer\WriterInterface;
 use OpenSpout\Writer\XLSX\Options as XLSXOptions;
 use OpenSpout\Writer\XLSX\Writer as XLSXWriter;
+use Throwable;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\BadMethodCallException;
 use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Exception\UnexpectedValueException;
-use Yokai\Batch\Job\Item\FlushableInterface;
 use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
+use Yokai\Batch\Job\Item\TerminableInterface;
+use Yokai\Batch\Job\Item\Writer\Filesystem\PartialOutput;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
 use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
@@ -27,17 +30,21 @@ use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
 /**
  * This {@see ItemWriterInterface} will write to CSV/ODS/XLSX file
  * and each item will written its own line.
+ *
+ * The file is closed whatever the outcome of the job.
+ * When the job does not complete, the file is kept by default, with the items written so far.
  */
 final class FlatFileWriter implements
     ItemWriterInterface,
     JobExecutionAwareInterface,
     InitializableInterface,
-    FlushableInterface
+    TerminableInterface
 {
     use JobExecutionAwareTrait;
 
     private WriterInterface|null $writer = null;
     private bool $headersAdded = false;
+    private string $path;
 
     public function __construct(
         private JobParameterAccessorInterface $filePath,
@@ -47,6 +54,15 @@ final class FlatFileWriter implements
          * @var list<string>|null
          */
         private array|null $headers = null,
+        /**
+         * What to do with the file when the job does not complete.
+         */
+        private PartialOutput $onFailure = PartialOutput::Keep,
+        /**
+         * When not null, the file is written with this suffix (for instance ".partial"),
+         * and renamed to its path only when the job completes.
+         */
+        private string|null $temporarySuffix = null,
     ) {
     }
 
@@ -60,20 +76,29 @@ final class FlatFileWriter implements
         }
 
         $extension = \strtolower(\pathinfo($path, PATHINFO_EXTENSION));
-        $this->writer = match ($extension) {
+        $writer = match ($extension) {
             'csv' => new CSVWriter($this->options),
             'xlsx' => new XLSXWriter($this->options),
             'ods' => new ODSWriter($this->options),
             default => throw new UnsupportedTypeException('No writers supporting the given type: ' . $extension),
         };
-        $this->writer->openToFile($path);
+        $writer->openToFile($path . $this->temporarySuffix);
+        $this->writer = $writer;
+        $this->path = $path;
 
-        if ($this->writer instanceof AbstractWriterMultiSheets) {
-            if ($this->defaultSheet !== null) {
-                $this->writer->getCurrentSheet()->setName($this->defaultSheet);
-            } else {
-                $this->defaultSheet = $this->writer->getCurrentSheet()->getName();
+        try {
+            if ($writer instanceof AbstractWriterMultiSheets) {
+                if ($this->defaultSheet !== null) {
+                    $writer->getCurrentSheet()->setName($this->defaultSheet);
+                } else {
+                    $this->defaultSheet = $writer->getCurrentSheet()->getName();
+                }
             }
+        } catch (Throwable $exception) {
+            // The item job does not terminate a component that failed to initialize: release the file now.
+            $this->terminate(BatchStatus::Failed);
+
+            throw $exception;
         }
     }
 
@@ -109,15 +134,38 @@ final class FlatFileWriter implements
         }
     }
 
-    public function flush(): void
+    public function terminate(BatchStatus $status): void
     {
-        if ($this->writer === null) {
-            throw BadMethodCallException::itemComponentNotInitialized($this);
+        $writer = $this->writer;
+        if ($writer === null) {
+            if ($status->isSuccessful()) {
+                throw BadMethodCallException::itemComponentNotInitialized($this);
+            }
+
+            return;
         }
 
-        $this->writer->close();
         $this->writer = null;
         $this->headersAdded = false;
+        $writer->close();
+
+        $writtenPath = $this->path . $this->temporarySuffix;
+        if ($status->isSuccessful()) {
+            if ($writtenPath !== $this->path && !@\rename($writtenPath, $this->path)) {
+                // the job will fail because of this error
+                if ($this->onFailure === PartialOutput::Delete) {
+                    @\unlink($writtenPath);
+                }
+
+                throw new RuntimeException(\sprintf('Cannot rename %s to %s.', $writtenPath, $this->path));
+            }
+
+            return;
+        }
+
+        if ($this->onFailure === PartialOutput::Delete && !@\unlink($writtenPath) && \file_exists($writtenPath)) {
+            throw new RuntimeException(\sprintf('Cannot delete %s.', $writtenPath));
+        }
     }
 
     /**

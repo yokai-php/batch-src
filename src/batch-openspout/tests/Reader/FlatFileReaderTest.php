@@ -44,6 +44,32 @@ final class FlatFileReaderTest extends TestCase
         self::assertSame($expected, \iterator_to_array($got));
     }
 
+    #[DataProvider('files')]
+    public function testCloseFileWhenReadingStopsBeforeTheEnd(string $file): void
+    {
+        $streams = \count(\get_resources('stream'));
+        $reader = new FlatFileReader(new StaticValueParameterAccessor($file));
+        $reader->setJobExecution(JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger()));
+
+        /** @var \Generator $items */
+        $items = $reader->read();
+        self::assertSame(['firstName', 'lastName'], $items->current());
+
+        // Non-regression: what happens when the job fails, the item job forgets the reader generator.
+        // PHP would close the file of a destroyed generator anyway, the reader also does it in a finally block.
+        unset($items);
+        // OpenSpout keeps the stream of the ODS/XLSX sheet being read in a reference cycle, even once closed
+        \gc_collect_cycles();
+        self::assertCount($streams, \get_resources('stream'));
+    }
+
+    public static function files(): Generator
+    {
+        yield 'csv' => [__DIR__ . '/fixtures/sample.csv'];
+        yield 'ods' => [__DIR__ . '/fixtures/sample.ods'];
+        yield 'xlsx' => [__DIR__ . '/fixtures/sample.xlsx'];
+    }
+
     public static function sets(): Generator
     {
         $csv = __DIR__ . '/fixtures/sample.csv';

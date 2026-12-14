@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\AbstractElementDecorator;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemReaderInterface;
@@ -62,7 +63,9 @@ class LimitReaderTest extends TestCase
 
         // It received the job execution, the job parameters and the summary.
         $decorated->assertWasConfigured();
-        // It was initialized, read and flushed.
+        // It was initialized, read and terminated.
         $decorated->assertWasUsed();
+        // It was told that the job completed.
+        $decorated->assertWasTerminatedWith(BatchStatus::Completed);
     }
 }

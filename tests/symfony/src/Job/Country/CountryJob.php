@@ -7,16 +7,18 @@ namespace Yokai\Batch\Sources\Tests\Symfony\App\Job\Country;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
 use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\AbstractDecoratedJob;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
-use Yokai\Batch\Job\Item\FlushableInterface;
+use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
 use Yokai\Batch\Job\Item\Reader\AddMetadataReader;
 use Yokai\Batch\Job\Item\Reader\SequenceReader;
+use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\Item\Writer\ChainWriter;
 use Yokai\Batch\Job\Item\Writer\Filesystem\JsonLinesWriter;
 use Yokai\Batch\Job\Item\Writer\SummaryWriter;
@@ -50,7 +52,8 @@ final class CountryJob extends AbstractDecoratedJob implements
     JobExecutionAwareInterface,
     ItemProcessorInterface,
     ItemWriterInterface,
-    FlushableInterface
+    InitializableInterface,
+    TerminableInterface
 {
     use JobExecutionAwareTrait;
     use ElementConfiguratorTrait;
@@ -59,7 +62,7 @@ final class CountryJob extends AbstractDecoratedJob implements
 
     private ItemWriterInterface $writer;
     private array $countries = [];
-    private bool $flushed = false;
+    private bool $terminated = false;
 
     public function __construct(
         JobExecutionStorageInterface $executionStorage,
@@ -113,17 +116,35 @@ final class CountryJob extends AbstractDecoratedJob implements
         }
     }
 
-    public function flush(): void
+    public function initialize(): void
     {
-        if ($this->flushed) {
+        $this->countries = [];
+        $this->terminated = false;
+    }
+
+    public function terminate(BatchStatus $status): void
+    {
+        // This job is both the processor and the writer of the item job: it is terminated twice.
+        if ($this->terminated) {
+            return;
+        }
+        $this->terminated = true;
+
+        // The files are only opened once every country was read: nothing to release otherwise.
+        if (!$status->isSuccessful()) {
             return;
         }
 
         $this->configureElementJobContext($this->writer, $this->jobExecution);
         $this->initializeElement($this->writer);
-        $this->writer->write($this->countries);
-        $this->flushElement($this->writer);
 
-        $this->flushed = true;
+        try {
+            $this->writer->write($this->countries);
+        } catch (\Throwable $exception) {
+            $this->terminateElement($this->writer, BatchStatus::Failed);
+
+            throw $exception;
+        }
+        $this->terminateElement($this->writer, $status);
     }
 }
