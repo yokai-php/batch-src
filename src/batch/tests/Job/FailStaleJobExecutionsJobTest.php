@@ -255,6 +255,11 @@ final class FailStaleJobExecutionsJobTest extends TestCase
                 return $this->storage->query($query);
             }
 
+            public function overview(Query $query): iterable
+            {
+                return $this->storage->overview($query);
+            }
+
             public function count(Query $query): int
             {
                 return $this->storage->count($query);
@@ -323,6 +328,11 @@ final class FailStaleJobExecutionsJobTest extends TestCase
             public function query(Query $query): iterable
             {
                 return $this->storage->query($query);
+            }
+
+            public function overview(Query $query): iterable
+            {
+                return $this->storage->overview($query);
             }
 
             public function count(Query $query): int
