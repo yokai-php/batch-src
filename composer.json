@@ -51,7 +51,8 @@
     "symfony/yaml": "^7.4|^8.0",
     "symplify/easy-coding-standard": "^13.0",
     "symfony/http-client": "^7.4|^8.0",
-    "symfony/scheduler": "^7.4|^8.0"
+    "symfony/scheduler": "^7.4|^8.0",
+    "phpbench/phpbench": "^1.4.3"
   },
   "replace": {
     "yokai/batch": "self.version",
@@ -87,6 +88,7 @@
   },
   "autoload-dev": {
     "psr-4": {
+      "Yokai\\Batch\\Sources\\Benchmarks\\": "benchmarks/",
       "Yokai\\Batch\\Sources\\Tests\\Convention\\": "tests/convention/",
       "Yokai\\Batch\\Sources\\Tests\\Integration\\": "tests/integration/",
       "Yokai\\Batch\\Sources\\Tests\\Symfony\\App\\": "tests/symfony/src/",
