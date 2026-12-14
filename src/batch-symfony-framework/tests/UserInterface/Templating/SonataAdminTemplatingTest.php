@@ -16,7 +16,7 @@ final class SonataAdminTemplatingTest extends TestCase
     {
         $twig = new Environment(
             new ArrayLoader([
-                '@YokaiBatch/sonata/main.html.twig' => '{{ _context|json_encode|raw }}',
+                '@YokaiBatch/sonata4/main.html.twig' => '{{ _context|json_encode|raw }}',
             ]),
         );
         $templating = new SonataAdminTemplating(
@@ -24,6 +24,7 @@ final class SonataAdminTemplatingTest extends TestCase
                 'layout' => '@SonataAdmin/layout.html.twig',
                 'filter' => '@SonataAdmin/filter.html.twig',
             ]),
+            '@YokaiBatch/sonata4/',
         );
 
         self::assertSame(

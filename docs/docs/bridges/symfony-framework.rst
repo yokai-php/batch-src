@@ -250,10 +250,10 @@ User interface to visualize ``JobExecution``
 
 The package is shipped with a few routes that will allow you and your users, to watch for ``JobExecution``.
 
-.. image:: /_static/images/symfony/ui/bootstrap4-list.png
-.. image:: /_static/images/symfony/ui/bootstrap4-details.png
-.. image:: /_static/images/symfony/ui/bootstrap4-children.png
-.. image:: /_static/images/symfony/ui/bootstrap4-warnings.png
+.. image:: /_static/images/symfony/ui/bootstrap5-list.png
+.. image:: /_static/images/symfony/ui/bootstrap5-details.png
+.. image:: /_static/images/symfony/ui/bootstrap5-children.png
+.. image:: /_static/images/symfony/ui/bootstrap5-warnings.png
 
 Installation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -292,8 +292,24 @@ and variables passed.
 
 By default
 
-* the templating will find templates like ``@YokaiBatch/bootstrap4/*.html.twig``
+* the templating will find templates like ``@YokaiBatch/bootstrap5/*.html.twig``
 * the template base view will be ``base.html.twig``
+
+The bundle ships no assets: the ``bootstrap5`` templates extend your base view,
+which must load `Bootstrap <https://getbootstrap.com/>`__ 5.2 or later,
+both its CSS and its ``bootstrap.bundle.js`` script (the job execution page uses its tabs).
+The templates use no icon font: every button has a label.
+The filter form is rendered with Symfony's ``bootstrap_5_layout.html.twig`` form theme,
+whatever the ``twig.form_themes`` of your application.
+
+The ``bootstrap5`` shortcut configures these defaults explicitly:
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      ui:
+        templating: bootstrap5
 
 You can configure a prefix for all templates:
 
@@ -317,10 +333,12 @@ You can also configure the name of the base template for the root views of that 
     yokai_batch:
       ui:
         templating:
+          prefix: '@YokaiBatch/bootstrap5'
           base_template: 'layout.html.twig'
 
 .. note::
    With this configuration, the template base view will be ``layout.html.twig``.
+   The ``prefix`` is required next to ``base_template``.
 
 If these are not enough, or if you need to add more variables to context, you can configure a service:
 
@@ -419,12 +437,12 @@ If you are on a
 `SonataAdmin <https://symfony.com/bundles/SonataAdminBundle/current/index.html>`__
 project.
 The bundle got you covered with dedicated templating services
-and templates.
+and templates, for SonataAdminBundle 4.
 
-.. image:: /_static/images/symfony/ui/sonata-list.png
-.. image:: /_static/images/symfony/ui/sonata-details.png
-.. image:: /_static/images/symfony/ui/sonata-children.png
-.. image:: /_static/images/symfony/ui/sonata-warnings.png
+.. image:: /_static/images/symfony/ui/sonata4-list.png
+.. image:: /_static/images/symfony/ui/sonata4-details.png
+.. image:: /_static/images/symfony/ui/sonata4-children.png
+.. image:: /_static/images/symfony/ui/sonata4-warnings.png
 
 .. code-block:: shell
 
@@ -435,10 +453,10 @@ and templates.
     # config/packages/yokai_batch.yaml
     yokai_batch:
       ui:
-        templating: sonata
+        templating: sonata4
 
 .. note::
-   With this configuration, we will look for templates like ``@YokaiBatch/sonata/*.html.twig``.
+   With this configuration, we will look for templates like ``@YokaiBatch/sonata4/*.html.twig``.
 
 Customizing templates
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -447,18 +465,18 @@ You can override templates like
 `described in Symfony’s documentation <https://symfony.com/doc/current/bundles/override.html>`__.
 Examples:
 
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/list.html.twig``
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/_parameters.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/list.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/_parameters.html.twig``
 
 But you can also register job name dedicated templates if you need some specific view for one of your jobs:
 
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/{job name}/_children-executions.html.twig``
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/{job name}/_failures.html.twig``
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/{job name}/_general.html.twig``
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/{job name}/_information.html.twig``
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/{job name}/_parameters.html.twig``
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/{job name}/_summary.html.twig``
-* ``templates/bundles/YokaiBatchBundle/bootstrap4/show/{job name}/_warnings.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/{job name}/_children-executions.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/{job name}/_failures.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/{job name}/_general.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/{job name}/_information.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/{job name}/_parameters.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/{job name}/_summary.html.twig``
+* ``templates/bundles/YokaiBatchBundle/bootstrap5/show/{job name}/_warnings.html.twig``
 
 
 Logger service that log in ``JobExecution``
