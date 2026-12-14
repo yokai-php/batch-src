@@ -54,6 +54,7 @@ final class RoutingWriter implements
             if (!isset($this->writers[$writerId])) {
                 $this->configureElementJobContext($writer, $this->jobExecution);
                 $this->initializeElement($writer);
+                // Registered once initialized: a writer that fails to initialize must not be terminated.
                 $this->writers[$writerId] = $writer;
             }
 

@@ -52,6 +52,7 @@ final class RoutingProcessor implements
         if (!isset($this->processors[$processorId])) {
             $this->configureElementJobContext($processor, $this->jobExecution);
             $this->initializeElement($processor);
+            // Registered once initialized: a processor that fails to initialize must not be terminated.
             $this->processors[$processorId] = $processor;
         }
 
