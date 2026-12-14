@@ -35,6 +35,8 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryBuilder;
@@ -186,6 +188,8 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertNull($retrievedExtract->getEndTime());
         self::assertCount(1, $retrievedExtract->getWarnings());
         self::assertSame('Test warning', $retrievedExtract->getWarnings()[0]->getMessage());
+        self::assertSame(1, $retrievedExtract->countWarnings());
+        self::assertSame(1, $retrievedExport->countAllWarnings());
         self::assertCount(0, $retrievedExtract->getFailures());
         $retrievedUpload = $retrievedExport->getChildExecution('upload');
         self::assertNotNull($retrievedUpload);
@@ -194,6 +198,29 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertCount(0, $retrievedUpload->getWarnings());
         self::assertCount(1, $retrievedUpload->getFailures());
         self::assertSame('Test failure', $retrievedUpload->getFailures()[0]->getMessage());
+    }
+
+    public function testStoreWarningsThatWereOnlyCounted(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        $export = JobExecution::createRoot(
+            '123',
+            'export',
+            new NullJobExecutionLogger(),
+            warningPolicy: new TieredWarningPolicy([1 => Detail::Full], []),
+        );
+        $export->addChildExecution($extract = JobExecution::createChild($export, 'extract'));
+        $extract->addWarning(new Warning('Kept', [], ['itemIndex' => 'SKU-001', 'row' => ['a', 'b']]));
+        $extract->addWarning(new Warning('Counted'));
+        $storage->store($export);
+
+        $retrievedExtract = $storage->retrieve('export', '123')->getChildExecution('extract');
+        self::assertNotNull($retrievedExtract);
+        self::assertSame(2, $retrievedExtract->countWarnings());
+        self::assertEquals($extract->getWarnings(), $retrievedExtract->getWarnings());
+        self::assertSame('SKU-001', $retrievedExtract->getWarnings()[0]->getItemIndex());
     }
 
     public function testStoreDatesOfAClockInAnotherTimezone(): void

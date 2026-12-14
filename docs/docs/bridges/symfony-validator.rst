@@ -21,8 +21,10 @@ When the item job reports it:
 
 * the ``invalid`` counter of the summary is incremented, in addition to the ``skipped`` one;
 * a warning ``Violations were detected by validator.`` is added to the job execution.
-  Its context contains ``itemIndex``, ``item``, and ``violations``: one line per violation,
-  with the property path, the message and the invalid value.
+  Its context contains ``itemIndex``, ``item`` (a scalar representation of the item), and ``violations``:
+  one line per violation, with the property path, the message and the invalid value.
+  With the default :doc:`warning policy </core-concepts/warning-policy>`, the context is reduced:
+  ``violations`` is a JSON string of these lines, truncated to 1,024 bytes.
 
 .. seealso::
    | :doc:`What is an item processor? </core-concepts/item-job/item-processor>`

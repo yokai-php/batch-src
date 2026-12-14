@@ -62,6 +62,7 @@
 {% block tabs %}
     {% set failures = execution.failures %}
     {% set warnings = execution.warnings %}
+    {% set warningsCount = execution.countWarnings %}
     {% set jobName = execution.jobName %}
     {% set children = execution.childExecutions %}
 
@@ -79,7 +80,7 @@
                     </a>
                 </li>
             {% endif %}
-            {% if warnings|length > 0 %}
+            {% if warningsCount > 0 %}
                 <li class="nav-item">
                     <a class="nav-link" id="warnings-tab" data-bs-toggle="tab" href="#warnings" role="tab" aria-controls="warnings" aria-selected="false">
                         {{ 'job.tab.warnings'|trans }}
@@ -109,7 +110,7 @@
                     ] %}
                 </div>
             {% endif %}
-            {% if warnings|length > 0 %}
+            {% if warningsCount > 0 %}
                 <div class="tab-pane fade" id="warnings" role="tabpanel" aria-labelledby="warnings-tab">
                     {% include [
                         '@YokaiBatch/bootstrap5/show/'~jobName~'/_warnings.html.twig',

@@ -41,7 +41,8 @@ The 1.0 guide covers these topics:
   (breaking for custom implementations, voters and overridden list templates);
 * OpenSpout: ``HeaderStrategy`` and ``SheetFilter`` interface changes (breaking);
 * stricter checks on invalid values (breaking for invalid usages);
-* dates come from a PSR-20 clock (breaking).
+* dates come from a PSR-20 clock (breaking);
+* warnings no longer keep the item, and the memory they use is bounded (breaking).
 
 Where is the 0.x documentation?
 ------------------------------------------------------------

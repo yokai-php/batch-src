@@ -1057,3 +1057,82 @@ What changes in built-in components:
   the index is lower than the row number. When several sheets are read, an index is found once per sheet.
   `iterator_to_array($reader->read())` loses items: use `iterator_to_array($reader->read(), false)`.
 - The test helper `InMemoryWriter` has a new `getBatchIndexes()` method, the indexes of the items of `getBatchItems()`.
+
+---
+
+### Warnings no longer keep the item, and the memory they use is bounded (BREAKING)
+
+A `Warning` used to keep its whole context: the skipped item itself (an entity kept alive with its whole graph,
+even after the entity manager was cleared), and the trace of the exception for `SkipItemException::onError()`.
+The job execution kept every warning, and stored them all after each batch:
+20,000 items skipped on error kept more than 100 MB in memory.
+
+Now the job execution counts every warning, and a warning policy decides, from the rank of each warning,
+how much of it is kept: in full, reduced (every value of the context is a scalar), or not at all (only counted).
+The trace of the exception of an item skipped on error follows thresholds of its own.
+The default policy, `TieredWarningPolicy::default()`:
+
+- keeps the first 1,000 warnings of a job execution, reduced, and only counts the following ones;
+- keeps the whole trace of the first 10 errors, the first 10 lines of the trace up to the 1,000th error,
+  and no trace beyond.
+
+What changes:
+
+| Before | After |
+|--------|-------|
+| `context['item']` of a skipped item warning is the item | it is a scalar representation of the item: JSON for an array (truncated to 1,024 bytes), the class for an object, see `Yokai\Batch\Reporting\ScalarRepresentation` |
+| an object or a resource in the context of any warning is kept | it is replaced by its representation |
+| `getWarnings()` / `getAllWarnings()` return every warning added | they return the warnings kept; `countWarnings()` / `countAllWarnings()` return the number of warnings added |
+| arrays in the context are kept as is | with the default policy, they are encoded in JSON: `violations` of the validator bridge, `headers` and `row` of the OpenSpout `FlatFileReader`, `identity` of the `DoctrineDBALUpsertWriter` |
+| strings in the context are kept as is | with the default policy, they are truncated to 1,024 bytes (except the `trace`), and invalid UTF-8 bytes are replaced |
+| `context['trace']` of `onError()` is always there | it is reduced from the 11th error, and absent from the 1,001st |
+| the warning is logged with its whole context | it is logged with the context kept, and only with its `itemIndex` when it is only counted |
+| the summary has no `warnings` key | `warnings` holds the number of warnings added (`countWarnings()`): the key is reserved |
+| `getWarnings()` returns the instances given to `addWarning()` | it returns copies, built as the policy decides, even in full: compare their message and context, not the instances |
+| `yokai:batch:run` exits with `2` when warnings were kept | it exits with `2` when warnings were added, kept or not |
+
+The `warnings` key of the summary is reserved: a value your application put under this key is replaced by the number
+of warnings, and incrementing it yourself would count warnings twice. Use another key.
+
+**Action required** if you read the warnings of a job execution:
+
+- count them with `countWarnings()` or `countAllWarnings()`, not `count($execution->getWarnings())`;
+- read the index of the item with `$warning->getItemIndex()`, and do not expect the item in the context;
+- if you overrode the templates of the user interface, `execution.warnings|length` is the number of warnings kept,
+  use `execution.countWarnings` for the number of warnings added.
+
+To keep every warning in full (memory is not bounded anymore, but objects and resources of the context are still
+replaced by their representation):
+
+```php
+use Yokai\Batch\Reporting\TieredWarningPolicy;
+
+new JobExecutionFactory($idGenerator, $parametersBuilder, $loggerFactory, $clock, TieredWarningPolicy::unbounded());
+// or, for some jobs only
+new JobExecutionFactory($idGenerator, $parametersBuilder, $loggerFactory, $clock, null, ['import' => TieredWarningPolicy::unbounded()]);
+// or, for a job execution you create yourself
+JobExecution::createRoot($id, $jobName, $logger, warningPolicy: TieredWarningPolicy::unbounded());
+```
+
+With the Symfony bundle, configure the thresholds under `yokai_batch.warnings` (and `yokai_batch.warnings.jobs`),
+or point `yokai_batch.warnings.service` to a service built by `TieredWarningPolicy::unbounded()`.
+
+New classes and methods:
+
+- `Yokai\Batch\Reporting\WarningPolicyInterface`, `TieredWarningPolicy`, `Detail` (`Full`, `Reduced`, `None`)
+  and `ScalarRepresentation`;
+- `JobExecutionFactory` accepts a default warning policy and a warning policy per job name (two new optional arguments),
+  and `JobExecutionAccessor` gives a job execution read from the storage the warning policy of its job;
+- `JobExecution::createRoot()` accepts a warning policy (new optional last argument); child executions use the one of
+  their parent; `getWarningPolicy()` and `setWarningPolicy()`;
+- `JobExecution::countWarnings()`, `countAllWarnings()`, `describeSkippedItem()` and `restoreWarning()`;
+- `Warning::getItemIndex()`, `sanitized()` and `reduced()`.
+
+**Action required** for your own skip causes (`SkipItemCauseInterface`) that put the item in a warning:
+build the context with `$execution->describeSkippedItem($index, $item)`, which returns the index of the item and its
+representation, only computed when the warning is kept. An item put in the context anyway is replaced by its
+representation when it is an object.
+
+**Action required** for your own storages or serializers: put the warnings back with
+`$execution->restoreWarning($warning)` instead of `$execution->addWarning($warning, false)`, which now counts the
+warning and applies the policy. The number of warnings is restored with the summary.

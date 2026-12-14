@@ -68,8 +68,9 @@ final class DoctrineDBALUpsertWriterTest extends DoctrineDBALTestCase
         $warnings = $execution->getWarnings();
         self::assertCount(1, $warnings);
         self::assertSame('Update affected more than one line.', $warnings[0]->getMessage());
+        // The default warning policy reduces the context: the identity is encoded in JSON
         self::assertSame(
-            ['table' => 'food', 'identity' => ['type' => 'fruit'], 'count' => 2],
+            ['table' => 'food', 'identity' => '{"type":"fruit"}', 'count' => 2],
             $warnings[0]->getContext(),
         );
     }

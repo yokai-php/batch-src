@@ -30,8 +30,8 @@
                 {% endif %}
             </td>
             <td>
-                {% if childExecution.warnings|length > 0 %}
-                    <span class="label label-warning">{{ childExecution.warnings|length }}</span>
+                {% if childExecution.countWarnings > 0 %}
+                    <span class="label label-warning">{{ childExecution.countWarnings }}</span>
                 {% else %}
                     <span class="label label-default">0</span>
                 {% endif %}

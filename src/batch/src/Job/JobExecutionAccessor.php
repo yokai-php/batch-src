@@ -32,7 +32,11 @@ final readonly class JobExecutionAccessor
         $id = $configuration['_id'] ?? null;
         if (\is_string($id)) {
             try {
-                return $this->jobExecutionStorage->retrieve($name, $id);
+                $jobExecution = $this->jobExecutionStorage->retrieve($name, $id);
+                // A stored execution is restored with the default warning policy, it must use the one of its job
+                $jobExecution->setWarningPolicy($this->jobExecutionFactory->getWarningPolicy($name));
+
+                return $jobExecution;
             } catch (JobExecutionNotFoundException) {
             }
         }

@@ -14,6 +14,8 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredWarningPolicy;
 use Yokai\Batch\Summary;
 use Yokai\Batch\Warning;
 
@@ -262,6 +264,169 @@ final class JobExecutionTest extends TestCase
         self::assertStringContainsString('WARNING: Job Warning {"foo":"FOO"}', $logs);
         self::assertStringContainsString('WARNING: Prepare Job Warning', $logs);
         self::assertStringContainsString('WARNING: Export Job Warning {"bar":"BAR"}', $logs);
+
+        self::assertSame(1, $jobExecution->countWarnings());
+        self::assertSame(3, $jobExecution->countAllWarnings());
+        self::assertSame(1, $jobExecution->getSummary()->get('warnings'));
+        self::assertSame(1, $prepareChildExecution->getSummary()->get('warnings'));
+    }
+
+    public function testWarningPolicy(): void
+    {
+        $root = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
+        self::assertEquals(TieredWarningPolicy::default(), $root->getWarningPolicy());
+
+        $policy = TieredWarningPolicy::unbounded();
+        $root = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger(), warningPolicy: $policy);
+        $root->addChildExecution($child = $root->createChildExecution('prepare'));
+        $child->addChildExecution($grandChild = $child->createChildExecution('download'));
+        self::assertSame($policy, $root->getWarningPolicy());
+        self::assertSame($policy, $child->getWarningPolicy());
+        self::assertSame($policy, $grandChild->getWarningPolicy());
+
+        $root->setWarningPolicy($otherPolicy = new TieredWarningPolicy([], []));
+        self::assertSame($otherPolicy, $root->getWarningPolicy());
+        self::assertSame($otherPolicy, $child->getWarningPolicy());
+        self::assertSame($otherPolicy, $grandChild->getWarningPolicy());
+        self::assertSame($otherPolicy, $root->createChildExecution('export')->getWarningPolicy());
+    }
+
+    public function testWarningsAreKeptAsThePolicyDecides(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+            warningPolicy: new TieredWarningPolicy([2 => Detail::Full, 4 => Detail::Reduced], []),
+        );
+        for ($rank = 1; $rank <= 6; $rank++) {
+            $context = ['rank' => $rank, 'row' => ['a', 'b'], 'object' => new \ArrayObject()];
+            $jobExecution->addWarning(new Warning("Warning $rank", [], $context));
+        }
+        $jobExecution->addWarning(new Warning('Warning 7', [], ['itemIndex' => 'SKU-007', 'row' => ['a', 'b']]));
+
+        self::assertSame(7, $jobExecution->countWarnings());
+        self::assertSame(7, $jobExecution->countAllWarnings());
+        self::assertSame(7, $jobExecution->getSummary()->get('warnings'));
+        self::assertSame(
+            ['Warning 1', 'Warning 2', 'Warning 3', 'Warning 4'],
+            \array_map(fn(Warning $warning) => $warning->getMessage(), $jobExecution->getWarnings()),
+        );
+        $full = ['row' => ['a', 'b'], 'object' => 'ArrayObject'];
+        $reduced = ['row' => '["a","b"]', 'object' => 'ArrayObject'];
+        self::assertSame(['rank' => 1] + $full, $jobExecution->getWarnings()[0]->getContext());
+        self::assertSame(['rank' => 2] + $full, $jobExecution->getWarnings()[1]->getContext());
+        self::assertSame(['rank' => 3] + $reduced, $jobExecution->getWarnings()[2]->getContext());
+        self::assertSame(['rank' => 4] + $reduced, $jobExecution->getWarnings()[3]->getContext());
+
+        // Warnings are logged with the context that was kept, without context when they are only counted
+        $logs = $jobExecution->getLogger()->getLogsContent();
+        self::assertStringContainsString('WARNING: Warning 1 {"rank":1,"row":["a","b"],"object":"ArrayObject"}', $logs);
+        self::assertStringContainsString(
+            'WARNING: Warning 3 {"rank":3,"row":"[\"a\",\"b\"]","object":"ArrayObject"}',
+            $logs
+        );
+        self::assertStringContainsString('WARNING: Warning 5 []', $logs);
+        self::assertStringContainsString('WARNING: Warning 6 []', $logs);
+        self::assertStringContainsString('WARNING: Warning 7 {"itemIndex":"SKU-007"}', $logs);
+    }
+
+    public function testMemoryUsedByWarningsIsBounded(): void
+    {
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
+        $item = new \ArrayObject(\array_fill(0, 100, \str_repeat('x', 100)));
+        for ($index = 0; $index < 5000; $index++) {
+            $jobExecution->addWarning(
+                new Warning(
+                    'Invalid item.',
+                    [],
+                    $jobExecution->describeSkippedItem($index, $item) + ['row' => \array_fill(0, 100, 'value')],
+                ),
+            );
+        }
+
+        self::assertSame(5000, $jobExecution->countWarnings());
+        // The default warning policy keeps 1,000 warnings, with scalar values only
+        self::assertCount(1000, $jobExecution->getWarnings());
+        foreach ($jobExecution->getWarnings() as $warning) {
+            foreach ($warning->getContext() as $value) {
+                self::assertTrue($value === null || \is_scalar($value));
+            }
+        }
+        // Less than 2 KB per warning kept, whatever the size of the item
+        self::assertLessThan(1000 * 2048, \strlen(\serialize($jobExecution->getWarnings())));
+    }
+
+    public function testWarningsDoNotKeepTheItemAlive(): void
+    {
+        foreach ([TieredWarningPolicy::unbounded(), TieredWarningPolicy::default()] as $policy) {
+            $jobExecution = JobExecution::createRoot(
+                '123456789',
+                'export',
+                new InMemoryJobExecutionLogger(new SystemClock()),
+                warningPolicy: $policy,
+            );
+            $item = new \ArrayObject(['sku' => 'SKU-001']);
+            $reference = \WeakReference::create($item);
+            $jobExecution->addWarning(
+                new Warning(
+                    'Invalid item.',
+                    [],
+                    $jobExecution->describeSkippedItem(1, $item) + ['entity' => $item, 'nested' => [$item]],
+                ),
+            );
+
+            unset($item);
+            \gc_collect_cycles();
+            self::assertNull($reference->get(), 'The item is not kept alive by the job execution');
+            self::assertCount(1, $jobExecution->getWarnings());
+        }
+    }
+
+    public function testRestoreWarning(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+            warningPolicy: new TieredWarningPolicy([], []),
+        );
+        $jobExecution->restoreWarning($warning = new Warning('Restored', [], ['row' => ['a', 'b']]));
+
+        // Not counted (the count is restored with the summary), not changed, not logged
+        self::assertSame([$warning], $jobExecution->getWarnings());
+        self::assertFalse($jobExecution->getSummary()->has('warnings'));
+        self::assertSame('', $jobExecution->getLogger()->getLogsContent());
+
+        // Without a count in the summary (execution stored before 1.0), the warnings kept are counted
+        self::assertSame(1, $jobExecution->countWarnings());
+        $jobExecution->addWarning(new Warning('Added'));
+        self::assertSame(2, $jobExecution->countWarnings());
+        self::assertSame(2, $jobExecution->getSummary()->get('warnings'));
+        self::assertCount(1, $jobExecution->getWarnings());
+    }
+
+    public function testDescribeSkippedItem(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new NullJobExecutionLogger(),
+            warningPolicy: new TieredWarningPolicy([1 => Detail::Full, 2 => Detail::Reduced], []),
+        );
+
+        self::assertSame(
+            ['itemIndex' => 0, 'item' => '{"sku":"SKU-001"}'],
+            $jobExecution->describeSkippedItem(0, ['sku' => 'SKU-001']),
+        );
+        $jobExecution->addWarning(new Warning('First'));
+        self::assertSame(
+            ['itemIndex' => 'SKU-002', 'item' => 'ArrayObject'],
+            $jobExecution->describeSkippedItem('SKU-002', new \ArrayObject()),
+        );
+        $jobExecution->addWarning(new Warning('Second'));
+        // The next warning is only counted: the item is not described
+        self::assertSame(['itemIndex' => 3], $jobExecution->describeSkippedItem(3, ['sku' => 'SKU-003']));
     }
 
     public function testComputesDuration(): void
