@@ -20,7 +20,7 @@ final class ImportCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $this->jobLauncher->launch(ImportStarWarsJob::getJobName());
+        $this->jobLauncher->launch(ImportStarWarsJob::NAME);
 
         return self::SUCCESS;
     }

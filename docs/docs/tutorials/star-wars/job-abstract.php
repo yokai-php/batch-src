@@ -8,7 +8,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Yokai\Batch\Bridge\Doctrine\Persistence\ObjectWriter;
 use Yokai\Batch\Bridge\OpenSpout\Reader\FlatFileReader;
 use Yokai\Batch\Bridge\OpenSpout\Reader\HeaderStrategy;
-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
 use Yokai\Batch\Bridge\Symfony\Validator\SkipInvalidItemProcessor;
 use Yokai\Batch\Job\AbstractDecoratedJob;
 use Yokai\Batch\Job\Item\ItemJob;
@@ -18,7 +17,7 @@ use Yokai\Batch\Job\Item\Processor\ChainProcessor;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
-abstract class AbstractImportStartWarsEntityJob extends AbstractDecoratedJob implements JobWithStaticNameInterface
+abstract class AbstractImportStartWarsEntityJob extends AbstractDecoratedJob
 {
     public function __construct(
         string $file,

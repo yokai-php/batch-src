@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests\Bridge\Symfony\Framework\Fixtures;
 
-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 
-final class DummyJobWithName implements JobInterface, JobWithStaticNameInterface
+#[AsJob(self::NAME)]
+final class DummyJobWithName implements JobInterface
 {
-    public static function getJobName(): string
-    {
-        return 'export_orders_job';
-    }
+    public const NAME = 'export_orders_job';
 
     public function execute(JobExecution $jobExecution): void
     {

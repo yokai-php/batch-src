@@ -18,7 +18,7 @@ final class CountryJobSet
     public static function sets(): Generator
     {
         yield 'Country' => [
-            CountryJob::getJobName(),
+            CountryJob::NAME,
             static function (JobExecution $execution) {
                 JobAssert::assertIsSuccessful($execution);
                 JobAssert::assertItemJobStats($execution, 1250, 1250, 1250);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Sources\Tests\Symfony\App\Job\StarWars;
 
 use Yokai\Batch\Bridge\Doctrine\Persistence\ObjectRegistry;
-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Sources\Tests\Symfony\App\Entity\StarWars\Character;
@@ -15,12 +15,10 @@ use Yokai\Batch\Sources\Tests\Symfony\App\Entity\StarWars\Specie;
 /**
  * Star Wars {@see Character} entity import.
  */
-final readonly class ImportStarWarsCharacterJob implements JobInterface, JobWithStaticNameInterface
+#[AsJob(self::NAME)]
+final readonly class ImportStarWarsCharacterJob implements JobInterface
 {
-    public static function getJobName(): string
-    {
-        return 'star-wars.import:character';
-    }
+    public const NAME = 'star-wars.import:character';
 
     public function __construct(
         private ImportStarWarsJobFactory $factory,

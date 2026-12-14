@@ -27,11 +27,38 @@ In a Symfony project
 
 Because of the way the framework works, ``Jobs`` must be registered as services.
 All services tagged with ``yokai_batch.job`` are collected in a ``CompilerPass``, and provided to the ``JobRegistry``.
+If two jobs are registered under the same name, the container compilation fails.
 
-You can manually tag all your jobs and specify the job name within the tag:
+With the ``#[AsJob]`` attribute
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The recommended way is to add the
+`AsJob <https://github.com/yokai-php/batch-symfony-framework/blob/1.x/src/Attribute/AsJob.php>`__
+attribute to your jobs.
+With autoconfiguration enabled (the default in a Symfony project), it registers the class as a job, under the given name.
+Keep the name in a constant of the class: the code launching the job reads it from there,
+for instance ``$jobLauncher->launch(ImportUserJob::NAME)``.
+
+.. literalinclude:: naming-jobs/symfony-attribute.php
+   :language: php
+
+The name is optional: without it, the job is named after its service ID (usually the FQCN).
+
+.. note::
+   The attribute is not inherited: it must be set on every job class.
+   To register every class extending a parent class, or implementing an interface,
+   add ``#[AutoconfigureTag('yokai_batch.job')]`` to that parent class or interface instead.
+   These jobs are then named after their service ID.
+
+With a tag
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+You can manually tag your jobs and specify the job name within the tag:
 
 .. literalinclude:: naming-jobs/symfony-manual-tag.php
    :language: php
+
+A name given in a tag takes precedence over the name of the ``#[AsJob]`` attribute.
 
 Alternatively, you can autoconfigure all services implementing ``JobInterface`` to be tagged.
 In this case, the job name will be the service ID (usually the FQCN):
@@ -39,9 +66,5 @@ In this case, the job name will be the service ID (usually the FQCN):
 .. literalinclude:: naming-jobs/symfony-autowire-tag.yaml
    :language: yaml
 
-Finally, if you want to autoconfigure all services while still manually specifying job names,
-you can implement the ``JobWithStaticNameInterface`` in your jobs:
-
-.. literalinclude:: naming-jobs/symfony-interface-tag.php
-   :language: php
-
+A job that also has a name, from the ``#[AsJob]`` attribute or from another tag, is registered once, under that name:
+its service ID is not a name of the job.

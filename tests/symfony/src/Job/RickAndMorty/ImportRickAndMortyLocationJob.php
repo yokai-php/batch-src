@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Sources\Tests\Symfony\App\Job\RickAndMorty;
 
-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Sources\Tests\Symfony\App\Entity\RickAndMorty\Episode;
@@ -14,12 +14,10 @@ use Yokai\Batch\Sources\Tests\Symfony\App\Entity\RickAndMorty\LocationType;
 /**
  * Rick and Morty {@see Episode} entity import.
  */
-final readonly class ImportRickAndMortyLocationJob implements JobInterface, JobWithStaticNameInterface
+#[AsJob(self::NAME)]
+final readonly class ImportRickAndMortyLocationJob implements JobInterface
 {
-    public static function getJobName(): string
-    {
-        return 'rick-and-morty.import:location';
-    }
+    public const NAME = 'rick-and-morty.import:location';
 
     public function __construct(
         private ImportRickAndMortyJobFactory $factory,

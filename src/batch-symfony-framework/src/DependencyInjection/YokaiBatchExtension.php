@@ -10,6 +10,7 @@ use Sonata\AdminBundle\Templating\TemplateRegistryInterface;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Config\Loader as ConfigLoader;
 use Symfony\Component\Config\Loader\LoaderInterface;
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\LogicException;
@@ -19,6 +20,7 @@ use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\Form\AbstractType;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Bridge\Symfony\Framework\DependencyInjection\CompilerPass\ConfigureClockPass;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Form\JobFilterType;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
@@ -83,6 +85,17 @@ final class YokaiBatchExtension extends Extension
         foreach (\array_keys(\array_filter($bridges)) as $resource) {
             $loader->load($resource);
         }
+
+        $container->registerAttributeForAutoconfiguration(
+            AsJob::class,
+            static function (ChildDefinition $definition, AsJob $attribute): void {
+                // the "attribute" marker gives precedence to the names of the tags added manually
+                $definition->addTag(
+                    'yokai_batch.job',
+                    $attribute->name !== null ? ['job' => $attribute->name, 'attribute' => true] : [],
+                );
+            },
+        );
 
         $this->configureStorage($container, $config['storage']);
         $this->configureLauncher($container, $config['launcher']);

@@ -8,7 +8,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
-use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;
 use Yokai\Batch\Job\AbstractDecoratedJob;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
 use Yokai\Batch\Job\Item\FlushableInterface;
@@ -45,8 +45,8 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  * - a JSONL file, like :
  *   {"iso2":"FR","iso3":"FRA","name":"France","continent":"EU","currency":"EUR","phone":"33"}
  */
+#[AsJob(self::NAME)]
 final class CountryJob extends AbstractDecoratedJob implements
-    JobWithStaticNameInterface,
     JobExecutionAwareInterface,
     ItemProcessorInterface,
     ItemWriterInterface,
@@ -55,14 +55,11 @@ final class CountryJob extends AbstractDecoratedJob implements
     use JobExecutionAwareTrait;
     use ElementConfiguratorTrait;
 
+    public const NAME = 'country';
+
     private ItemWriterInterface $writer;
     private array $countries = [];
     private bool $flushed = false;
-
-    public static function getJobName(): string
-    {
-        return 'country';
-    }
 
     public function __construct(
         JobExecutionStorageInterface $executionStorage,

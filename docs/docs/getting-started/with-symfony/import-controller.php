@@ -15,7 +15,7 @@ final class ImportController extends AbstractController
     #[Route('/import', name: 'import')]
     public function __invoke(JobLauncherInterface $jobLauncher): Response
     {
-        $jobExecution = $jobLauncher->launch(ImportJob::getJobName(), ['path' => '/path/to/file/to/import']);
+        $jobExecution = $jobLauncher->launch(ImportJob::NAME, ['path' => '/path/to/file/to/import']);
 
         // with the default launcher, the job is already done at this point
         // with an asynchronous launcher, it might not even have started
