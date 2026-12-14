@@ -38,7 +38,7 @@ final class DoctrineDBALQueryCursorReaderTest extends DoctrineDBALTestCase
 
         $read = \array_map(
             fn(array $row) => \array_map('strval', $row),
-            \iterator_to_array($reader->read(), false),
+            \iterator_to_array($reader->read()),
         );
 
         self::assertSame([
