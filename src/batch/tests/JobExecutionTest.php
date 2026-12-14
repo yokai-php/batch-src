@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
@@ -13,6 +14,7 @@ use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
+use Yokai\Batch\Logger\JobExecutionLoggerInterface;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Reporting\TieredWarningPolicy;
@@ -261,9 +263,10 @@ final class JobExecutionTest extends TestCase
         );
 
         $logs = $jobExecution->getLogger()->getLogsContent();
-        self::assertStringContainsString('WARNING: Job Warning {"foo":"FOO"}', $logs);
-        self::assertStringContainsString('WARNING: Prepare Job Warning', $logs);
-        self::assertStringContainsString('WARNING: Export Job Warning {"bar":"BAR"}', $logs);
+        // Warnings are logged without their context
+        self::assertStringContainsString('WARNING: Job Warning []', $logs);
+        self::assertStringContainsString('WARNING: Prepare Job Warning []', $logs);
+        self::assertStringContainsString('WARNING: Export Job Warning []', $logs);
 
         self::assertSame(1, $jobExecution->countWarnings());
         self::assertSame(3, $jobExecution->countAllWarnings());
@@ -319,16 +322,14 @@ final class JobExecutionTest extends TestCase
         self::assertSame(['rank' => 3] + $reduced, $jobExecution->getWarnings()[2]->getContext());
         self::assertSame(['rank' => 4] + $reduced, $jobExecution->getWarnings()[3]->getContext());
 
-        // Warnings are logged with the context that was kept, without context when they are only counted
+        // Every warning is logged as a short mention, whether it is kept or only counted
         $logs = $jobExecution->getLogger()->getLogsContent();
-        self::assertStringContainsString('WARNING: Warning 1 {"rank":1,"row":["a","b"],"object":"ArrayObject"}', $logs);
-        self::assertStringContainsString(
-            'WARNING: Warning 3 {"rank":3,"row":"[\"a\",\"b\"]","object":"ArrayObject"}',
-            $logs
-        );
+        self::assertStringContainsString('WARNING: Warning 1 []', $logs);
+        self::assertStringContainsString('WARNING: Warning 3 []', $logs);
         self::assertStringContainsString('WARNING: Warning 5 []', $logs);
         self::assertStringContainsString('WARNING: Warning 6 []', $logs);
-        self::assertStringContainsString('WARNING: Warning 7 {"itemIndex":"SKU-007"}', $logs);
+        self::assertStringContainsString('WARNING: Warning 7 on item SKU-007. []', $logs);
+        self::assertStringNotContainsString('rank', $logs);
     }
 
     public function testMemoryUsedByWarningsIsBounded(): void
@@ -383,19 +384,84 @@ final class JobExecutionTest extends TestCase
         }
     }
 
-    public function testRestoreWarning(): void
+    #[DataProvider('warningMentions')]
+    public function testWarningsAreLoggedAsAShortMention(Warning $warning, string $mention): void
+    {
+        $logger = $this->createMock(JobExecutionLoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with($mention, []);
+
+        $jobExecution = JobExecution::createRoot('123456789', 'export', $logger);
+        $jobExecution->addWarning($warning);
+
+        self::assertCount(1, $jobExecution->getWarnings());
+    }
+
+    public static function warningMentions(): \Generator
+    {
+        $error = ['class' => \RuntimeException::class, 'message' => 'Boom', 'code' => 0, 'trace' => '#0 {main}'];
+        yield 'Item index' => [
+            new Warning('An error occurred.', [], ['itemIndex' => 120, 'item' => '{"sku":"SKU-120"}'] + $error),
+            'An error occurred on item 120.',
+        ];
+        yield 'Item index zero' => [
+            new Warning('An error occurred.', [], ['itemIndex' => 0]),
+            'An error occurred on item 0.',
+        ];
+        yield 'Item index string' => [
+            new Warning('An error occurred.', [], ['itemIndex' => 'SKU-007']),
+            'An error occurred on item SKU-007.',
+        ];
+        yield 'Message without final dot' => [
+            new Warning('Invalid row', [], ['itemIndex' => 3]),
+            'Invalid row on item 3.',
+        ];
+        yield 'Message with parameters' => [
+            new Warning('Unknown country "%country%".', ['%country%' => 'XX'], ['itemIndex' => 5]),
+            'Unknown country "XX" on item 5.',
+        ];
+        yield 'Without item index' => [
+            new Warning('Duplicate rows.', [], ['table' => 'product', 'identity' => ['sku' => 'SKU-001']]),
+            'Duplicate rows.',
+        ];
+        yield 'Message ending with blank characters' => [
+            new Warning("Trailing.\n", [], ['itemIndex' => 3]),
+            'Trailing on item 3.',
+        ];
+        yield 'Empty item index' => [
+            new Warning('An error occurred.', [], ['itemIndex' => '']),
+            'An error occurred.',
+        ];
+        yield 'Item index of another type' => [
+            new Warning('Invalid row.', [], ['itemIndex' => 1.5]),
+            'Invalid row.',
+        ];
+    }
+
+    public function testRestoreFailuresAndWarnings(): void
     {
         $jobExecution = JobExecution::createRoot(
             '123456789',
             'export',
             new InMemoryJobExecutionLogger(new SystemClock()),
             warningPolicy: new TieredWarningPolicy([], []),
+            failures: [$failure = new Failure(\RuntimeException::class, 'Restored', 0)],
+            warnings: [$warning = new Warning('Restored', [], ['row' => ['a', 'b']])],
         );
-        $jobExecution->restoreWarning($warning = new Warning('Restored', [], ['row' => ['a', 'b']]));
+        $child = JobExecution::createChild(
+            $jobExecution,
+            'prepare',
+            // The keys are dropped: failures and warnings are lists
+            failures: ['a' => $childFailure = new Failure(\RuntimeException::class, 'Restored in child', 0)],
+            warnings: ['b' => $childWarning = new Warning('Restored in child', [], ['row' => ['a', 'b']])],
+        );
 
         // Not counted (the count is restored with the summary), not changed, not logged
+        self::assertSame([$failure], $jobExecution->getFailures());
         self::assertSame([$warning], $jobExecution->getWarnings());
+        self::assertSame([$childFailure], $child->getFailures());
+        self::assertSame([$childWarning], $child->getWarnings());
         self::assertFalse($jobExecution->getSummary()->has('warnings'));
+        self::assertFalse($child->getSummary()->has('warnings'));
         self::assertSame('', $jobExecution->getLogger()->getLogsContent());
 
         // Without a count in the summary (execution stored before 1.0), the warnings kept are counted

@@ -15,10 +15,13 @@ use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotCheckMemoryAdapter;
+use Yokai\Batch\Tests\Bridge\League\Flysystem\FileFailureAssertions;
 use Yokai\Batch\Trigger\Scheduler\ScheduledJob;
 
 final class FileFoundSchedulerTest extends TestCase
 {
+    use FileFailureAssertions;
+
     public function testNoConfig(): void
     {
         $filesystem = new Filesystem(new InMemoryFilesystemAdapter());
@@ -123,7 +126,7 @@ final class FileFoundSchedulerTest extends TestCase
 
     public function testFilesystemException(): void
     {
-        $filesystem = new Filesystem(new CannotCheckMemoryAdapter(new UnableToCheckExistence()));
+        $filesystem = new Filesystem(new CannotCheckMemoryAdapter(UnableToCheckExistence::forLocation('file.txt')));
         $location = new StaticValueParameterAccessor('file.txt');
         $execution = JobExecution::createRoot(
             '123',
@@ -140,10 +143,11 @@ final class FileFoundSchedulerTest extends TestCase
             $scheduled,
             'file.txt exists on filesystem but got exception on checking existence, no job scheduled',
         );
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString(
-            'Unable to assert that location exists on filesystem.',
-            $execution->getLogger()->getLogsContent(),
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToCheckExistence::class,
+            'Unable to assert that location "file.txt" exists on filesystem. Unable to check existence for: file.txt',
+            ['{file}' => 'file.txt'],
         );
     }
 }

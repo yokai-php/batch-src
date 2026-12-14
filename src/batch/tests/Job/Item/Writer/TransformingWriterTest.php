@@ -83,10 +83,47 @@ final class TransformingWriterTest extends TestCase
         self::assertSame(['itemIndex' => 1, 'item' => 'two'], $warnings[1]->getContext());
         self::assertSame('Skipped for test purpose', $warnings[2]->getMessage());
         self::assertSame(['itemIndex' => 2, 'item' => 'three'], $warnings[2]->getContext());
+        // Each skipped item is mentioned by its warning, without the item
         $logs = $execution->getLogger()->getLogsContent();
-        self::assertStringContainsString('Skipping item in writer transformation 0.', $logs);
-        self::assertStringContainsString('Skipping item in writer transformation 1.', $logs);
-        self::assertStringContainsString('Skipping item in writer transformation 2.', $logs);
+        self::assertStringContainsString('WARNING: Skipped for test purpose on item 0. []', $logs);
+        self::assertStringContainsString('WARNING: Skipped for test purpose on item 1. []', $logs);
+        self::assertStringContainsString('WARNING: Skipped for test purpose on item 2. []', $logs);
+        self::assertStringNotContainsString('Skipping item', $logs);
+    }
+
+    public function testLogsOfSkippedItems(): void
+    {
+        $writer = new TransformingWriter(
+            new CallbackProcessor(fn(string $item) => throw match ($item) {
+                'just' => SkipItemException::justSkip([$item]),
+                'just-context' => SkipItemException::justSkip([$item], ['reason' => 'duplicate']),
+                'error' => SkipItemException::onError([$item], new RuntimeException('Boom')),
+                default => SkipItemException::withWarning([$item], 'Weird item.', ['reason' => 'weird']),
+            }),
+            new InMemoryWriter(),
+        );
+        $writer->setJobExecution(
+            $execution = JobExecution::createRoot('123', 'test.transforming_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
+        $writer->initialize();
+        $writer->write(['a' => 'just', 'b' => 'just-context', 'c' => 'error', 'd' => 'warning-context']);
+
+        $logs = \array_map(
+            fn(string $line) => \substr($line, \strpos($line, ']') + 2),
+            [...$execution->getLogger()->getLogs()],
+        );
+        self::assertSame(
+            [
+                'DEBUG: Skipping item in writer transformation a. []',
+                'DEBUG: Skipping item in writer transformation b. {"reason":"duplicate"}',
+                'WARNING: An error occurred on item c. []',
+                'DEBUG: Skipping item in writer transformation d. {"reason":"weird"}',
+                'WARNING: Weird item on item d. []',
+            ],
+            $logs,
+        );
     }
 
     public function testSkipItemsReportsTheReadIndexInAnItemJob(): void
@@ -115,7 +152,7 @@ final class TransformingWriterTest extends TestCase
         self::assertSame(250, $warnings[0]->getContext()['itemIndex']);
         self::assertSame(250, $warnings[0]->getContext()['item']);
         self::assertStringContainsString(
-            'Skipping item in writer transformation 250.',
+            'WARNING: An error occurred on item 250. []',
             $execution->getLogger()->getLogsContent(),
         );
         // transformed items keep their read index

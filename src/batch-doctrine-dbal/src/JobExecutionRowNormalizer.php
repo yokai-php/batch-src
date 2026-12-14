@@ -102,15 +102,25 @@ final readonly class JobExecutionRowNormalizer
         $summaryData = $this->jsonFromString($data['summary']);
         $summary = new Summary($summaryData);
 
-        /** @var list<FailureData> $failures */
-        $failures = $this->jsonFromString($data['failures']);
-        /** @var list<WarningData> $warnings */
-        $warnings = $this->jsonFromString($data['warnings']);
+        /** @var list<FailureData> $failuresData */
+        $failuresData = $this->jsonFromString($data['failures']);
+        $failures = \array_map([$this, 'failureFromArray'], $failuresData);
+        /** @var list<WarningData> $warningsData */
+        $warningsData = $this->jsonFromString($data['warnings']);
+        $warnings = \array_map([$this, 'warningFromArray'], $warningsData);
         /** @var list<RowData> $childExecutions */
         $childExecutions = $this->jsonFromString($data['child_executions']);
 
         if ($parent !== null) {
-            $jobExecution = JobExecution::createChild($parent, $name, $status, $parameters, $summary);
+            $jobExecution = JobExecution::createChild(
+                $parent,
+                $name,
+                $status,
+                $parameters,
+                $summary,
+                $failures,
+                $warnings,
+            );
             $parent->addChildExecution($jobExecution);
         } else {
             $jobExecution = JobExecution::createRoot(
@@ -120,6 +130,8 @@ final readonly class JobExecutionRowNormalizer
                 $status,
                 $parameters,
                 $summary,
+                failures: $failures,
+                warnings: $warnings,
             );
         }
 
@@ -127,13 +139,6 @@ final readonly class JobExecutionRowNormalizer
         $jobExecution->setEndTime($this->dateFromString($data['end_time']));
         if ($parent === null) {
             $jobExecution->setLaunchedAt($this->dateFromString($data['launched_at'] ?? null));
-        }
-
-        foreach ($failures as $failureData) {
-            $jobExecution->addFailure($this->failureFromArray($failureData), false);
-        }
-        foreach ($warnings as $warningData) {
-            $jobExecution->restoreWarning($this->warningFromArray($warningData));
         }
 
         foreach ($childExecutions as $childExecutionData) {

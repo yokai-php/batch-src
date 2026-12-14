@@ -16,9 +16,12 @@ use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotDeleteMemoryAdapter;
+use Yokai\Batch\Tests\Bridge\League\Flysystem\FileFailureAssertions;
 
 final class DeleteFilesJobTest extends TestCase
 {
+    use FileFailureAssertions;
+
     public function testWithOneFile(): void
     {
         $filesystem = new Filesystem(new InMemoryFilesystemAdapter());
@@ -58,7 +61,7 @@ final class DeleteFilesJobTest extends TestCase
 
     public function testCannotDelete(): void
     {
-        $filesystem = new Filesystem(new CannotDeleteMemoryAdapter(new UnableToDeleteFile()));
+        $filesystem = new Filesystem(new CannotDeleteMemoryAdapter(UnableToDeleteFile::atLocation('file.txt')));
         $filesystem->write('file.txt', 'CANNOT BE DELETED');
 
         $job = new DeleteFilesJob(new StaticValueParameterAccessor('file.txt'), $filesystem);
@@ -69,10 +72,11 @@ final class DeleteFilesJobTest extends TestCase
         );
 
         self::assertTrue($filesystem->has('file.txt'), 'file.txt still exists');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString(
-            'Unable to delete file from filesystem.',
-            $execution->getLogger()->getLogsContent(),
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToDeleteFile::class,
+            'Unable to delete file "file.txt" from filesystem. Unable to delete file located at: file.txt.',
+            ['{file}' => 'file.txt'],
         );
     }
 
@@ -89,8 +93,12 @@ final class DeleteFilesJobTest extends TestCase
         );
 
         self::assertTrue($filesystem->has('file.txt'), 'file.txt still exists');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString('Unable to delete file.', $execution->getLogger()->getLogsContent());
+        self::assertSingleFileFailure(
+            $execution,
+            CorruptedPathDetected::class,
+            'Unable to delete file "file.txt".',
+            ['{file}' => 'file.txt'],
+        );
     }
 
     public function testWrongLocationType(): void

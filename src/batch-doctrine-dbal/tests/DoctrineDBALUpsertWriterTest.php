@@ -8,8 +8,10 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\Types\Types;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALUpsert;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALUpsertWriter;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class DoctrineDBALUpsertWriterTest extends DoctrineDBALTestCase
@@ -28,7 +30,9 @@ final class DoctrineDBALUpsertWriterTest extends DoctrineDBALTestCase
         ]);
 
         $writer = new DoctrineDBALUpsertWriter($this->doctrine);
-        $writer->setJobExecution($execution = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()));
+        $writer->setJobExecution(
+            $execution = JobExecution::createRoot('123', 'testing', new InMemoryJobExecutionLogger(new SystemClock())),
+        );
 
         $writer->write([
             new DoctrineDBALUpsert('food', ['id' => 1, 'type' => 'fruit', 'name' => 'Tomatoes']),
@@ -68,6 +72,11 @@ final class DoctrineDBALUpsertWriterTest extends DoctrineDBALTestCase
         $warnings = $execution->getWarnings();
         self::assertCount(1, $warnings);
         self::assertSame('Update affected more than one line.', $warnings[0]->getMessage());
+        // Not about an item: the warning is logged with its message only
+        self::assertStringEndsWith(
+            'WARNING: Update affected more than one line. []' . \PHP_EOL,
+            $execution->getLogger()->getLogsContent(),
+        );
         // The default warning policy reduces the context: the identity is encoded in JSON
         self::assertSame(
             ['table' => 'food', 'identity' => '{"type":"fruit"}', 'count' => 2],

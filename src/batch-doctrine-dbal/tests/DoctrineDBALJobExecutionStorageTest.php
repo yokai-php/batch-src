@@ -198,6 +198,8 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertCount(0, $retrievedUpload->getWarnings());
         self::assertCount(1, $retrievedUpload->getFailures());
         self::assertSame('Test failure', $retrievedUpload->getFailures()[0]->getMessage());
+        // Restored warnings and failures are not logged
+        self::assertSame('', $retrievedExport->getLogger()->getLogsContent());
     }
 
     public function testStoreWarningsThatWereOnlyCounted(): void

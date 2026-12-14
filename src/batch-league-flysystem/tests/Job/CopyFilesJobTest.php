@@ -18,9 +18,12 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotReadMemoryAdapter;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotWriteMemoryAdapter;
+use Yokai\Batch\Tests\Bridge\League\Flysystem\FileFailureAssertions;
 
 final class CopyFilesJobTest extends TestCase
 {
+    use FileFailureAssertions;
+
     public function testWithOneFile(): void
     {
         $source = new Filesystem(new InMemoryFilesystemAdapter());
@@ -102,7 +105,7 @@ final class CopyFilesJobTest extends TestCase
 
     public function testCannotReadSource(): void
     {
-        $source = new Filesystem(new CannotReadMemoryAdapter(new UnableToReadFile()));
+        $source = new Filesystem(new CannotReadMemoryAdapter(UnableToReadFile::fromLocation('file.txt')));
         $destination = new Filesystem(new InMemoryFilesystemAdapter());
         $location = new StaticValueParameterAccessor('file.txt');
 
@@ -117,10 +120,11 @@ final class CopyFilesJobTest extends TestCase
         );
 
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString(
-            'Unable to read file from filesystem.',
-            $execution->getLogger()->getReference(),
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToReadFile::class,
+            'Unable to read file "file.txt" from filesystem. Unable to read file from location: file.txt.',
+            ['{file}' => 'file.txt'],
         );
     }
 
@@ -138,8 +142,12 @@ final class CopyFilesJobTest extends TestCase
         );
 
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString('Unable to copy file.', $execution->getLogger()->getLogsContent());
+        self::assertSingleFileFailure(
+            $execution,
+            CorruptedPathDetected::class,
+            'Unable to copy file "file.txt" to "file.txt".',
+            ['{source}' => 'file.txt', '{destination}' => 'file.txt'],
+        );
     }
 
     public function testCannotWriteDestination(): void
@@ -160,10 +168,11 @@ final class CopyFilesJobTest extends TestCase
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString(
-            'Unable to write file to filesystem.',
-            $execution->getLogger()->getLogsContent(),
+        self::assertSingleFileFailure(
+            $execution,
+            UnableToWriteFile::class,
+            'Unable to write file "file.txt" to filesystem.',
+            ['{file}' => 'file.txt'],
         );
     }
 
@@ -185,8 +194,12 @@ final class CopyFilesJobTest extends TestCase
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
-        self::assertCount(1, $execution->getFailures());
-        self::assertStringContainsString('Unable to copy file.', $execution->getLogger()->getLogsContent());
+        self::assertSingleFileFailure(
+            $execution,
+            CorruptedPathDetected::class,
+            'Unable to copy file "file.txt" to "file.txt".',
+            ['{source}' => 'file.txt', '{destination}' => 'file.txt'],
+        );
     }
 
     public function testWrongLocationType(): void

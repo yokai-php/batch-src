@@ -11,6 +11,7 @@ use League\Flysystem\FilesystemWriter;
 use League\Flysystem\UnableToDeleteFile;
 use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToWriteFile;
+use Yokai\Batch\Bridge\League\Flysystem\FileFailure;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
@@ -62,34 +63,38 @@ final class MoveFilesJob implements JobInterface
                 );
                 $this->source->delete($sourceLocation);
             } catch (UnableToReadFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
-                $jobExecution->getLogger()->error(
-                    'Unable to read file from filesystem.',
-                    ['file' => $sourceLocation],
+                FileFailure::add(
+                    $jobExecution,
+                    $exception,
+                    'Unable to read file "{file}" from filesystem.',
+                    ['{file}' => $sourceLocation],
                 );
 
                 continue;
             } catch (UnableToWriteFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
-                $jobExecution->getLogger()->error(
-                    'Unable to write file to filesystem.',
-                    ['file' => $destinationLocation],
+                FileFailure::add(
+                    $jobExecution,
+                    $exception,
+                    'Unable to write file "{file}" to filesystem.',
+                    ['{file}' => $destinationLocation],
                 );
 
                 continue;
             } catch (UnableToDeleteFile $exception) {
-                $jobExecution->addFailureException($exception, [], false);
-                $jobExecution->getLogger()->error(
-                    'Unable to delete file from filesystem.',
-                    ['file' => $sourceLocation],
+                FileFailure::add(
+                    $jobExecution,
+                    $exception,
+                    'Unable to delete file "{file}" from filesystem.',
+                    ['{file}' => $sourceLocation],
                 );
 
                 continue;
             } catch (FilesystemException $exception) {
-                $jobExecution->addFailureException($exception, [], false);
-                $jobExecution->getLogger()->error(
-                    'Unable to move file.',
-                    ['source' => $sourceLocation, 'destination' => $destinationLocation],
+                FileFailure::add(
+                    $jobExecution,
+                    $exception,
+                    'Unable to move file "{source}" to "{destination}".',
+                    ['{source}' => $sourceLocation, '{destination}' => $destinationLocation],
                 );
 
                 continue;
