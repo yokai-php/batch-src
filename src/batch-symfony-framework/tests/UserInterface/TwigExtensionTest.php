@@ -44,6 +44,7 @@ TWIG
     {
         $twig = new Environment(new ArrayLoader(['default' => <<<TWIG
 {% if yokai_batch_grant_view(execution) %}view {% endif %}
+{% if yokai_batch_grant_traces(execution) %}traces {% endif %}
 {% if yokai_batch_grant_logs(execution) %}logs{% endif %}
 TWIG
         ]));
@@ -52,7 +53,7 @@ TWIG
         $overview = JobExecutionOverview::fromJobExecution(
             JobExecution::createRoot('export', '64f05ed2c172a', new NullJobExecutionLogger()),
         );
-        self::assertSame($granted ? 'view logs' : '', $twig->render('default', ['execution' => $overview]));
+        self::assertSame($granted ? 'view traces logs' : '', $twig->render('default', ['execution' => $overview]));
     }
 
     public static function security(): \Generator

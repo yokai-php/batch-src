@@ -10,7 +10,6 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\JobExecutionOverview;
-use Yokai\Batch\Storage\JobExecutionOverviewInterface;
 
 final class JobExecutionOverviewTest extends TestCase
 {
@@ -48,16 +47,5 @@ final class JobExecutionOverviewTest extends TestCase
         self::assertSame($start, $overview->getStartTime());
         self::assertSame($end, $overview->getEndTime());
         self::assertSame($launched, $overview->getLaunchedAt());
-    }
-
-    public function testExecutionAndOverviewShareTheInterface(): void
-    {
-        $execution = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger());
-
-        self::assertInstanceOf(JobExecutionOverviewInterface::class, $execution);
-        self::assertInstanceOf(
-            JobExecutionOverviewInterface::class,
-            JobExecutionOverview::fromJobExecution($execution)
-        );
     }
 }

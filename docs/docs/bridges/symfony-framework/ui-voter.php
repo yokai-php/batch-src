@@ -7,10 +7,10 @@ namespace App\Security;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
-use Yokai\Batch\Storage\JobExecutionOverviewInterface;
+use Yokai\Batch\Storage\JobExecutionOverview;
 
 /**
- * @extends Voter<string, JobExecutionOverviewInterface|null>
+ * @extends Voter<string, JobExecutionOverview|null>
  */
 final class JobVoter extends Voter
 {
@@ -20,8 +20,7 @@ final class JobVoter extends Voter
     }
 
     /**
-     * @param JobExecutionOverviewInterface|null $subject null for JOB_LIST, the execution for all other attributes:
-     *                                                    a JobExecutionOverview in the list, a JobExecution elsewhere
+     * @param JobExecutionOverview|null $subject null for JOB_LIST, the overview of the execution for all other attributes
      */
     protected function voteOnAttribute(
         string $attribute,
@@ -34,7 +33,7 @@ final class JobVoter extends Voter
         }
 
         // every authenticated user can see the list of executions
-        if (!$subject instanceof JobExecutionOverviewInterface) {
+        if (!$subject instanceof JobExecutionOverview) {
             return $attribute === 'JOB_LIST';
         }
 

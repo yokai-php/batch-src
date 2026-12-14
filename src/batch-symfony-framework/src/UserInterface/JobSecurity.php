@@ -8,7 +8,6 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\JobExecutionOverview;
-use Yokai\Batch\Storage\JobExecutionOverviewInterface;
 
 /**
  * User interface security facade.
@@ -37,34 +36,47 @@ final readonly class JobSecurity
 
     /**
      * Deny access unless granted to access {@see JobExecution} detail.
-     * The subject is a {@see JobExecutionOverview} in the list, a {@see JobExecution} anywhere else.
+     * The voters are given a {@see JobExecutionOverview}, even for a complete {@see JobExecution}.
      *
      * @throws AccessDeniedException
      */
-    public function denyAccessUnlessGrantedView(JobExecutionOverviewInterface $execution): void
+    public function denyAccessUnlessGrantedView(JobExecution|JobExecutionOverview $execution): void
     {
-        $this->denyAccessUnlessGranted($this->viewAttribute, $execution);
+        $this->denyAccessUnlessGranted($this->viewAttribute, $this->overview($execution));
     }
 
     /**
      * Deny access unless granted to access {@see JobExecution} traces.
+     * The voters are given a {@see JobExecutionOverview}, even for a complete {@see JobExecution}.
      *
      * @throws AccessDeniedException
      */
-    public function denyAccessUnlessGrantedTraces(JobExecution $execution): void
+    public function denyAccessUnlessGrantedTraces(JobExecution|JobExecutionOverview $execution): void
     {
-        $this->denyAccessUnlessGranted($this->tracesAttribute, $execution);
+        $this->denyAccessUnlessGranted($this->tracesAttribute, $this->overview($execution));
     }
 
     /**
      * Deny access unless granted to access {@see JobExecution} logs.
-     * The subject is a {@see JobExecutionOverview} in the list, a {@see JobExecution} anywhere else.
+     * The voters are given a {@see JobExecutionOverview}, even for a complete {@see JobExecution}.
      *
      * @throws AccessDeniedException
      */
-    public function denyAccessUnlessGrantedLogs(JobExecutionOverviewInterface $execution): void
+    public function denyAccessUnlessGrantedLogs(JobExecution|JobExecutionOverview $execution): void
     {
-        $this->denyAccessUnlessGranted($this->logsAttribute, $execution);
+        $this->denyAccessUnlessGranted($this->logsAttribute, $this->overview($execution));
+    }
+
+    /**
+     * Voters decide on the overview only, so the same execution gets the same decision in the list and on its page.
+     */
+    private function overview(JobExecution|JobExecutionOverview $execution): JobExecutionOverview
+    {
+        if ($execution instanceof JobExecution) {
+            return JobExecutionOverview::fromJobExecution($execution);
+        }
+
+        return $execution;
     }
 
     /**

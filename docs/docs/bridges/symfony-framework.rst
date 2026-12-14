@@ -428,18 +428,11 @@ This is especially useful if you need different access control rules per ``JobEx
    any user who has the role is granted access, whatever your voter decides.
 
 The subject of the ``list`` attribute is ``null``.
-The subject of the other attributes implements ``JobExecutionOverviewInterface``:
-in the list of executions, it is a ``JobExecutionOverview``, that knows only the id, the job name, the status and the dates;
-on the page of an execution, it is the complete ``JobExecution``.
-The ``traces`` attribute is only checked on the page of an execution, with the ``JobExecution``.
-
-.. warning::
-   Check the ``JobExecutionOverviewInterface`` interface, not the ``JobExecutionOverview`` class:
-   a ``JobExecution`` is not a ``JobExecutionOverview``, so your voter would deny access on the page of an execution.
+The subject of the other attributes is a ``JobExecutionOverview``, in the list of executions as on the page of an execution:
+it knows only the id, the job name, the status and the dates, and the same execution gets the same decision everywhere.
 
 If your voter decides on something the overview does not know, like the parameters of the execution,
-either retrieve the complete execution from the storage in the voter, at the cost of one read per listed execution,
-or deny access in the list and decide on the page of the execution, where the subject is the complete ``JobExecution``.
+retrieve the complete execution from the storage in the voter, at the cost of one read per listed execution.
 
 .. literalinclude:: symfony-framework/ui-voter.php
    :language: php

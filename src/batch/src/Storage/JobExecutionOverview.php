@@ -16,7 +16,7 @@ use Yokai\Batch\JobExecution;
  * It is not a {@see JobExecution}, so it cannot be stored back in place of the complete execution:
  * use {@see JobExecutionStorageInterface::retrieve()} to get the complete execution.
  */
-final readonly class JobExecutionOverview implements JobExecutionOverviewInterface
+final readonly class JobExecutionOverview
 {
     public function __construct(
         private string $id,

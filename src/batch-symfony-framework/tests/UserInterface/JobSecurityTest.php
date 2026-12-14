@@ -13,7 +13,6 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\JobSecurity;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\JobExecutionOverview;
-use Yokai\Batch\Storage\JobExecutionOverviewInterface;
 
 final class JobSecurityTest extends TestCase
 {
@@ -52,12 +51,11 @@ final class JobSecurityTest extends TestCase
         $overview = JobExecutionOverview::fromJobExecution(
             JobExecution::createRoot('64edbf4d9ec24', 'foo', new NullJobExecutionLogger()),
         );
-        unset($expected[self::TRACES]); // traces are only checked on complete executions
 
         self::assertEquals($expected, $this->testWithChecker($attributes, $overview));
     }
 
-    private function testWithChecker(array $attributes, JobExecutionOverviewInterface $execution): array
+    private function testWithChecker(array $attributes, JobExecution|JobExecutionOverview $execution): array
     {
         $authorizationChecker = new class($attributes) implements AuthorizationCheckerInterface {
             public function __construct(private readonly array $attributes)
@@ -69,8 +67,9 @@ final class JobSecurityTest extends TestCase
                 mixed $subject = null,
                 AccessDecision|null $accessDecision = null,
             ): bool {
+                // voters are given the overview, even for a complete execution
                 return \in_array($attribute, $this->attributes, true)
-                    && ($subject === null || $subject instanceof JobExecutionOverviewInterface);
+                    && ($subject === null || $subject instanceof JobExecutionOverview);
             }
         };
 
@@ -105,7 +104,7 @@ final class JobSecurityTest extends TestCase
         ];
     }
 
-    private function test(JobSecurity $security, JobExecutionOverviewInterface|null $execution = null): array
+    private function test(JobSecurity $security, JobExecution|JobExecutionOverview|null $execution = null): array
     {
         $execution ??= JobExecution::createRoot('64edbf4d9ec24', 'foo', new NullJobExecutionLogger());
 
@@ -115,9 +114,6 @@ final class JobSecurityTest extends TestCase
             self::TRACES => true,
             self::LOGS => true,
         ];
-        if (!$execution instanceof JobExecution) {
-            unset($votes[self::TRACES]); // traces are only checked on complete executions
-        }
 
         try {
             $security->denyAccessUnlessGrantedList();
@@ -131,12 +127,10 @@ final class JobSecurityTest extends TestCase
             $votes[self::VIEW] = false;
         }
 
-        if ($execution instanceof JobExecution) {
-            try {
-                $security->denyAccessUnlessGrantedTraces($execution);
-            } catch (AccessDeniedException) {
-                $votes[self::TRACES] = false;
-            }
+        try {
+            $security->denyAccessUnlessGrantedTraces($execution);
+        } catch (AccessDeniedException) {
+            $votes[self::TRACES] = false;
         }
 
         try {

@@ -115,7 +115,6 @@ The warnings and the logs of an execution can be large, and ``query()`` loads th
 
 An overview is not a ``JobExecution``, so it cannot be stored back:
 call ``retrieve()`` to get the complete execution before you change and store it.
-Both implement ``JobExecutionOverviewInterface``, accept it in code that only needs the overview information.
 
 What if my storage cannot be queried?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

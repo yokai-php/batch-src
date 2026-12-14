@@ -680,7 +680,6 @@ Parameters, summary, failures, warnings, child executions and logs are not loade
 `query()` is unchanged, and still returns complete `JobExecution` objects.
 
 An overview is not a `JobExecution`, so it cannot be stored: call `retrieve()` to get the complete execution.
-`JobExecution` and `JobExecutionOverview` both implement the new `Yokai\Batch\Storage\JobExecutionOverviewInterface`.
 
 #### Impact on custom implementations
 
@@ -706,25 +705,22 @@ it reads the files of the requested page one at a time, while you iterate it.
 It can be iterated only once, and it cannot be counted or accessed by index:
 wrap it with `iterator_to_array()` if you need an array (`DoctrineDBALJobExecutionStorage::query()` already returned a generator).
 
-#### Symfony bundle: the list of executions shows overviews
+#### Symfony bundle: the list of executions shows overviews, voters decide on overviews
 
 The list of the user interface now calls `overview()` instead of `query()`.
 
-- **Voters**: in the list, the subject of the `view` and `logs` attributes is a `JobExecutionOverview`,
-  no longer a `JobExecution`. On the page of an execution, it is still the `JobExecution`.
-  A voter that checks `$subject instanceof JobExecution` denies access to every execution of the list:
-  check `$subject instanceof JobExecutionOverviewInterface` instead, and only use its getters
+- **Voters**: the subject of the `view`, `traces` and `logs` attributes is now always a `JobExecutionOverview`,
+  no longer a `JobExecution`, in the list as on the page of an execution:
+  the same execution gets the same decision everywhere.
+  A voter that checks `$subject instanceof JobExecution` denies access to every execution:
+  check `$subject instanceof JobExecutionOverview` instead, and only use its getters
   (`getId()`, `getJobName()`, `getStatus()`, `getStartTime()`, `getEndTime()`, `getLaunchedAt()`).
-  Check the **interface**, not the `JobExecutionOverview` class: a `JobExecution` is not a `JobExecutionOverview`,
-  so a voter checking the class would grant access in the list, and deny it on the page of the execution.
-  If your voter decides on something else, like the parameters of the execution
-  (`$subject->getParameters()`), either retrieve the complete execution in the voter
-  (`$storage->retrieve($subject->getJobName(), $subject->getId())`, one read per listed execution),
-  or deny access in the list and decide on the page of the execution, where the subject is the `JobExecution`.
-- **Twig functions**: `yokai_batch_grant_view()` and `yokai_batch_grant_logs()` accept a `JobExecutionOverviewInterface`.
-  `yokai_batch_grant_traces()` still requires a `JobExecution`.
-- **`JobSecurity`**: `denyAccessUnlessGrantedView()` and `denyAccessUnlessGrantedLogs()` accept a
-  `JobExecutionOverviewInterface`.
+  If your voter decides on something else, like the parameters of the execution (`$subject->getParameters()`),
+  retrieve the complete execution in the voter
+  (`$storage->retrieve($subject->getJobName(), $subject->getId())`, one read per listed execution).
+- **Twig functions and `JobSecurity`**: `yokai_batch_grant_view()`, `yokai_batch_grant_traces()`,
+  `yokai_batch_grant_logs()` and the matching `denyAccessUnlessGranted*()` methods accept either a `JobExecution`
+  or a `JobExecutionOverview`, and give the voters a `JobExecutionOverview`.
 - **Templates**: if you override `list.html.twig`, `executions` contains `JobExecutionOverview` objects.
   `execution.id`, `execution.jobName`, `execution.status`, `execution.startTime`, `execution.endTime`
   and `execution.launchedAt` still work; anything else (`execution.summary`, `execution.warnings`,
@@ -733,7 +729,7 @@ The list of the user interface now calls `overview()` instead of `query()`.
 
 ```diff
 -if (!$subject instanceof JobExecution) {
-+if (!$subject instanceof JobExecutionOverviewInterface) {
++if (!$subject instanceof JobExecutionOverview) {
      return $attribute === 'JOB_LIST';
  }
 ```
