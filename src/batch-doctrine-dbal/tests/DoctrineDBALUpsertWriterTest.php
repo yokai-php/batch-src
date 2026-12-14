@@ -9,6 +9,7 @@ use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALUpsert;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALUpsertWriter;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class DoctrineDBALUpsertWriterTest extends DoctrineDBALTestCase
 {
@@ -26,7 +27,7 @@ final class DoctrineDBALUpsertWriterTest extends DoctrineDBALTestCase
         ]);
 
         $writer = new DoctrineDBALUpsertWriter($this->doctrine);
-        $writer->setJobExecution($execution = JobExecution::createRoot('123', 'testing'));
+        $writer->setJobExecution($execution = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()));
 
         $writer->write([
             new DoctrineDBALUpsert('food', ['id' => 1, 'type' => 'fruit', 'name' => 'Tomatoes']),

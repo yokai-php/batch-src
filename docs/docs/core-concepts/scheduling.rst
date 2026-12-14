@@ -156,6 +156,7 @@ Use the
 `TimeScheduler <https://github.com/yokai-php/batch/blob/1.x/src/Trigger/Scheduler/TimeScheduler.php>`__
 to launch a job once a date has passed.
 An entry is due when its date is before (or equal to) the start time of the trigger job execution.
+When that job execution has not started, the date is compared to the current time of the :doc:`clock </core-concepts/clock>`.
 
 .. literalinclude:: scheduling/time-scheduler.php
    :language: php

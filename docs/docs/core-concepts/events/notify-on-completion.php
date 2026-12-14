@@ -31,7 +31,7 @@ class NotifyWhenImportIsOver
             'Import %s finished with status "%s" in %s, with %d warning(s).',
             $execution->getId(),
             $execution->getStatus()->name,
-            $execution->getDuration()->format('%Hh %Im %Ss'),
+            $execution->getDuration()?->format('%Hh %Im %Ss'),
             \count($execution->getAllWarnings()),
         ));
     }

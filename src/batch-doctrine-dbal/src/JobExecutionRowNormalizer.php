@@ -107,10 +107,10 @@ final readonly class JobExecutionRowNormalizer
             $jobExecution = JobExecution::createRoot(
                 $data['id'],
                 $name,
+                $this->loggerFactory->restore($data['logs'] ?? ''),
                 $status,
                 $parameters,
                 $summary,
-                $this->loggerFactory->restore($data['logs'] ?? ''),
             );
         }
 

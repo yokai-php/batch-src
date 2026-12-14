@@ -13,6 +13,7 @@ use Yokai\Batch\Bridge\League\Flysystem\Job\MoveFilesJob;
 use Yokai\Batch\Bridge\League\Flysystem\Job\Parameters\ListFilesParameterAccessor;
 use Yokai\Batch\Bridge\OpenSpout\Reader\FlatFileReader;
 use Yokai\Batch\Bridge\OpenSpout\Reader\HeaderStrategy;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -71,7 +72,10 @@ final class ImportOrdersFromRemoteCsvTest extends JobTestCase
 
     protected function createJob(JobExecutionStorageInterface $executionStorage): JobInterface
     {
-        $executionDir = new ReplaceWithVariablesParameterAccessor(new StaticValueParameterAccessor('processing/{id}'));
+        $executionDir = new ReplaceWithVariablesParameterAccessor(
+            new StaticValueParameterAccessor('processing/{id}'),
+            new SystemClock(),
+        );
 
         $importFileJob = new ItemJob(
             50,
@@ -93,7 +97,8 @@ final class ImportOrdersFromRemoteCsvTest extends JobTestCase
                 new JobExecutionFactory(
                     new UniqidJobExecutionIdGenerator(),
                     new NullJobExecutionParametersBuilder(),
-                    new InMemoryJobExecutionLoggerFactory(),
+                    new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                    new SystemClock(),
                 ),
                 $executionStorage,
             ),

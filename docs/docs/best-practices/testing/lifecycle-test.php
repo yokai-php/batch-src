@@ -12,6 +12,7 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 class LimitReader extends AbstractElementDecorator implements ItemReaderInterface
 {
@@ -55,7 +56,7 @@ class LimitReaderTest extends TestCase
             $writer,
             new NullJobExecutionStorage(),
         );
-        $job->execute(JobExecution::createRoot('123', 'testing'));
+        $job->execute(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()));
 
         self::assertSame([1, 2, 3], $writer->getItems());
 

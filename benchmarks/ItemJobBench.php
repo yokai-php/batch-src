@@ -7,6 +7,7 @@ namespace Yokai\Batch\Sources\Benchmarks;
 use PhpBench\Attributes as Bench;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Job\Item\ItemJob;
@@ -76,8 +77,8 @@ final class ItemJobBench
         $directory = Workspace::path($this->workspace);
 
         $this->loggerFactory = match ($params['logs']) {
-            'stream' => new StreamJobExecutionLoggerFactory($directory . '/logs'),
-            default => new InMemoryJobExecutionLoggerFactory(),
+            'stream' => new StreamJobExecutionLoggerFactory($directory . '/logs', new SystemClock()),
+            default => new InMemoryJobExecutionLoggerFactory(new SystemClock()),
         };
         if ($params['storage'] === 'dbal') {
             $storage = new DoctrineDBALJobExecutionStorage(

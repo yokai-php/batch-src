@@ -7,6 +7,7 @@ namespace Yokai\Batch\Tests\Bridge\Symfony\Messenger;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Bridge\Symfony\Messenger\LaunchJobMessage;
 use Yokai\Batch\Bridge\Symfony\Messenger\LaunchJobMessageHandler;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -37,7 +38,8 @@ final class LaunchJobMessageHandlerTest extends TestCase
                 new JobExecutionFactory(
                     new SequenceJobExecutionIdGenerator(['123456']),
                     new NullJobExecutionParametersBuilder(),
-                    new InMemoryJobExecutionLoggerFactory(),
+                    new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                    new SystemClock(),
                 ),
                 $jobExecutionStorage,
             ),
@@ -45,6 +47,7 @@ final class LaunchJobMessageHandlerTest extends TestCase
                 JobRegistry::fromJobArray(['foo' => $job]),
                 $jobExecutionStorage,
                 null,
+                new SystemClock(),
             ),
         );
         $handler->__invoke(new LaunchJobMessage('foo', ['bar' => 'BAR']));

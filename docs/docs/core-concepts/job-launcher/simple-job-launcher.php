@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -26,17 +27,20 @@ $jobs = new JobContainer([
     },
 ]);
 $jobExecutionStorage = new NullJobExecutionStorage();
+// you can instead use any psr/clock implementation
+$clock = new SystemClock();
 
 $launcher = new SimpleJobLauncher(
     new JobExecutionAccessor(
         new JobExecutionFactory(
             new UniqidJobExecutionIdGenerator(),
             new NullJobExecutionParametersBuilder(),
-            new InMemoryJobExecutionLoggerFactory(),
+            new InMemoryJobExecutionLoggerFactory($clock),
+            $clock,
         ),
         $jobExecutionStorage,
     ),
-    new JobExecutor(new JobRegistry($jobs), $jobExecutionStorage, null),
+    new JobExecutor(new JobRegistry($jobs), $jobExecutionStorage, null, $clock),
 );
 
 $execution = $launcher->launch('your.job.name', ['job' => ['configuration']]);

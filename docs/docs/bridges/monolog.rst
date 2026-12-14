@@ -13,6 +13,7 @@ The
 `StreamJobExecutionLoggerFactory <https://github.com/yokai-php/batch-monolog/blob/1.x/src/StreamJobExecutionLoggerFactory.php>`__
 creates one log file per job execution, named after the job execution id.
 Logs written during execution are readable afterwards via the same reference.
+It gives Monolog the :doc:`clock </core-concepts/clock>` that dates the log records.
 
 .. warning::
    The directory must be shared by every process that launches, executes or displays job executions.

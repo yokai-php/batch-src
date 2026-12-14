@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
+
+/** @var ClockInterface $clock */
 
 // Subdirectory names are taken from a hash of the job execution id.
 // With subDirectories: 2, charsPerDirectory: 2, a job execution id
@@ -11,6 +14,7 @@ use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 
 new StreamJobExecutionLoggerFactory(
     directory: '/var/log/batch',
+    clock: $clock,
     subDirectories: 2,
     charsPerDirectory: 2,
 );

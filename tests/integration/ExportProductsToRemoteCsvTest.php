@@ -9,6 +9,7 @@ use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use Yokai\Batch\Bridge\League\Flysystem\Job\MoveFilesJob;
 use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
@@ -58,6 +59,7 @@ final class ExportProductsToRemoteCsvTest extends JobTestCase
                     new FlatFileWriter(
                         filePath: new ReplaceWithVariablesParameterAccessor(
                             new StaticValueParameterAccessor(self::LOCAL_DIR . '/{id}/products.csv'),
+                            new SystemClock(),
                         ),
                         headers: ['sku', 'price'],
                     ),
@@ -66,6 +68,7 @@ final class ExportProductsToRemoteCsvTest extends JobTestCase
                 'upload' => new MoveFilesJob(
                     location: new ReplaceWithVariablesParameterAccessor(
                         new StaticValueParameterAccessor('{id}/products.csv'),
+                        new SystemClock(),
                     ),
                     source: $this->local,
                     destination: $this->remote,

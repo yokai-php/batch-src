@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\JobWithChildJobs;
@@ -11,6 +12,7 @@ use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
 /** @var JobExecutionStorageInterface $jobExecutionStorage */
+/** @var ClockInterface $clock */
 
 // you can instead use any psr-11 container implementation
 // @see https://packagist.org/providers/psr/container-implementation
@@ -39,6 +41,7 @@ $job = new JobWithChildJobs(
         jobRegistry: new JobRegistry($container),
         jobExecutionStorage: $jobExecutionStorage,
         eventDispatcher: null, // or any implementation of psr-14 event dispatcher
+        clock: $clock,
     ),
     childJobs: ['export', 'upload'], // the jobs to execute
 );

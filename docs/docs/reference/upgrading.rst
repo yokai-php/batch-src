@@ -37,7 +37,8 @@ The 1.0 guide covers these topics:
 * ``SortDirection`` is now a backed enum (breaking);
 * new method ``QueryableJobExecutionStorageInterface::purge()`` (breaking for custom implementations);
 * OpenSpout: ``HeaderStrategy`` and ``SheetFilter`` interface changes (breaking);
-* stricter checks on invalid values (breaking for invalid usages).
+* stricter checks on invalid values (breaking for invalid usages);
+* dates come from a PSR-20 clock (breaking).
 
 Where is the 0.x documentation?
 ------------------------------------------------------------

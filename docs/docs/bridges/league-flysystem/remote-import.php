@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use League\Flysystem\FilesystemOperator;
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\Bridge\League\Flysystem\Job\CopyFilesJob;
 use Yokai\Batch\Bridge\League\Flysystem\Job\DeleteFilesJob;
 use Yokai\Batch\Bridge\League\Flysystem\Job\MoveFilesJob;
@@ -22,8 +23,9 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /** @var FilesystemOperator $local local filesystem, with "/var/batch" as root directory */
 /** @var JobLauncherInterface $launcher */
 /** @var JobExecutionStorageInterface $jobExecutionStorage */
+/** @var ClockInterface $clock */
 
-$executionDir = new ReplaceWithVariablesParameterAccessor(new StaticValueParameterAccessor('processing/{id}'));
+$executionDir = new ReplaceWithVariablesParameterAccessor(new StaticValueParameterAccessor('processing/{id}'), $clock);
 
 JobWithChildJobs::withAnonymousChildren(
     [
@@ -74,4 +76,5 @@ JobWithChildJobs::withAnonymousChildren(
         ),
     ],
     $jobExecutionStorage,
+    $clock,
 );

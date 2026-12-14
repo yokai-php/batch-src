@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Job;
 
 use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Yokai\Batch\Bridge\Symfony\Framework\JobWithStaticNameInterface;
 use Yokai\Batch\Job\AbstractDecoratedJob;
 use Yokai\Batch\Launcher\JobLauncherInterface;
@@ -19,16 +21,19 @@ final class TriggerScheduledJobs extends AbstractDecoratedJob implements JobWith
         return 'trigger-scheduled-jobs';
     }
 
-    public function __construct(JobLauncherInterface $jobLauncher) // the default job launcher is autowired
-    {
+    public function __construct(
+        JobLauncherInterface $jobLauncher, // the default job launcher is autowired
+        #[Autowire(service: 'yokai_batch.clock')]
+        ClockInterface $clock, // the clock used by the bundle
+    ) {
         parent::__construct(
             new TriggerScheduledJobsJob(
                 [
                     new TimeScheduler([
                         [new DateTimeImmutable('2030-01-01 00:00:00'), 'open-new-year-sales', [], 'new-year-sales-2030'],
-                    ]),
+                    ], $clock),
                     new CallbackScheduler([
-                        [fn() => (int)\date('N') === 1, 'weekly-report', [], 'weekly-report-' . \date('o-W')],
+                        [fn() => (int)$clock->now()->format('N') === 1, 'weekly-report', [], 'weekly-report-' . $clock->now()->format('o-W')],
                     ]),
                 ],
                 $jobLauncher,

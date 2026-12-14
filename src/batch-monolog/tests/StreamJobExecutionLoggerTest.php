@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests\Bridge\Monolog;
 
+use DateTimeImmutable;
 use Monolog\Formatter\JsonFormatter;
+use Monolog\Formatter\LineFormatter;
 use Monolog\Processor\PsrLogMessageProcessor;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLogger;
+use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Test\Clock\FrozenClock;
 
 final class StreamJobExecutionLoggerTest extends TestCase
 {
@@ -42,7 +46,7 @@ final class StreamJobExecutionLoggerTest extends TestCase
     public function testGetLogsIsEmptyWhenFileDoesNotExist(): void
     {
         $path = $this->tmpDir . '/nonexistent.log';
-        $logger = new StreamJobExecutionLogger($path, 'nonexistent.log');
+        $logger = new StreamJobExecutionLogger($path, 'nonexistent.log', new SystemClock());
 
         self::assertSame([], \iterator_to_array($logger->getLogs()));
     }
@@ -50,7 +54,7 @@ final class StreamJobExecutionLoggerTest extends TestCase
     public function testGetLogsContentIsEmptyWhenFileDoesNotExist(): void
     {
         $path = $this->tmpDir . '/nonexistent.log';
-        $logger = new StreamJobExecutionLogger($path, 'nonexistent.log');
+        $logger = new StreamJobExecutionLogger($path, 'nonexistent.log', new SystemClock());
 
         self::assertSame('', $logger->getLogsContent());
     }
@@ -104,6 +108,26 @@ final class StreamJobExecutionLoggerTest extends TestCase
 
         self::assertNotNull($first);
         self::assertStringContainsString('line one', $first);
+    }
+
+    public function testClockGivesTheDateOfRecords(): void
+    {
+        $clock = new FrozenClock(new DateTimeImmutable('2026-12-12 13:14:15'));
+        $logger = new StreamJobExecutionLogger(
+            $this->tmpDir . '/test.log',
+            'test.log',
+            $clock,
+            formatter: new LineFormatter("%datetime% %message%\n", 'Y-m-d H:i:s'),
+        );
+
+        $logger->info('first');
+        $clock->advance('PT5S');
+        $logger->info('second');
+
+        self::assertSame(
+            ['2026-12-12 13:14:15 first', '2026-12-12 13:14:20 second'],
+            \iterator_to_array($logger->getLogs()),
+        );
     }
 
     public function testProcessorIsApplied(): void
@@ -180,6 +204,7 @@ final class StreamJobExecutionLoggerTest extends TestCase
         return new StreamJobExecutionLogger(
             $this->tmpDir . '/' . $filename,
             $filename,
+            new SystemClock(),
             $processors,
             $formatter,
         );

@@ -12,9 +12,11 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToWriteFile;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Bridge\League\Flysystem\Job\MoveFilesJob;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotDeleteMemoryAdapter;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotReadMemoryAdapter;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotWriteMemoryAdapter;
@@ -31,7 +33,9 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file.txt'), 'file.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute(JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(new SystemClock()))
+        );
 
         self::assertFalse($source->has('file.txt'), 'file.txt does exists anymore on source filesystem');
         self::assertTrue($destination->has('file.txt'), 'file.txt now exists on destination filesystem');
@@ -50,7 +54,9 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file-2.txt'), 'file-2.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute(JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(new SystemClock()))
+        );
 
         self::assertFalse($source->has('file-1.txt'), 'file-1.txt does exists anymore on source filesystem');
         self::assertTrue($destination->has('file-1.txt'), 'file-1.txt now exists on destination filesystem');
@@ -80,7 +86,9 @@ final class MoveFilesJobTest extends TestCase
         );
 
         $job = new MoveFilesJob($location, $source, $destination, $transformDestination);
-        $job->execute(JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(new SystemClock()))
+        );
 
         self::assertFalse($source->has('source-file.txt'), 'source-file.txt does exists anymore on source filesystem');
         self::assertFalse(
@@ -104,7 +112,11 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file.txt'), 'file.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute($execution = JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            $execution = JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
         self::assertCount(1, $execution->getFailures());
@@ -123,7 +135,11 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file.txt'), 'file.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute($execution = JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            $execution = JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
         self::assertCount(1, $execution->getFailures());
@@ -139,7 +155,11 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file.txt'), 'file.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute($execution = JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            $execution = JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
@@ -160,7 +180,11 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file.txt'), 'file.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute($execution = JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            $execution = JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertFalse($destination->has('file.txt'), 'file.txt still not exists on destination filesystem');
@@ -178,7 +202,11 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file.txt'), 'file.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute($execution = JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            $execution = JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertTrue($destination->has('file.txt'), 'file.txt now exists on destination filesystem');
@@ -199,7 +227,11 @@ final class MoveFilesJobTest extends TestCase
         self::assertFalse($destination->has('file.txt'), 'file.txt does not exists yet on destination filesystem');
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute($execution = JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            $execution = JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertTrue($source->has('file.txt'), 'file.txt still exists on source filesystem');
         self::assertTrue($destination->has('file.txt'), 'file.txt now exists on destination filesystem');
@@ -217,7 +249,9 @@ final class MoveFilesJobTest extends TestCase
         $location = new StaticValueParameterAccessor(null);
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute(JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(new SystemClock()))
+        );
     }
 
     public function testWrongDestinationType(): void
@@ -232,7 +266,9 @@ final class MoveFilesJobTest extends TestCase
         $transformation = fn() => null;
 
         $job = new MoveFilesJob($location, $source, $destination, $transformation);
-        $job->execute(JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(new SystemClock()))
+        );
     }
 
     public function testWrongLocationTypeInList(): void
@@ -245,6 +281,8 @@ final class MoveFilesJobTest extends TestCase
         $location = new StaticValueParameterAccessor([123]);
 
         $job = new MoveFilesJob($location, $source, $destination);
-        $job->execute(JobExecution::createRoot('123456', 'phpunit-move-file'));
+        $job->execute(
+            JobExecution::createRoot('123456', 'phpunit-move-file', new InMemoryJobExecutionLogger(new SystemClock()))
+        );
     }
 }

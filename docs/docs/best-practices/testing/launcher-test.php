@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Launcher\JobLauncherInterface;
+use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Launcher\BufferingJobLauncher;
 
@@ -24,7 +25,10 @@ class ReportSchedulerTest extends TestCase
 {
     public function testMonthlyReportIsLaunched(): void
     {
-        $launcher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['first', 'second']));
+        $launcher = new BufferingJobLauncher(
+            new SequenceJobExecutionIdGenerator(['first', 'second']),
+            new FrozenClock(new DateTimeImmutable('2026-11-30 23:00:00')),
+        );
         $scheduler = new ReportScheduler($launcher);
 
         $id = $scheduler->scheduleMonthlyReport(2026, 11);
@@ -37,5 +41,6 @@ class ReportSchedulerTest extends TestCase
         self::assertSame('first', $execution->getId());
         self::assertSame(2026, $execution->getParameter('year'));
         self::assertSame(11, $execution->getParameter('month'));
+        self::assertEquals(new DateTimeImmutable('2026-11-30 23:00:00'), $execution->getLaunchedAt());
     }
 }

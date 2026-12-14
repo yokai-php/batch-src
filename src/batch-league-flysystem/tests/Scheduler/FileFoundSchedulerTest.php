@@ -9,9 +9,11 @@ use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use League\Flysystem\UnableToCheckExistence;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Bridge\League\Flysystem\Scheduler\FileFoundScheduler;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Tests\Bridge\League\Flysystem\Dummy\CannotCheckMemoryAdapter;
 use Yokai\Batch\Trigger\Scheduler\ScheduledJob;
 
@@ -21,7 +23,11 @@ final class FileFoundSchedulerTest extends TestCase
     {
         $filesystem = new Filesystem(new InMemoryFilesystemAdapter());
         $location = new StaticValueParameterAccessor('file.txt');
-        $execution = JobExecution::createRoot('123', 'schedule-jobs');
+        $execution = JobExecution::createRoot(
+            '123',
+            'schedule-jobs',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
 
         $scheduler = new FileFoundScheduler($filesystem, $location, 'test.scheduled');
 
@@ -41,7 +47,11 @@ final class FileFoundSchedulerTest extends TestCase
     {
         $filesystem = new Filesystem(new InMemoryFilesystemAdapter());
         $location = new StaticValueParameterAccessor('file.txt');
-        $execution = JobExecution::createRoot('123', 'schedule-jobs');
+        $execution = JobExecution::createRoot(
+            '123',
+            'schedule-jobs',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
 
         $scheduler = new FileFoundScheduler(
             $filesystem,
@@ -67,7 +77,11 @@ final class FileFoundSchedulerTest extends TestCase
     {
         $filesystem = new Filesystem(new InMemoryFilesystemAdapter());
         $location = new StaticValueParameterAccessor('file.txt');
-        $execution = JobExecution::createRoot('123', 'schedule-jobs');
+        $execution = JobExecution::createRoot(
+            '123',
+            'schedule-jobs',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
 
         $scheduler = new FileFoundScheduler(
             $filesystem,
@@ -96,7 +110,11 @@ final class FileFoundSchedulerTest extends TestCase
 
         $filesystem = new Filesystem(new InMemoryFilesystemAdapter());
         $location = new StaticValueParameterAccessor(null);
-        $execution = JobExecution::createRoot('123', 'schedule-jobs');
+        $execution = JobExecution::createRoot(
+            '123',
+            'schedule-jobs',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
 
         $scheduler = new FileFoundScheduler($filesystem, $location, 'test.scheduled');
 
@@ -107,7 +125,11 @@ final class FileFoundSchedulerTest extends TestCase
     {
         $filesystem = new Filesystem(new CannotCheckMemoryAdapter(new UnableToCheckExistence()));
         $location = new StaticValueParameterAccessor('file.txt');
-        $execution = JobExecution::createRoot('123', 'schedule-jobs');
+        $execution = JobExecution::createRoot(
+            '123',
+            'schedule-jobs',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
 
         $scheduler = new FileFoundScheduler($filesystem, $location, 'test.scheduled');
 

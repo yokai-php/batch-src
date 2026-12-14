@@ -159,6 +159,17 @@ You can configure what your id will be like:
       # id: symfony.uuid.time
       # id: symfony.ulid
 
+Clock of the job executions
+------------------------------------------------------------
+
+The dates of the job executions come from a :doc:`clock </core-concepts/clock>`.
+The bundle uses the clock of your application when there is one
+(the ``clock`` service, or else the ``Psr\Clock\ClockInterface`` service),
+and the ``SystemClock`` of the library otherwise.
+There is nothing to configure.
+The clock used by the bundle is the ``yokai_batch.clock`` service:
+define a service, or an alias, with this id to give the bundle a clock of its own.
+
 Configure job execution log storage
 ------------------------------------------------------------
 

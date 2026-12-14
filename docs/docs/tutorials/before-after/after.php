@@ -18,6 +18,7 @@ use Yokai\Batch\Job\Item\Reader\Filesystem\JsonLinesReader;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 #[AsCommand(name: 'app:import')]
 final class ImportCommand extends Command
@@ -40,7 +41,7 @@ final class ImportCommand extends Command
             ]),
             writer: new ObjectWriter($this->doctrine),
             executionStorage: new NullJobExecutionStorage(),
-        ))->execute(JobExecution::createRoot('1', 'import'));
+        ))->execute(JobExecution::createRoot('1', 'import', new NullJobExecutionLogger()));
 
         return self::SUCCESS;
     }

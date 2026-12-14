@@ -10,7 +10,9 @@ use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
@@ -43,9 +45,14 @@ class ImportEmailsJobTest extends TestCase
             $writer,
             $storage,
         );
-        $executor = new JobExecutor(JobRegistry::fromJobArray(['import-emails' => $job]), $storage, null);
+        $executor = new JobExecutor(
+            JobRegistry::fromJobArray(['import-emails' => $job]),
+            $storage,
+            null,
+            new FrozenClock(new DateTimeImmutable('2026-01-01 10:00:00')),
+        );
 
-        $execution = JobExecution::createRoot('123', 'import-emails');
+        $execution = JobExecution::createRoot('123', 'import-emails', new NullJobExecutionLogger());
         $executor->execute($execution);
 
         // The status
@@ -87,9 +94,14 @@ class ImportEmailsJobTest extends TestCase
             new InMemoryWriter(),
             $storage,
         );
-        $executor = new JobExecutor(JobRegistry::fromJobArray(['import-emails' => $job]), $storage, null);
+        $executor = new JobExecutor(
+            JobRegistry::fromJobArray(['import-emails' => $job]),
+            $storage,
+            null,
+            new FrozenClock(new DateTimeImmutable('2026-01-01 10:00:00')),
+        );
 
-        $execution = JobExecution::createRoot('123', 'import-emails');
+        $execution = JobExecution::createRoot('123', 'import-emails', new NullJobExecutionLogger());
         $executor->execute($execution);
 
         self::assertSame(BatchStatus::Failed, $execution->getStatus());

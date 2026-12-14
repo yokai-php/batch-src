@@ -6,6 +6,7 @@ namespace Yokai\Batch\Sources\Benchmarks\Support;
 
 use RuntimeException;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
@@ -29,7 +30,9 @@ final class Run
 
         $id = \bin2hex(\random_bytes(8));
         $execution = JobExecution::createRoot($id, 'benchmark', logger: $loggerFactory->create($id));
-        (new JobExecutor(JobRegistry::fromJobArray(['benchmark' => $job]), $storage, null))->execute($execution);
+        $registry = JobRegistry::fromJobArray(['benchmark' => $job]);
+        $executor = new JobExecutor($registry, $storage, null, new SystemClock());
+        $executor->execute($execution);
 
         if ($execution->getStatus() !== BatchStatus::Completed) {
             $failures = [];

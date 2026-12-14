@@ -26,7 +26,8 @@ What types of parameter accessors exist?
 * `ParentJobExecutionAccessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Parameters/ParentJobExecutionAccessor.php>`__:
   use another parameter accessor on job execution’s parent execution.
 * `ReplaceWithVariablesParameterAccessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Parameters/ReplaceWithVariablesParameterAccessor.php>`__:
-  use another parameter accessor to get string value, and replace variables before returning.
+  use another parameter accessor to get string value, and replace variables before returning
+  (``{job}``, ``{id}``, ``{date}`` the start time of the job execution, or the current time of the clock, ``{seed}``).
 * `RootJobExecutionAccessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Parameters/RootJobExecutionAccessor.php>`__:
   use another parameter accessor on job execution’s root execution.
 * `SiblingJobExecutionAccessor <https://github.com/yokai-php/batch/blob/1.x/src/Job/Parameters/SiblingJobExecutionAccessor.php>`__:

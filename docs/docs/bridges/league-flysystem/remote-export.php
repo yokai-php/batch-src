@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use League\Flysystem\FilesystemOperator;
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\Bridge\League\Flysystem\Job\MoveFilesJob;
 use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
 use Yokai\Batch\Job\Item\ItemJob;
@@ -19,6 +20,7 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /** @var ItemReaderInterface $productReader */
 /** @var ItemProcessorInterface $productProcessor */
 /** @var JobExecutionStorageInterface $jobExecutionStorage */
+/** @var ClockInterface $clock */
 
 JobWithChildJobs::withAnonymousChildren(
     [
@@ -30,6 +32,7 @@ JobWithChildJobs::withAnonymousChildren(
             new FlatFileWriter(
                 filePath: new ReplaceWithVariablesParameterAccessor(
                     new StaticValueParameterAccessor('/var/batch/{id}/products.csv'),
+                    $clock,
                 ),
                 headers: ['sku', 'price'],
             ),
@@ -39,6 +42,7 @@ JobWithChildJobs::withAnonymousChildren(
         'upload' => new MoveFilesJob(
             location: new ReplaceWithVariablesParameterAccessor(
                 new StaticValueParameterAccessor('{id}/products.csv'),
+                $clock,
             ),
             source: $local,
             destination: $remote,
@@ -49,4 +53,5 @@ JobWithChildJobs::withAnonymousChildren(
         ),
     ],
     $jobExecutionStorage,
+    $clock,
 );

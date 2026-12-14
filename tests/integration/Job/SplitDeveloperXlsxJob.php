@@ -11,6 +11,7 @@ use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final readonly class SplitDeveloperXlsxJob implements JobInterface
 {
@@ -80,7 +81,7 @@ final readonly class SplitDeveloperXlsxJob implements JobInterface
     private function writeToCsv(string $filename, array $data, array $headers): void
     {
         $writer = new FlatFileWriter(new StaticValueParameterAccessor($filename), null, null, $headers);
-        $writer->setJobExecution(JobExecution::createRoot('fake', 'fake'));
+        $writer->setJobExecution(JobExecution::createRoot('fake', 'fake', new NullJobExecutionLogger()));
         $writer->initialize();
         $writer->write($data);
         $writer->flush();

@@ -13,6 +13,7 @@ use Twig\Loader\ArrayLoader;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\JobSecurity;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\TwigExtension;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class TwigExtensionTest extends TestCase
 {
@@ -30,7 +31,10 @@ TWIG
 
         self::assertSame(
             $granted ? 'list view traces logs' : '',
-            $twig->render('default', ['execution' => JobExecution::createRoot('export', '64f05ed2c172a')]),
+            $twig->render(
+                'default',
+                ['execution' => JobExecution::createRoot('export', '64f05ed2c172a', new NullJobExecutionLogger())]
+            ),
         );
     }
 
