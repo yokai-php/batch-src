@@ -10,12 +10,12 @@ use Yokai\Batch\Job\Item\ItemReaderInterface;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
-use Yokai\Batch\Logger\NullJobExecutionLogger;
 
-class LimitReader extends AbstractElementDecorator implements ItemReaderInterface
+final class LimitReader extends AbstractElementDecorator implements ItemReaderInterface
 {
     public function __construct(
         private ItemReaderInterface $reader,
@@ -41,7 +41,7 @@ class LimitReader extends AbstractElementDecorator implements ItemReaderInterfac
     }
 }
 
-class LimitReaderTest extends TestCase
+final class LimitReaderTest extends TestCase
 {
     public function testDecoratedReaderIsUsedProperly(): void
     {

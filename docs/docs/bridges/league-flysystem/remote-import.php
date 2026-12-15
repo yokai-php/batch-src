@@ -24,7 +24,6 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /** @var JobLauncherInterface $launcher */
 /** @var JobExecutionStorageInterface $jobExecutionStorage */
 /** @var ClockInterface $clock */
-
 $executionDir = new ReplaceWithVariablesParameterAccessor(new StaticValueParameterAccessor('processing/{id}'), $clock);
 
 JobWithChildJobs::withAnonymousChildren(
@@ -38,10 +37,10 @@ JobWithChildJobs::withAnonymousChildren(
             ),
             source: $remote,
             destination: $remote,
-            transformLocation: fn(string $path, JobExecution $execution) => \sprintf(
+            transformLocation: fn(string $path, JobExecution $execution) => sprintf(
                 'processing/%s/%s',
                 $execution->getId(),
-                \basename($path),
+                basename($path),
             ),
         ),
         // copy files from "processing/{id}/" on the remote filesystem, to the same path on the local filesystem
@@ -67,7 +66,7 @@ JobWithChildJobs::withAnonymousChildren(
             location: new ListFilesParameterAccessor($remote, $executionDir),
             source: $remote,
             destination: $remote,
-            transformLocation: fn(string $path) => 'archive/' . \substr($path, \strlen('processing/')),
+            transformLocation: fn(string $path) => 'archive/' . substr($path, strlen('processing/')),
         ),
         // delete files from "processing/{id}/" on the local filesystem
         'cleanup' => new DeleteFilesJob(

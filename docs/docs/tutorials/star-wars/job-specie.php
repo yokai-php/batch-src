@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Job\Import;
 
-use App\Entity\Specie;
 use App\Entity\Planet;
+use App\Entity\Specie;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;

@@ -8,7 +8,6 @@ use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
 
 /** @var Filesystem $filesystem */
-
 $scheduler = new FileFoundScheduler(
     filesystem: $filesystem,
     location: new StaticValueParameterAccessor('inbox/orders.csv'),

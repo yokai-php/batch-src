@@ -6,7 +6,6 @@ use Doctrine\Persistence\ConnectionRegistry;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALQueryOffsetReader;
 
 /** @var ConnectionRegistry $connectionRegistry */
-
 new DoctrineDBALQueryOffsetReader(
     doctrine: $connectionRegistry,
     sql: 'select * from user limit {limit} offset {offset};',

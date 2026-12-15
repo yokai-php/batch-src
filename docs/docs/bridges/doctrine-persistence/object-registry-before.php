@@ -27,7 +27,7 @@ final class DenormalizeProductProcessor implements ItemProcessorInterface
 
         $product->setName($item['name']);
         $product->setPrice($item['price']);
-        //...
+        // ...
 
         return $product;
     }

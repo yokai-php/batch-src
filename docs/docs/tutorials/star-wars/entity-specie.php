@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
@@ -18,14 +20,14 @@ class Specie
 
     #[ORM\Column(type: 'string', unique: true)]
     #[Assert\NotNull]
-    public ?string $name;
+    public string|null $name;
 
     #[ORM\Column(type: 'string', nullable: true)]
-    public ?string $classification;
+    public string|null $classification;
 
     #[ORM\Column(type: 'string', nullable: true)]
-    public ?string $language;
+    public string|null $language;
 
     #[ORM\ManyToOne(targetEntity: Planet::class)]
-    public ?Planet $homeWorld;
+    public Planet|null $homeWorld;
 }

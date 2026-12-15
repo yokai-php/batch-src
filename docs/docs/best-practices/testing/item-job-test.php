@@ -16,19 +16,19 @@ use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
-class RejectInvalidEmailProcessor implements ItemProcessorInterface
+final class RejectInvalidEmailProcessor implements ItemProcessorInterface
 {
     public function process(mixed $item): mixed
     {
-        if (!\is_array($item) || !isset($item['email']) || !\is_string($item['email'])) {
+        if (!is_array($item) || !isset($item['email']) || !is_string($item['email'])) {
             throw SkipItemException::withWarning($item, 'The row has no email.');
         }
 
-        return \strtolower($item['email']);
+        return strtolower($item['email']);
     }
 }
 
-class ImportEmailsJobTest extends TestCase
+final class ImportEmailsJobTest extends TestCase
 {
     public function testInvalidRowsAreSkipped(): void
     {

@@ -10,7 +10,7 @@ use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 
 // Send each product to the sheet of its family
-class ProductToFamilySheetProcessor implements ItemProcessorInterface
+final class ProductToFamilySheetProcessor implements ItemProcessorInterface
 {
     public function process(mixed $item): WriteToSheetItem
     {

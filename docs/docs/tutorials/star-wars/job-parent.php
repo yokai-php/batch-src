@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Job\Import;
 
 use Yokai\Batch\Bridge\Symfony\Framework\Attribute\AsJob;

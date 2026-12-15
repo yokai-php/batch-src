@@ -6,11 +6,11 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\ListableJobExecutionStorageInterface;
 use Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait;
-use Yokai\Batch\Logger\NullJobExecutionLogger;
 
-class ArrayJobExecutionStorage implements ListableJobExecutionStorageInterface
+final class ArrayJobExecutionStorage implements ListableJobExecutionStorageInterface
 {
     /**
      * @var array<string, array<string, JobExecution>>
@@ -39,11 +39,11 @@ class ArrayJobExecutionStorage implements ListableJobExecutionStorageInterface
 
     public function list(string $jobName): iterable
     {
-        return \array_values($this->executions[$jobName] ?? []);
+        return array_values($this->executions[$jobName] ?? []);
     }
 }
 
-class ArrayJobExecutionStorageTest extends TestCase
+final class ArrayJobExecutionStorageTest extends TestCase
 {
     use JobExecutionStorageTestTrait;
 
@@ -66,7 +66,9 @@ class ArrayJobExecutionStorageTest extends TestCase
     {
         $this->expectException(CannotRemoveJobExecutionException::class);
 
-        (new ArrayJobExecutionStorage())->remove(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
+        (new ArrayJobExecutionStorage())->remove(
+            JobExecution::createRoot('123', 'export', new NullJobExecutionLogger())
+        );
     }
 
     public function testList(): void

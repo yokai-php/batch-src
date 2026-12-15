@@ -9,7 +9,7 @@ use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
 
-class FailedExecutionsFinder
+final class FailedExecutionsFinder
 {
     public function __construct(
         private JobExecutionStorageInterface $storage,

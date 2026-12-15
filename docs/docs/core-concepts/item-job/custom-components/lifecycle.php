@@ -9,7 +9,7 @@ use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobParametersAwareInterface;
 use Yokai\Batch\Job\JobParametersAwareTrait;
 
-class CsvFileWriter implements ItemWriterInterface, InitializableInterface, TerminableInterface, JobParametersAwareInterface
+final class CsvFileWriter implements ItemWriterInterface, InitializableInterface, TerminableInterface, JobParametersAwareInterface
 {
     use JobParametersAwareTrait;
 

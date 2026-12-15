@@ -118,7 +118,7 @@ This is what you would do from another script, or another day, knowing only the 
 
 .. literalinclude:: first-job/import.php
    :language: php
-   :lines: 110-114
+   :lines: 110-116
 
 The complete script
 ------------------------------------------------------------

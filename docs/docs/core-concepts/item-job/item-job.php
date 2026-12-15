@@ -8,7 +8,7 @@ use Yokai\Batch\Job\Item\ItemReaderInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 
-class ItemReader implements ItemReaderInterface
+final class ItemReader implements ItemReaderInterface
 {
     public function read(): iterable
     {
@@ -18,7 +18,7 @@ class ItemReader implements ItemReaderInterface
     }
 }
 
-class ItemProcessor implements ItemProcessorInterface
+final class ItemProcessor implements ItemProcessorInterface
 {
     public function process(mixed $item): mixed
     {
@@ -26,7 +26,7 @@ class ItemProcessor implements ItemProcessorInterface
     }
 }
 
-class ItemWriter implements ItemWriterInterface
+final class ItemWriter implements ItemWriterInterface
 {
     public function write(iterable $items): void
     {
