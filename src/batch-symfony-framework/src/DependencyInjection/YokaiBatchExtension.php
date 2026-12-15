@@ -27,6 +27,7 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\TwigExtension;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
@@ -100,7 +101,7 @@ final class YokaiBatchExtension extends Extension
         $this->configureStorage($container, $config['storage']);
         $this->configureLauncher($container, $config['launcher']);
         $this->configureParameters($container, $config['parameters']);
-        $this->configureUserInterface($container, $loader, $config['ui']);
+        $this->configureUserInterface($container, $loader, $config['ui'], $config['logging']['type'] !== 'null');
         $this->configureLogging($container, $config['logging']);
 
         $jobExecutionIdGeneratorDefinition = JobExecutionIdGeneratorDefinitionFactory::fromType($config['id']);
@@ -236,13 +237,18 @@ final class YokaiBatchExtension extends Extension
     /**
      * @param UserInterfaceConfig $config
      */
-    private function configureUserInterface(ContainerBuilder $container, LoaderInterface $loader, array $config): void
-    {
+    private function configureUserInterface(
+        ContainerBuilder $container,
+        LoaderInterface $loader,
+        array $config,
+        bool $loggingEnabled,
+    ): void {
         if (!$config['enabled']) {
             return;
         }
 
         $loader->load('ui.php');
+        $container->getDefinition(TwigExtension::class)->setArgument('$loggingEnabled', $loggingEnabled);
 
         if (\class_exists(AbstractType::class)) {
             $container->register(JobFilterType::class)
