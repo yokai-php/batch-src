@@ -670,6 +670,25 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertExecutions($expected, $storage->overview($query));
     }
 
+    public function testQueryAndOverviewPaginateWithoutAnExplicitSort(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+        foreach (['gamma', 'alpha', 'beta'] as $id) {
+            $storage->store(self::createRootWithLogs($id, 'export', $id . '.log'));
+        }
+
+        $firstPage = (new QueryBuilder())->limit(2, 0)->getQuery();
+        $secondPage = (new QueryBuilder())->limit(2, 2)->getQuery();
+        $firstExpected = [['export', 'alpha'], ['export', 'beta']];
+        $secondExpected = [['export', 'gamma']];
+
+        self::assertExecutions($firstExpected, $storage->query($firstPage));
+        self::assertExecutions($secondExpected, $storage->query($secondPage));
+        self::assertExecutions($firstExpected, $storage->overview($firstPage));
+        self::assertExecutions($secondExpected, $storage->overview($secondPage));
+    }
+
     public function testOverviewOfCompleteExecution(): void
     {
         $storage = $this->createStorage();
