@@ -6,7 +6,6 @@ use Doctrine\Persistence\ConnectionRegistry;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALQueryCursorReader;
 
 /** @var ConnectionRegistry $connectionRegistry */
-
 new DoctrineDBALQueryCursorReader(
     doctrine: $connectionRegistry,
     sql: 'select * from user where id > {after} order by id asc limit {limit};',

@@ -9,7 +9,6 @@ use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 
 /** @var FilesystemOperator $sourceFilesystem */
 /** @var FilesystemWriter $destinationFilesystem */
-
 new MoveFilesJob(
     location: new StaticValueParameterAccessor('users.jsonl'),
     source: $sourceFilesystem,

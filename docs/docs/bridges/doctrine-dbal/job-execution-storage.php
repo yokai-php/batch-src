@@ -9,7 +9,6 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFact
 
 /** @var ConnectionRegistry $connectionRegistry */
 /** @var ClockInterface $clock */
-
 new DoctrineDBALJobExecutionStorage($connectionRegistry, new InMemoryJobExecutionLoggerFactory($clock), [
     // 'connection' => 'default', // omit to use the default connection, or pick any registered connection name
     'table' => 'yokai_batch_job_execution', // change table name if you need

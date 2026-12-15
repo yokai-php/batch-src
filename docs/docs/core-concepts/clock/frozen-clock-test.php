@@ -11,12 +11,12 @@ use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
-class ExportJobTest extends TestCase
+final class ExportJobTest extends TestCase
 {
     public function testDates(): void
     {
         $clock = new FrozenClock(new DateTimeImmutable('2026-01-01 10:00:00'));
-        $job = new class ($clock) implements JobInterface {
+        $job = new class($clock) implements JobInterface {
             public function __construct(
                 private FrozenClock $clock,
             ) {

@@ -11,7 +11,7 @@ interface Notifier
 }
 
 #[AsEventListener]
-class NotifyWhenImportIsOver
+final class NotifyWhenImportIsOver
 {
     public function __construct(
         private Notifier $notifier,
@@ -27,12 +27,12 @@ class NotifyWhenImportIsOver
             return;
         }
 
-        $this->notifier->notify(\sprintf(
+        $this->notifier->notify(sprintf(
             'Import %s finished with status "%s" in %s, with %d warning(s).',
             $execution->getId(),
             $execution->getStatus()->name,
             $execution->getDuration()?->format('%Hh %Im %Ss'),
-            \count($execution->getAllWarnings()),
+            count($execution->getAllWarnings()),
         ));
     }
 }

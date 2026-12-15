@@ -6,7 +6,6 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Yokai\Batch\Bridge\Symfony\Serializer\NormalizeItemProcessor;
 
 /** @var NormalizerInterface $serializer */
-
 new NormalizeItemProcessor(
     normalizer: $serializer,
     format: 'json', // or any format supported by the serializer

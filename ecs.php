@@ -35,6 +35,7 @@ return ECSConfig::configure()
         [
             ...\array_values($composer['autoload']['psr-4']),
             ...\array_values($composer['autoload-dev']['psr-4']),
+            'docs',
         ]
     ))
     ->withPreparedSets(

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Yokai\Batch\Job\Item\AbstractElementDecorator;
 use Yokai\Batch\Job\Item\ItemReaderInterface;
 
-class LimitReader extends AbstractElementDecorator implements ItemReaderInterface
+final class LimitReader extends AbstractElementDecorator implements ItemReaderInterface
 {
     public function __construct(
         private ItemReaderInterface $reader,
@@ -34,5 +34,4 @@ class LimitReader extends AbstractElementDecorator implements ItemReaderInterfac
 }
 
 /** @var ItemReaderInterface $reader */
-
 $limitedReader = new LimitReader($reader, 100);

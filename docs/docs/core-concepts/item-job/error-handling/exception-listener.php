@@ -5,11 +5,11 @@ declare(strict_types=1);
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Event\ExceptionEvent;
 
-class ImportAbortedException extends RuntimeException
+final class ImportAbortedException extends RuntimeException
 {
 }
 
-class StopOnAbortListener
+final class StopOnAbortListener
 {
     public function __invoke(ExceptionEvent $event): void
     {

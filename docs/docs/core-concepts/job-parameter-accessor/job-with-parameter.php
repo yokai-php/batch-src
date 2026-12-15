@@ -6,7 +6,7 @@ use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
 use Yokai\Batch\JobExecution;
 
-class FooJob implements JobInterface
+final class FooJob implements JobInterface
 {
     public function __construct(
         private JobParameterAccessorInterface $path,

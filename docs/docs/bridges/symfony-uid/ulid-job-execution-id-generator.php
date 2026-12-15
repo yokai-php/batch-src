@@ -10,7 +10,6 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFact
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
 
 /** @var ClockInterface $clock */
-
 (new JobExecutionFactory(
     new UlidJobExecutionIdGenerator(new UlidFactory()),
     new NullJobExecutionParametersBuilder(),

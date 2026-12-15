@@ -27,5 +27,5 @@ new ListFilesParameterAccessor(
 new ListFilesParameterAccessor(
     filesystem: $filesystem,
     location: new StaticValueParameterAccessor('inbox'),
-    filter: fn(FileAttributes $file) => $file->lastModified() < \time() - 3600,
+    filter: fn(FileAttributes $file) => $file->lastModified() < time() - 3600,
 );
