@@ -674,10 +674,11 @@ final class YokaiBatchExtensionTest extends TestCase
         }
     }
 
-    public function testLogDownloadsAreHiddenWhenLoggingIsDisabled(): void
+    #[DataProvider('logDownloads')]
+    public function testLogDownloads(string $loggingType, string $expected): void
     {
         $container = $this->createContainer(
-            ['ui' => ['enabled' => true], 'logging' => ['type' => 'null']],
+            ['ui' => ['enabled' => true], 'logging' => ['type' => $loggingType]],
             static fn(ContainerBuilder $container) => $container->setAlias('test.twig', TwigExtension::class)
                 ->setPublic(true),
         );
@@ -687,9 +688,15 @@ final class YokaiBatchExtensionTest extends TestCase
             'download' => '{% if yokai_batch_grant_logs(execution) %}Download logs{% endif %}',
         ]));
         $twig->addExtension($extension);
-        $execution = JobExecution::createRoot('disabled-logs', 'export', new NullJobExecutionLogger());
+        $execution = JobExecution::createRoot('logs', 'export', new NullJobExecutionLogger());
 
-        self::assertSame('', $twig->render('download', ['execution' => $execution]));
+        self::assertSame($expected, $twig->render('download', ['execution' => $execution]));
+    }
+
+    public static function logDownloads(): \Generator
+    {
+        yield 'Disabled logging' => ['null', ''];
+        yield 'In memory logging' => ['memory', 'Download logs'];
     }
 
     public static function logging(): \Generator
