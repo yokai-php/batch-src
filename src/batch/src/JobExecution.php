@@ -404,6 +404,20 @@ final class JobExecution
     }
 
     /**
+     * Add the exception that stopped the job to the execution.
+     *
+     * It is counted and logged like any failure (see {@see JobExecution::addFailure()}), but always kept in full,
+     * whatever the reporting policy: without it, nothing would tell why the job stopped.
+     */
+    public function addFatalException(Throwable $exception): void
+    {
+        $failure = Failure::fromException($exception);
+        $this->summary->increment('failures');
+        $this->failures[] = $failure;
+        $this->logger->error((string)$failure);
+    }
+
+    /**
      * Get failures from this execution and its children (recursively).
      * Like {@see JobExecution::getFailures()}, only the failures that were kept.
      *

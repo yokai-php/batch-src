@@ -69,7 +69,7 @@ final readonly class JobExecutor
             $event = new ExceptionEvent($jobExecution, $exception);
             $this->eventDispatcher?->dispatch($event);
             $status = $event->getStatus();
-            $jobExecution->addFailureException($exception);
+            $jobExecution->addFatalException($exception);
         }
 
         $jobExecution->setEndTime($endTime = DefaultTimezone::now($this->clock));

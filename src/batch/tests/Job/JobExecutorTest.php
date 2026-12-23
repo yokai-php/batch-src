@@ -14,11 +14,14 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
+use Yokai\Batch\Failure;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 use Yokai\Batch\Tests\Dummy\DebugEventDispatcher;
@@ -106,6 +109,37 @@ final class JobExecutorTest extends TestCase
         self::assertInstanceOf(PreExecuteEvent::class, $events[0] ?? null);
         self::assertInstanceOf(ExceptionEvent::class, $events[1] ?? null);
         self::assertInstanceOf(PostExecuteEvent::class, $events[2] ?? null);
+    }
+
+    public function testExceptionThatStoppedTheJobIsAlwaysKept(): void
+    {
+        $execution = JobExecution::createRoot(
+            '123',
+            'test.job_executor',
+            new InMemoryJobExecutionLogger($this->clock),
+            reportingPolicy: new TieredReportingPolicy([], [1 => Detail::Reduced], []),
+        );
+        $this->job->expects($this->once())
+            ->method('execute')
+            ->willReturnCallback(function (JobExecution $execution): never {
+                $execution->addFailureException(new \RuntimeException('Kept'));
+                $execution->addFailureException(new \RuntimeException('Counted'));
+
+                throw new \LogicException('Stopped the job');
+            });
+
+        $this->executor->execute($execution);
+
+        self::assertSame(BatchStatus::Failed, $execution->getStatus());
+        self::assertSame(3, $execution->countFailures());
+        self::assertSame(3, $execution->getSummary()->get('failures'));
+        self::assertSame(
+            ['Kept', 'Stopped the job'],
+            \array_map(fn(Failure $failure) => $failure->getMessage(), $execution->getFailures()),
+        );
+        // In full: its trace is not reduced
+        self::assertStringNotContainsString('…', (string)$execution->getFailures()[1]->getTrace());
+        self::assertStringContainsString('ERROR: Stopped the job', $execution->getLogger()->getLogsContent());
     }
 
     public function testLaunchErrorWithStatusListener(): void
