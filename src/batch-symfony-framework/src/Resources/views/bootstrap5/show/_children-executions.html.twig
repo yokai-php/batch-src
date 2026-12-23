@@ -23,15 +23,15 @@
                 {% include '@YokaiBatch/bootstrap5/_status.html.twig' with {execution: childExecution} only %}
             </td>
             <td>
-                {% if childExecution.failures|length > 0 %}
-                    <span class="badge text-bg-danger">{{ childExecution.failures|length }}</span>
+                {% if childExecution.countFailures > 0 %}
+                    <span class="badge text-bg-danger">{{ childExecution.countFailures }}</span>
                 {% else %}
                     <span class="badge text-bg-light">0</span>
                 {% endif %}
             </td>
             <td>
-                {% if childExecution.warnings|length > 0 %}
-                    <span class="badge text-bg-warning">{{ childExecution.warnings|length }}</span>
+                {% if childExecution.countWarnings > 0 %}
+                    <span class="badge text-bg-warning">{{ childExecution.countWarnings }}</span>
                 {% else %}
                     <span class="badge text-bg-light">0</span>
                 {% endif %}
