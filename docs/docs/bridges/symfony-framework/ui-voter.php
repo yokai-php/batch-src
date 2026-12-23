@@ -16,7 +16,7 @@ final class JobVoter extends Voter
 {
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return \in_array($attribute, ['JOB_LIST', 'JOB_VIEW', 'JOB_TRACES', 'JOB_LOGS'], true);
+        return \in_array($attribute, ['JOB_LIST', 'JOB_VIEW', 'JOB_TRACES', 'JOB_LOGS', 'JOB_STOP'], true);
     }
 
     /**
@@ -39,6 +39,9 @@ final class JobVoter extends Voter
 
         // administrators can do anything, other users can only see the public jobs
         return \in_array('ROLE_ADMIN', $token->getRoleNames(), true)
-            || ($attribute !== 'JOB_TRACES' && \str_starts_with($subject->getJobName(), 'public.'));
+            || (
+                !\in_array($attribute, ['JOB_TRACES', 'JOB_STOP'], true)
+                && \str_starts_with($subject->getJobName(), 'public.')
+            );
     }
 }

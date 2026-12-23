@@ -57,6 +57,15 @@
             {{ 'job.action.download_logs'|trans }}
         </a>
     {% endif %}
+    {# null unless the execution can be stopped, by this user #}
+    {% if stopToken|default(null) %}
+        <form method="post" action="{{ path('yokai_batch.job_stop', { job: execution.jobName, id: execution.id }) }}" class="d-inline job-stop" onsubmit="return confirm({{ 'job.action.stop_confirm'|trans|json_encode|e('html_attr') }})">
+            <input type="hidden" name="_token" value="{{ stopToken }}">
+            <button type="submit" class="btn btn-danger">
+                {{ 'job.action.stop'|trans }}
+            </button>
+        </form>
+    {% endif %}
 {% endblock %}
 
 {% block tabs %}

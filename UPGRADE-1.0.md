@@ -760,7 +760,7 @@ wrap it with `iterator_to_array()` if you need an array (`DoctrineDBALJobExecuti
 
 The list of the user interface now calls `overview()` instead of `query()`.
 
-- **Voters**: the subject of the `view`, `traces` and `logs` attributes is now always a `JobExecutionOverview`,
+- **Voters**: the subject of the `view`, `traces`, `logs` and `stop` attributes is now always a `JobExecutionOverview`,
   no longer a `JobExecution`, in the list as on the page of an execution:
   the same execution gets the same decision everywhere.
   A voter that checks `$subject instanceof JobExecution` denies access to every execution:
@@ -1231,3 +1231,149 @@ yokai_batch:
 A job of yours that stored the root execution while running can call `$ticker->tick($jobExecution)` instead,
 and `$ticker->tick($jobExecution, force: true)` when the execution must be stored anyway
 (`force` does not mean that the job ends).
+
+---
+
+### A job execution can be stopped (BREAKING)
+
+`BatchStatus::Stopped` was "not used yet": a job could only be interrupted by killing its process.
+Now a job execution can be stopped from any process, with a `Yokai\Batch\Job\JobExecutionStopper`,
+the `yokai:batch:stop` command or the "Stop" button of the user interface.
+A pending job execution is stopped at once; a running one is requested to stop,
+and its job stops at its next safe point: where it calls the `JobExecutionTicker`.
+
+```php
+use Yokai\Batch\Job\JobExecutionStopper;
+
+(new JobExecutionStopper($executionStorage, $clock))->stop($execution);
+```
+
+#### `Stopped` wins over `Completed`
+
+`JobExecution::setStatus()` never replaces a status with one of lower precedence.
+It compared the integer values, so `Stopped` (3) was replaced by `Completed` (4):
+a job with children, whose child was stopped, ended `Completed`.
+It now compares the new `BatchStatus::precedence()`: `Pending`, `Running`, `Completed`, `Stopped`, `Abandoned`, `Failed`.
+The values of the statuses, stored in the job executions, do not change.
+
+**Action required** if your code relied on `Completed` replacing `Stopped`, for instance an `ExceptionEvent`
+listener that sets `Stopped` on a job execution that its job then completes: it now stays `Stopped`.
+
+#### The ticker can stop the job
+
+Each time it stores the job execution, `JobExecutionTicker::tick()` checks whether a stop was requested,
+and throws a `Yokai\Batch\Exception\JobExecutionStoppedException` if so.
+The `JobExecutor` catches it: the job execution ends `Stopped`, without failure,
+and it logs "Job stopped on request" (`info`), instead of "Job did not executed successfully" (`error`).
+No `ExceptionEvent` is dispatched for it.
+Right after it stores a root execution as `Running`, the `JobExecutor` also checks whether a stop was requested
+while it was pending, by a stopper that read it before the worker started it: if so, the job is not executed,
+and the job execution ends `Stopped` the same way.
+`yokai:batch:run` tells "<job> was stopped on request." instead of "An error occurred during the <job> execution.",
+and still exits with the error code: the job did not complete.
+
+| Before | After |
+|--------|-------|
+| `tick(JobExecution $execution, bool $force = false)` | `tick(JobExecution $execution, bool $force = false, bool $stoppable = true)`, may throw `JobExecutionStoppedException` |
+| | `JobExecutionTicker::isStopRequested(JobExecution $execution): bool` reads the request whatever the interval |
+| the components of an `ItemJob` are terminated with `Completed` or `Failed` | also with `Stopped`, when the job stops after a batch |
+| `JobWithChildJobs` executes every child | it checks the request before each child, and does not execute the following ones once stopped (`Abandoned`) |
+
+**Action required** for your jobs that call `tick()`:
+
+- let the `JobExecutionStoppedException` through: if you catch `Throwable` around `tick()`, rethrow it,
+  and release what your job holds in a `finally` block;
+- call `tick($jobExecution, force: true, stoppable: false)` once your job has nothing left to do,
+  so that a stop requested meanwhile does not stop a job that did all its work.
+
+A job that does not call the ticker runs until its end, as before.
+
+#### New field: `JobExecution::$stopRequestedAt`
+
+```php
+$execution->getStopRequestedAt(): ?DateTimeInterface  // null if no stop was requested
+$execution->isStopRequested(): bool
+$execution->setStopRequestedAt(?DateTimeInterface)    // to restore it, immutable once set, throws ImmutablePropertyException
+```
+
+Only a root job execution has one. To request a stop, use the `JobExecutionStopper`, not this setter.
+
+#### Storages: `StoppableJobExecutionStorageInterface`
+
+A storage that keeps the stop requests implements the new
+`Yokai\Batch\Storage\StoppableJobExecutionStorageInterface`:
+`requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool` and
+`isStopRequested(string $jobName, string $executionId): bool`.
+`requestStop()` decides from the status stored, in one operation: it records the request of a pending or running
+execution, and stops a pending one at once (status `Stopped`, end time), returning `true` then.
+The stopper never stores its copy of the execution, that a worker may have started since it was read.
+Its `store()` must never remove a request: the process that runs the job keeps storing the job execution it has in memory.
+`JobExecutionStorageTestTrait::assertStopRequests($storage, $requestedAt)` checks this contract on your storage, in your tests.
+`FilesystemJobExecutionStorage`, `DoctrineDBALJobExecutionStorage` and `InMemoryJobExecutionStorage` implement it.
+With another storage, nothing changes, and job executions cannot be stopped.
+
+Your own storage or serializer can restore the date of the request with `$execution->setStopRequestedAt()`.
+
+#### Data migration — `DoctrineDBALJobExecutionStorage`
+
+A new nullable column `stop_requested_at` (datetime) must be added to the job execution table (default:
+`yokai_batch_job_execution`). `store()` never writes it: only `requestStop()` does.
+
+**Option A — use the built-in `setup()` method**, or the `bin/console yokai:batch:setup-storage` command,
+as for `launched_at` above.
+
+**Option B — manual migration**
+
+```sql
+ALTER TABLE yokai_batch_job_execution
+    ADD COLUMN stop_requested_at DATETIME DEFAULT NULL;
+```
+
+Adapt the column type to your database platform. There is nothing to backfill.
+
+**Without the column, every job fails**: `store()`, `retrieve()` and `query()` work, but the `JobExecutionTicker`
+reads the column each time it stores the progress, and `isStopRequested()` throws a `RuntimeException`
+("Cannot read the stop request of a job execution."): an `ItemJob` fails at its first progress store,
+a `JobWithChildJobs` before its first child. Migrate before deploying, as for `launched_at`.
+
+#### Data migration — `FilesystemJobExecutionStorage`
+
+The JSON files have a new `stopRequestedAt` key. Existing files load without error (a missing key is read as `null`):
+there is nothing to migrate.
+
+`FilesystemJobExecutionStorage::store()` now reads the file of the job execution before writing it, to keep a stop
+request written meanwhile by another process, and writes a temporary file (`<id>.json.<random>.tmp`), renamed to
+`<id>.json`: another process never reads a file that is half written.
+`store()` and `requestStop()` read and write while holding an exclusive lock (`flock`) on a `.lock` file,
+created in the directory of each job. On a filesystem without locks, or if the `.lock` file cannot be opened,
+they run unlocked, and two processes that write the file at the same moment can lose what the first one wrote.
+
+Side effects of the rename, to check if several users write the same directory (a web server and a worker):
+
+- the file belongs to the last process that wrote it, with its umask;
+- writing needs the right to write in the directory, not in the file;
+- a directory with the sticky bit refuses to replace the file of another user: remove the sticky bit;
+- a process killed between the write and the rename leaves a `.tmp` file, never read as a job execution: remove it;
+- on NFS, the rename is atomic in a directory, but the attribute cache of a client can delay the stop of a job
+  by a few seconds.
+
+#### Symfony bundle
+
+- The `Yokai\Batch\Job\JobExecutionStopper` service exists when the storage implements
+  `StoppableJobExecutionStorageInterface`, which is then also an alias of the storage.
+- New command: `yokai:batch:stop <job> <id>`, `Yokai\Batch\Bridge\Symfony\Console\StopJobCommand`.
+- New route `yokai_batch.job_stop` (`POST /jobs/{job}/{id}/stop`), imported with the other routes of the user interface.
+  The page of a pending or running job execution has a "Stop" button, when CSRF protection is enabled
+  (`symfony/security-csrf`), and shows when a stop was requested.
+- New security attribute `yokai_batch.ui.security.attributes.stop`, `IS_AUTHENTICATED` by default like the others.
+- `yokai/batch-symfony-framework` now requires `symfony/routing`, already required by `symfony/framework-bundle`.
+
+**Action required:**
+
+- every authenticated user can stop a job execution from the user interface by default:
+  configure the `stop` attribute, and support `JOB_STOP` (or yours) in your voter if you have one;
+- if you build the `JobController` or the `JobSecurity` yourself, give the new constructor arguments:
+  the URL generator, the stopper and the CSRF token manager (both nullable) for the controller,
+  the `stop` attribute for the security;
+- if you overrode `show.html.twig` or `show/_information.html.twig`, add the button (the template receives
+  a `stopToken` variable, `null` when the button is not offered) and the date of the request if you want them.

@@ -20,15 +20,17 @@ final class JobSecurityTest extends TestCase
     private const VIEW = 'ROLE_VIEW';
     private const TRACES = 'ROLE_TRACES';
     private const LOGS = 'ROLE_LOGS';
+    private const STOP = 'ROLE_STOP';
 
     public function testWithNoSecurity(): void
     {
-        $security = new JobSecurity(null, 'ROLE_UNUSED', 'ROLE_UNUSED', 'ROLE_UNUSED', 'ROLE_UNUSED');
+        $security = new JobSecurity(null, 'ROLE_UNUSED', 'ROLE_UNUSED', 'ROLE_UNUSED', 'ROLE_UNUSED', 'ROLE_UNUSED');
         $expected = [
             self::LIST => true,
             self::VIEW => true,
             self::TRACES => true,
             self::LOGS => true,
+            self::STOP => true,
         ];
         self::assertEquals($expected, $this->test($security));
     }
@@ -73,14 +75,27 @@ final class JobSecurityTest extends TestCase
             }
         };
 
-        $security = new JobSecurity($authorizationChecker, self::LIST, self::VIEW, self::TRACES, self::LOGS);
+        $security = new JobSecurity(
+            $authorizationChecker,
+            self::LIST,
+            self::VIEW,
+            self::TRACES,
+            self::LOGS,
+            self::STOP,
+        );
 
         return $this->test($security, $execution);
     }
 
     public static function withSecurity(): \Generator
     {
-        $defaults = [self::LIST => false, self::VIEW => false, self::TRACES => false, self::LOGS => false];
+        $defaults = [
+            self::LIST => false,
+            self::VIEW => false,
+            self::TRACES => false,
+            self::LOGS => false,
+            self::STOP => false,
+        ];
 
         yield [
             [self::LIST],
@@ -99,8 +114,12 @@ final class JobSecurityTest extends TestCase
             [self::LOGS => true] + $defaults,
         ];
         yield [
-            [self::LIST, self::VIEW, self::TRACES, self::LOGS],
-            [self::LIST => true, self::VIEW => true, self::TRACES => true, self::LOGS => true],
+            [self::STOP],
+            [self::STOP => true] + $defaults,
+        ];
+        yield [
+            [self::LIST, self::VIEW, self::TRACES, self::LOGS, self::STOP],
+            [self::LIST => true, self::VIEW => true, self::TRACES => true, self::LOGS => true, self::STOP => true],
         ];
     }
 
@@ -113,6 +132,7 @@ final class JobSecurityTest extends TestCase
             self::VIEW => true,
             self::TRACES => true,
             self::LOGS => true,
+            self::STOP => true,
         ];
 
         try {
@@ -137,6 +157,12 @@ final class JobSecurityTest extends TestCase
             $security->denyAccessUnlessGrantedLogs($execution);
         } catch (AccessDeniedException) {
             $votes[self::LOGS] = false;
+        }
+
+        try {
+            $security->denyAccessUnlessGrantedStop($execution);
+        } catch (AccessDeniedException) {
+            $votes[self::STOP] = false;
         }
 
         return $votes;

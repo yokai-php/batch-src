@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Bridge\Doctrine\DBAL;
 
+use DateTimeImmutable;
+use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DBALException;
@@ -31,6 +33,7 @@ use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\SetupableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\SortDirection;
+use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 /**
  * This {@see JobExecutionStorageInterface} will store
@@ -40,12 +43,16 @@ use Yokai\Batch\Storage\SortDirection;
  * When purging, only logs references up to 255 characters are read: longer values are logs contents
  * (stored by the in-memory logger), that go away with the rows.
  *
+ * A stop request is kept in the "stop_requested_at" column, that {@see DoctrineDBALJobExecutionStorage::store()}
+ * never writes: the process that runs the job cannot remove a request written meanwhile by another process.
+ *
  * @phpstan-import-type RowData from JobExecutionRowNormalizer
  * @phpstan-import-type OverviewRowData from JobExecutionRowNormalizer
  */
 final class DoctrineDBALJobExecutionStorage implements
     QueryableJobExecutionStorageInterface,
-    SetupableJobExecutionStorageInterface
+    SetupableJobExecutionStorageInterface,
+    StoppableJobExecutionStorageInterface
 {
     private const DEFAULT_OPTIONS = [
         'table' => 'yokai_batch_job_execution',
@@ -135,6 +142,74 @@ final class DoctrineDBALJobExecutionStorage implements
             }
         } catch (DBALException $exception) {
             throw new CannotStoreJobExecutionException($execution->getJobName(), $execution->getId(), $exception);
+        }
+    }
+
+    public function requestStop(string $jobName, string $executionId, DateTimeInterface $requestedAt): bool
+    {
+        $types = [
+            'requestedAt' => $requestedAt instanceof DateTimeImmutable ? Types::DATETIME_IMMUTABLE : Types::DATETIME_MUTABLE,
+            'jobName' => Types::STRING,
+            'id' => Types::STRING,
+        ];
+
+        try {
+            // Fails if the job execution is not stored
+            $this->fetchStopRequestedAt($jobName, $executionId);
+
+            // Each statement changes the row only if the status stored allows it, whatever the copies of the execution
+            $qb = $this->connection->createQueryBuilder();
+            $qb->update($this->table)
+                ->set('stop_requested_at', ':requestedAt')
+                ->where($qb->expr()->eq('job_name', ':jobName'))
+                ->andWhere($qb->expr()->eq('id', ':id'))
+                // A request already recorded is kept, a job execution that has ended is not changed
+                ->andWhere($qb->expr()->isNull('stop_requested_at'))
+                ->andWhere($qb->expr()->in('status', ':statuses'));
+            $this->connection->executeStatement(
+                $qb->getSQL(),
+                [
+                    'requestedAt' => $requestedAt,
+                    'jobName' => $jobName,
+                    'id' => $executionId,
+                    'statuses' => [BatchStatus::Pending->value, BatchStatus::Running->value],
+                ],
+                $types + ['statuses' => ArrayParameterType::INTEGER],
+            );
+
+            $qb = $this->connection->createQueryBuilder();
+            $qb->update($this->table)
+                ->set('status', ':stopped')
+                ->set('end_time', ':requestedAt')
+                ->where($qb->expr()->eq('job_name', ':jobName'))
+                ->andWhere($qb->expr()->eq('id', ':id'))
+                ->andWhere($qb->expr()->eq('status', ':pending'));
+            $stopped = $this->connection->executeStatement(
+                $qb->getSQL(),
+                [
+                    'stopped' => BatchStatus::Stopped->value,
+                    'requestedAt' => $requestedAt,
+                    'jobName' => $jobName,
+                    'id' => $executionId,
+                    'pending' => BatchStatus::Pending->value,
+                ],
+                $types + ['stopped' => Types::INTEGER, 'pending' => Types::INTEGER],
+            );
+
+            return $stopped > 0;
+        } catch (RuntimeException|DBALException $exception) {
+            throw new CannotStoreJobExecutionException($jobName, $executionId, $exception);
+        }
+    }
+
+    public function isStopRequested(string $jobName, string $executionId): bool
+    {
+        try {
+            return $this->fetchStopRequestedAt($jobName, $executionId) !== null;
+        } catch (RuntimeException) {
+            return false;
+        } catch (DBALException $exception) {
+            throw RuntimeException::error($exception, 'Cannot read the stop request of a job execution.');
         }
     }
 
@@ -291,6 +366,8 @@ final class DoctrineDBALJobExecutionStorage implements
             ->setNotnull(false);
         $table->addColumn('launched_at', Types::DATETIME_IMMUTABLE)
             ->setNotnull(false);
+        $table->addColumn('stop_requested_at', Types::DATETIME_IMMUTABLE)
+            ->setNotnull(false);
         $table->addColumn('summary', Types::JSON);
         $table->addColumn('failures', Types::JSON);
         $table->addColumn('warnings', Types::JSON);
@@ -373,6 +450,34 @@ final class DoctrineDBALJobExecutionStorage implements
         }
 
         return $row;
+    }
+
+    /**
+     * Only the "stop_requested_at" column of a row: the cheapest read, for a job that is running.
+     *
+     * @throws RuntimeException If there is no row.
+     * @throws DBALException
+     */
+    private function fetchStopRequestedAt(string $jobName, string $id): string|null
+    {
+        $qb = $this->connection->createQueryBuilder();
+        $qb->select('stop_requested_at')
+            ->from($this->table)
+            ->where($qb->expr()->eq('job_name', ':jobName'))
+            ->andWhere($qb->expr()->eq('id', ':id'));
+
+        /** @var list<string|null> $values */
+        $values = $this->connection->executeQuery(
+            $qb->getSQL(),
+            ['jobName' => $jobName, 'id' => $id],
+            ['jobName' => Types::STRING, 'id' => Types::STRING],
+        )->fetchFirstColumn();
+
+        if ($values === []) {
+            throw new RuntimeException(\sprintf('No row found for job %s#%s.', $jobName, $id));
+        }
+
+        return $values[0];
     }
 
     /**

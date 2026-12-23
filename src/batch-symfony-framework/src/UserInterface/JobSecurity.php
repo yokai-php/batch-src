@@ -21,6 +21,7 @@ final readonly class JobSecurity
         private string $viewAttribute,
         private string $tracesAttribute,
         private string $logsAttribute,
+        private string $stopAttribute,
     ) {
     }
 
@@ -77,6 +78,17 @@ final readonly class JobSecurity
         }
 
         return $execution;
+    }
+
+    /**
+     * Deny access unless granted to stop a {@see JobExecution}.
+     * The voters are given a {@see JobExecutionOverview}, even for a complete {@see JobExecution}.
+     *
+     * @throws AccessDeniedException
+     */
+    public function denyAccessUnlessGrantedStop(JobExecution|JobExecutionOverview $execution): void
+    {
+        $this->denyAccessUnlessGranted($this->stopAttribute, $this->overview($execution));
     }
 
     /**

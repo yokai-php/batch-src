@@ -17,6 +17,24 @@ final class BatchStatusTest extends TestCase
         self::assertSame($unsuccessful, $status->isUnsuccessful());
     }
 
+    public function testPrecedence(): void
+    {
+        $statuses = BatchStatus::cases();
+        \usort($statuses, fn(BatchStatus $left, BatchStatus $right) => $left->precedence() <=> $right->precedence());
+
+        self::assertSame(
+            [
+                BatchStatus::Pending,
+                BatchStatus::Running,
+                BatchStatus::Completed,
+                BatchStatus::Stopped,
+                BatchStatus::Abandoned,
+                BatchStatus::Failed,
+            ],
+            $statuses,
+        );
+    }
+
     public static function statuses(): \Generator
     {
         yield 'completed' => [BatchStatus::Completed, 'Completed', false];

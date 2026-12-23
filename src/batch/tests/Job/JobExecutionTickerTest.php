@@ -9,9 +9,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WeakReference;
 use Yokai\Batch\Exception\InvalidArgumentException;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Tests\Dummy\SpyJobExecutionStorage;
 
@@ -229,6 +231,79 @@ final class JobExecutionTickerTest extends TestCase
         \gc_collect_cycles();
 
         self::assertNull($reference->get());
+    }
+
+    public function testChecksTheStopRequestEachTimeItStores(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, $this->clock);
+        $execution = self::execution('import');
+
+        $ticker->tick($execution);
+        $this->clock->advance('PT5S');
+        $ticker->tick($execution);
+        $ticker->tick($execution, force: true);
+
+        // Checked only when stored: not on the first call, within the interval
+        self::assertSame(['import@05.000000', 'import@05.000000'], $this->storage->getStored());
+        self::assertSame(2, $this->storage->getStopChecks());
+    }
+
+    public function testStopsWhenAStopWasRequested(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, $this->clock, 0);
+        $parent = self::execution('parent');
+        $parent->addChildExecution($child = $parent->createChildExecution('child'));
+        $ticker->tick($child);
+        $this->storage->requestStop('parent', $parent->getId(), $this->clock->now());
+
+        try {
+            $ticker->tick($child);
+            self::fail('The job should have stopped');
+        } catch (JobExecutionStoppedException $exception) {
+            self::assertSame(
+                \sprintf('Job execution "%s" of job "parent" was stopped on request.', $parent->getId()),
+                $exception->getMessage(),
+            );
+        }
+
+        // The progress was stored before stopping
+        self::assertSame(['parent@00.000000', 'parent@00.000000'], $this->storage->getStored());
+    }
+
+    public function testDoesNotStopWhenTheJobCannotStop(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, $this->clock, 0);
+        $execution = self::execution('import');
+        $this->storage->requestStop('import', $execution->getId(), $this->clock->now());
+
+        $ticker->tick($execution, force: true, stoppable: false);
+
+        self::assertSame(['import@00.000000'], $this->storage->getStored());
+        self::assertSame(0, $this->storage->getStopChecks());
+    }
+
+    public function testIsStopRequestedWhateverTheInterval(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, $this->clock);
+        $parent = self::execution('parent');
+        $parent->addChildExecution($child = $parent->createChildExecution('child'));
+
+        self::assertFalse($ticker->isStopRequested($child));
+        $this->storage->requestStop('parent', $parent->getId(), $this->clock->now());
+        self::assertTrue($ticker->isStopRequested($child));
+
+        self::assertSame([], $this->storage->getStored());
+        self::assertSame(2, $this->storage->getStopChecks());
+    }
+
+    public function testNoStopWithAStorageThatDoesNotKeepTheRequests(): void
+    {
+        $ticker = new JobExecutionTicker(new NullJobExecutionStorage(), $this->clock, 0);
+        $execution = self::execution('import');
+
+        $ticker->tick($execution);
+
+        self::assertFalse($ticker->isStopRequested($execution));
     }
 
     #[DataProvider('negativeIntervals')]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Tests\Bridge\Doctrine\DBAL;
 
+use DateTime;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Configuration;
@@ -25,6 +26,7 @@ use Yokai\Batch\Exception\CannotDeleteLogsException;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
+use Yokai\Batch\Exception\RuntimeException as BatchRuntimeException;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
@@ -169,6 +171,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
                 'start_time',
                 'end_time',
                 'launched_at',
+                'stop_requested_at',
                 'summary',
                 'failures',
                 'warnings',
@@ -197,6 +200,7 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
                 'start_time',
                 'end_time',
                 'launched_at',
+                'stop_requested_at',
                 'summary',
                 'failures',
                 'warnings',
@@ -374,6 +378,54 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         $storage = $this->createStorage();
         /** not calling {@see DoctrineDBALJobExecutionStorage::setup} will cause table to not exists */
         $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
+    }
+
+    public function testStopRequests(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertStopRequests($storage, new DateTimeImmutable('2026-12-12 10:00:00'));
+    }
+
+    public function testRequestStopWithAMutableDate(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+        $storage->store(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Pending));
+
+        self::assertTrue($storage->requestStop('export', '123', new DateTime('2026-12-12 10:00:00')));
+
+        $retrieved = $storage->retrieve('export', '123');
+        self::assertSame('2026-12-12 10:00:00', $retrieved->getStopRequestedAt()?->format('Y-m-d H:i:s'));
+        self::assertSame('2026-12-12 10:00:00', $retrieved->getEndTime()?->format('Y-m-d H:i:s'));
+    }
+
+    public function testRequestStopFailing(): void
+    {
+        $this->expectException(CannotStoreJobExecutionException::class);
+
+        $storage = $this->createStorage();
+        /** not calling {@see DoctrineDBALJobExecutionStorage::setup} will cause table to not exists */
+        $storage->requestStop('export', '123', new DateTimeImmutable());
+    }
+
+    public function testIsStopRequestedNotStored(): void
+    {
+        $storage = $this->createStorage();
+        $storage->setup();
+
+        self::assertFalse($storage->isStopRequested('export', '123'));
+    }
+
+    public function testIsStopRequestedFailing(): void
+    {
+        $this->expectException(BatchRuntimeException::class);
+        $this->expectExceptionMessage('Cannot read the stop request of a job execution. An error occurred.');
+
+        $storage = $this->createStorage();
+        /** not calling {@see DoctrineDBALJobExecutionStorage::setup} will cause table to not exists */
+        $storage->isStopRequested('export', '123');
     }
 
     public function testRemove(): void

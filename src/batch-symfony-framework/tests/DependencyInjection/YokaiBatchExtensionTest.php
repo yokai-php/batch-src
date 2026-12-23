@@ -328,6 +328,7 @@ final class YokaiBatchExtensionTest extends TestCase
             self::assertFalse($container->hasParameter('yokai_batch.ui.security_view_attribute'));
             self::assertFalse($container->hasParameter('yokai_batch.ui.security_traces_attribute'));
             self::assertFalse($container->hasParameter('yokai_batch.ui.security_logs_attribute'));
+            self::assertFalse($container->hasParameter('yokai_batch.ui.security_stop_attribute'));
         } else {
             $templatingId = (string)$container->getAlias(TemplatingInterface::class);
             $templating($container->getDefinition($templatingId), $templatingId);
@@ -347,6 +348,10 @@ final class YokaiBatchExtensionTest extends TestCase
             self::assertSame(
                 $security['logs'],
                 (string)$container->getParameter('yokai_batch.ui.security_logs_attribute'),
+            );
+            self::assertSame(
+                $security['stop'],
+                (string)$container->getParameter('yokai_batch.ui.security_stop_attribute'),
             );
         }
     }
@@ -372,6 +377,7 @@ final class YokaiBatchExtensionTest extends TestCase
                 'view' => 'IS_AUTHENTICATED',
                 'traces' => 'IS_AUTHENTICATED',
                 'logs' => 'IS_AUTHENTICATED',
+                'stop' => 'IS_AUTHENTICATED',
             ],
         ];
         yield 'Bootstrap5 shortcut' => [
@@ -387,6 +393,7 @@ final class YokaiBatchExtensionTest extends TestCase
                 'view' => 'IS_AUTHENTICATED',
                 'traces' => 'IS_AUTHENTICATED',
                 'logs' => 'IS_AUTHENTICATED',
+                'stop' => 'IS_AUTHENTICATED',
             ],
         ];
         yield 'Custom prefix & base template' => [
@@ -407,6 +414,7 @@ final class YokaiBatchExtensionTest extends TestCase
                 'view' => 'IS_AUTHENTICATED',
                 'traces' => 'IS_AUTHENTICATED',
                 'logs' => 'IS_AUTHENTICATED',
+                'stop' => 'IS_AUTHENTICATED',
             ],
         ];
         yield 'Custom service' => [
@@ -423,6 +431,7 @@ final class YokaiBatchExtensionTest extends TestCase
                 'view' => 'IS_AUTHENTICATED',
                 'traces' => 'IS_AUTHENTICATED',
                 'logs' => 'IS_AUTHENTICATED',
+                'stop' => 'IS_AUTHENTICATED',
             ],
         ];
         yield 'Sonata4 with custom roles' => [
@@ -436,6 +445,7 @@ final class YokaiBatchExtensionTest extends TestCase
                             'view' => 'ROLE_ADMIN',
                             'traces' => 'ROLE_SUPERADMIN',
                             'logs' => 'ROLE_SUPERADMIN',
+                            'stop' => 'ROLE_SUPERADMIN',
                         ],
                     ],
                 ],
@@ -453,6 +463,7 @@ final class YokaiBatchExtensionTest extends TestCase
                 'view' => 'ROLE_ADMIN',
                 'traces' => 'ROLE_SUPERADMIN',
                 'logs' => 'ROLE_SUPERADMIN',
+                'stop' => 'ROLE_SUPERADMIN',
             ],
         ];
     }

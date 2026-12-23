@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
@@ -98,6 +99,131 @@ final class JobWithChildJobsTest extends TestCase
         self::assertLogsContains('WARNING: Child job will not be executed {"job":"report"}', $execution);
     }
 
+    public function testStopRequestedWhileAChildRuns(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, new SystemClock());
+        $execution = $this->execute(
+            [
+                'import' => $this->child(),
+                // Like an item job: the child stops at its next safe point
+                'transform' => $this->child(requestStop: true, tick: $ticker),
+                'report' => $this->child(),
+            ],
+            $ticker,
+        );
+
+        self::assertStatusSame(BatchStatus::Stopped, $execution);
+        self::assertSame([], $execution->getAllFailures());
+        self::assertNotNull($import = $execution->getChildExecution('import'));
+        self::assertStatusSame(BatchStatus::Completed, $import);
+        self::assertNotNull($transform = $execution->getChildExecution('transform'));
+        self::assertStatusSame(BatchStatus::Stopped, $transform);
+        self::assertNotNull($report = $execution->getChildExecution('report'));
+        self::assertStatusSame(BatchStatus::Abandoned, $report);
+        self::assertNull($report->getSummary()->get('executed'));
+        self::assertLogsContains('INFO: Child job stopped on request {"job":"transform"}', $execution);
+        self::assertLogsContains('WARNING: Child job will not be executed {"job":"report"}', $execution);
+        self::assertLogsContains('INFO: Job stopped on request {"job":"test"', $execution);
+        self::assertLogsNotContains('ERROR', $execution);
+    }
+
+    public function testStopRequestedDuringTheLastBatchOfAChild(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, new SystemClock());
+        $execution = $this->execute(
+            [
+                // Like an item job during its last batch: it completes, and stores its progress
+                'import' => $this->child(requestStop: true, tick: $ticker, stoppable: false),
+                'report' => $this->child(),
+            ],
+            $ticker,
+        );
+
+        // The progress was stored a moment ago by the child: the stop is checked before the next child anyway
+        self::assertStatusSame(BatchStatus::Stopped, $execution);
+        self::assertNotNull($import = $execution->getChildExecution('import'));
+        self::assertStatusSame(BatchStatus::Completed, $import);
+        self::assertNotNull($report = $execution->getChildExecution('report'));
+        self::assertStatusSame(BatchStatus::Abandoned, $report);
+        self::assertNull($report->getSummary()->get('executed'));
+    }
+
+    public function testStopRequestedBeforeAChild(): void
+    {
+        $execution = $this->execute(
+            [
+                // A child that never checks for a stop request
+                'import' => $this->child(requestStop: true),
+                'report' => $this->child(),
+            ],
+            // The progress is stored after each child: the job does not stop there, but before the next child
+            new JobExecutionTicker($this->storage, new SystemClock(), 0),
+        );
+
+        self::assertStatusSame(BatchStatus::Stopped, $execution);
+        self::assertNotNull($import = $execution->getChildExecution('import'));
+        self::assertStatusSame(BatchStatus::Completed, $import);
+        self::assertNotNull($report = $execution->getChildExecution('report'));
+        self::assertStatusSame(BatchStatus::Abandoned, $report);
+        self::assertNull($report->getSummary()->get('executed'));
+        self::assertLogsContains('INFO: Job stopped on request {"job":"test"', $execution);
+    }
+
+    public function testCompletesWhenAStopIsRequestedDuringTheLastChildThatNeverStops(): void
+    {
+        $execution = $this->execute(
+            [
+                'import' => $this->child(),
+                'report' => $this->child(requestStop: true),
+            ],
+            // The progress is stored after the last child: the job does not stop there
+            new JobExecutionTicker($this->storage, new SystemClock(), 0),
+        );
+
+        // Every child was executed: the job completes
+        self::assertStatusSame(BatchStatus::Completed, $execution);
+        self::assertNotNull($report = $execution->getChildExecution('report'));
+        self::assertStatusSame(BatchStatus::Completed, $report);
+    }
+
+    public function testStopsWhenTheLastChildIsStoppedOnRequest(): void
+    {
+        $ticker = new JobExecutionTicker($this->storage, new SystemClock());
+        $execution = $this->execute(
+            [
+                'import' => $this->child(),
+                'report' => $this->child(requestStop: true, tick: $ticker),
+            ],
+            $ticker,
+        );
+
+        self::assertStatusSame(BatchStatus::Stopped, $execution);
+        self::assertNotNull($report = $execution->getChildExecution('report'));
+        self::assertStatusSame(BatchStatus::Stopped, $report);
+        self::assertLogsContains('INFO: Job stopped on request {"job":"test"', $execution);
+    }
+
+    public function testChildStoppedWithoutRequest(): void
+    {
+        $execution = $this->execute([
+            'import' => new class implements JobInterface {
+                public function execute(JobExecution $jobExecution): void
+                {
+                    // Stopped by the job itself, no stop was requested
+                    throw new JobExecutionStoppedException($jobExecution);
+                }
+            },
+            'report' => $this->child(),
+        ]);
+
+        // The status of the child is replicated, as any unsuccessful status
+        self::assertStatusSame(BatchStatus::Stopped, $execution);
+        self::assertNotNull($report = $execution->getChildExecution('report'));
+        self::assertStatusSame(BatchStatus::Abandoned, $report);
+        self::assertLogsContains('ERROR: Child job did not executed successfully {"job":"import"}', $execution);
+        self::assertLogsContains('ERROR: Job did not executed successfully {"job":"test"', $execution);
+    }
+
     /**
      * @param list<string> $expected The status of each child, each time the execution was stored by the ticker.
      */
@@ -164,6 +290,36 @@ final class JobWithChildJobsTest extends TestCase
 
         // The interval of the nested job applies: the root execution is stored after each child, and at the end
         self::assertSame(['root', 'root', 'root'], $ticked->getStored());
+    }
+
+    /**
+     * A child that counts its executions in its summary,
+     * and can request a stop of its root execution, as another process would, then call the ticker.
+     */
+    private function child(
+        bool $requestStop = false,
+        JobExecutionTicker|null $tick = null,
+        bool $stoppable = true,
+    ): JobInterface {
+        return new class($this->storage, $requestStop, $tick, $stoppable) implements JobInterface {
+            public function __construct(
+                private readonly InMemoryJobExecutionStorage $storage,
+                private readonly bool $requestStop,
+                private readonly JobExecutionTicker|null $ticker,
+                private readonly bool $stoppable,
+            ) {
+            }
+
+            public function execute(JobExecution $jobExecution): void
+            {
+                $jobExecution->getSummary()->increment('executed');
+                if ($this->requestStop) {
+                    $root = $jobExecution->getRootExecution();
+                    $this->storage->requestStop($root->getJobName(), $root->getId(), new DateTimeImmutable());
+                }
+                $this->ticker?->tick($jobExecution, force: true, stoppable: $this->stoppable);
+            }
+        };
     }
 
     /**

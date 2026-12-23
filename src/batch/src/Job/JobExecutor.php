@@ -12,9 +12,11 @@ use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
+use Yokai\Batch\Exception\JobExecutionStoppedException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
+use Yokai\Batch\Storage\StoppableJobExecutionStorageInterface;
 
 /**
  * This class is responsible for every job's execution.
@@ -22,6 +24,8 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  * It contains convenient wrapper around actual execution, for instance
  * - status check to avoid executing something that is not executable
  * - exception handling during execution
+ * - stop on request, when the job throws a {@see JobExecutionStoppedException},
+ *   or before the job starts, when a stop of the root execution was requested while it was pending
  * - lifecycle events during execution
  * - JobExecution storage before and after execution
  */
@@ -62,9 +66,19 @@ final readonly class JobExecutor
         $this->eventDispatcher?->dispatch(new PreExecuteEvent($jobExecution));
 
         $status = BatchStatus::Completed;
+        $stopped = false;
 
         try {
+            if ($this->isStopRequested($jobExecution)) {
+                // Stopped while a worker was starting it: the execution stored above may have replaced the stopped one
+                throw new JobExecutionStoppedException($jobExecution);
+            }
+
             $this->jobRegistry->get($name)->execute($jobExecution);
+        } catch (JobExecutionStoppedException) {
+            // The job stopped at a safe point, on request: not a failure
+            $status = BatchStatus::Stopped;
+            $stopped = true;
         } catch (Throwable $exception) {
             $event = new ExceptionEvent($jobExecution, $exception);
             $this->eventDispatcher?->dispatch($event);
@@ -78,6 +92,8 @@ final readonly class JobExecutor
         $duration = $startTime->diff($endTime)->format('%Hh %Im %Ss');
         if ($jobExecution->getStatus()->isSuccessful()) {
             $logger->info('Job executed successfully', ['job' => $name, 'duration' => $duration]);
+        } elseif ($stopped) {
+            $logger->info('Job stopped on request', ['job' => $name, 'duration' => $duration]);
         } else {
             $logger->error('Job did not executed successfully', ['job' => $name, 'duration' => $duration]);
         }
@@ -90,5 +106,16 @@ final readonly class JobExecutor
         $this->jobExecutionStorage->store($rootExecution);
 
         $this->eventDispatcher?->dispatch(new PostExecuteEvent($jobExecution));
+    }
+
+    /**
+     * Whether a stop of this root execution was requested, before its job starts.
+     * A child execution is not checked: its parent job checks the request before each child.
+     */
+    private function isStopRequested(JobExecution $jobExecution): bool
+    {
+        return $jobExecution->getParentExecution() === null
+            && $this->jobExecutionStorage instanceof StoppableJobExecutionStorageInterface
+            && $this->jobExecutionStorage->isStopRequested($jobExecution->getJobName(), $jobExecution->getId());
     }
 }

@@ -35,6 +35,9 @@ visible.
 ``force`` means "store whatever the time elapsed since the last store", it does not mean that the job ends:
 a job can force a store at any step.
 
+Each call to ``tick()`` is also a point where the job can be stopped, if a stop was requested:
+see :doc:`how to stop a running job </core-concepts/stopping-a-job>`.
+
 What types of job exist?
 ------------------------------------------------------------
 

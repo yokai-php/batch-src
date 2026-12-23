@@ -17,6 +17,10 @@ see :ref:`how often the progress is stored <item-job-progress>`.
 unless you give it yours as its last argument:
 give it the ``JobExecutionTicker`` service with the Symfony bundle, to apply the intervals of your configuration.
 
+Before each child, it checks whether a stop was requested: if so, or if a child was stopped,
+the following children are not executed, and the job stops,
+see :doc:`how to stop a running job </core-concepts/stopping-a-job>`.
+
 .. note::
    As always in our job, this is only a way to achieve this goal.
    There are pros and cons, and you might consider alternatives.

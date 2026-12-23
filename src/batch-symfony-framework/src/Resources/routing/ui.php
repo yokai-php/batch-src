@@ -24,4 +24,8 @@ return function (RoutingConfigurator $routes): void {
         ->controller([JobController::class, 'logs'])
         ->methods(['GET'])
     ;
+    $routes->add('yokai_batch.job_stop', '/jobs/{job}/{id}/stop')
+        ->controller([JobController::class, 'stop'])
+        ->methods(['POST'])
+    ;
 };
