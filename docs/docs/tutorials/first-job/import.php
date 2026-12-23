@@ -109,8 +109,6 @@ foreach ($execution->getWarnings() as $warning) {
 
 $stored = $executionStorage->retrieve('import-products', $execution->getId());
 
-echo 'Stored execution: ', $stored->getStatus()->name, ', ', $stored->getSummary()->get(
-    'write'
-), ' items written', PHP_EOL;
+echo 'Stored execution: ', $stored->getStatus()->name, ', ', $stored->getSummary()->get('write'), ' items written', PHP_EOL;
 
 echo file_get_contents($directory . '/products-imported.jsonl');

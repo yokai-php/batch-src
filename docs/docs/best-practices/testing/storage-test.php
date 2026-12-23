@@ -66,9 +66,7 @@ final class ArrayJobExecutionStorageTest extends TestCase
     {
         $this->expectException(CannotRemoveJobExecutionException::class);
 
-        (new ArrayJobExecutionStorage())->remove(
-            JobExecution::createRoot('123', 'export', new NullJobExecutionLogger())
-        );
+        (new ArrayJobExecutionStorage())->remove(JobExecution::createRoot('123', 'export', new NullJobExecutionLogger()));
     }
 
     public function testList(): void

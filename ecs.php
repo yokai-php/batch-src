@@ -98,6 +98,8 @@ return ECSConfig::configure()
         // conflicts with conventions: public methods must have a comment, links must use @link
         PhpdocNoAliasTagFixer::class,
         RemoveMethodNameDuplicateDescriptionFixer::class,
+        // examples are read in the documentation: a long line is clearer than a call split in the middle
+        LineLengthFixer::class => [__DIR__ . '/docs/*'],
         NativeFunctionInvocationFixer::class => [
             'src/batch-symfony-framework/src/Resources/*',
         ],
