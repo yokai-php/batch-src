@@ -12,6 +12,7 @@ use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Reader\ParameterAccessorReader;
 use Yokai\Batch\Job\Item\Writer\LaunchJobForEachItemWriter;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\Job\Parameters\ReplaceWithVariablesParameterAccessor;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
@@ -23,6 +24,7 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /** @var FilesystemOperator $local local filesystem, with "/var/batch" as root directory */
 /** @var JobLauncherInterface $launcher */
 /** @var JobExecutionStorageInterface $jobExecutionStorage */
+/** @var JobExecutionTicker $ticker */
 /** @var ClockInterface $clock */
 
 $executionDir = new ReplaceWithVariablesParameterAccessor(new StaticValueParameterAccessor('processing/{id}'), $clock);
@@ -60,7 +62,7 @@ JobWithChildJobs::withAnonymousChildren(
                 'import-orders-file',
                 fn(string $path) => ['file' => '/var/batch/' . $path],
             ),
-            $jobExecutionStorage,
+            $ticker,
         ),
         // move files from "processing/{id}/" to "archive/{id}/" on the remote filesystem
         'archive' => new MoveFilesJob(
@@ -77,4 +79,5 @@ JobWithChildJobs::withAnonymousChildren(
     ],
     $jobExecutionStorage,
     $clock,
+    ticker: $ticker,
 );

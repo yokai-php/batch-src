@@ -42,7 +42,8 @@ The 1.0 guide covers these topics:
 * OpenSpout: ``HeaderStrategy`` and ``SheetFilter`` interface changes (breaking);
 * stricter checks on invalid values (breaking for invalid usages);
 * dates come from a PSR-20 clock (breaking);
-* warnings no longer keep the item, and the memory they use is bounded (breaking).
+* warnings no longer keep the item, and the memory they use is bounded (breaking);
+* item jobs store their progress at most every 5 seconds (breaking).
 
 Where is the 0.x documentation?
 ------------------------------------------------------------

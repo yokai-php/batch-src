@@ -47,7 +47,7 @@ final class ExportProductsToRemoteCsvTest extends JobTestCase
     protected function createJob(JobExecutionStorageInterface $executionStorage): JobInterface
     {
         return new JobWithChildJobs(
-            $executionStorage,
+            self::ticker($executionStorage),
             self::createJobExecutor($executionStorage, [
                 'export' => new ItemJob(
                     50,
@@ -63,7 +63,7 @@ final class ExportProductsToRemoteCsvTest extends JobTestCase
                         ),
                         headers: ['sku', 'price'],
                     ),
-                    $executionStorage,
+                    self::ticker($executionStorage),
                 ),
                 'upload' => new MoveFilesJob(
                     location: new ReplaceWithVariablesParameterAccessor(

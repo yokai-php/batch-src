@@ -9,6 +9,7 @@ use Yokai\Batch\Bridge\OpenSpout\Writer\FlatFileWriter;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\ItemReaderInterface;
+use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\Job\Parameters\ReplaceWithVariablesParameterAccessor;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
@@ -20,6 +21,7 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /** @var ItemReaderInterface $productReader */
 /** @var ItemProcessorInterface $productProcessor */
 /** @var JobExecutionStorageInterface $jobExecutionStorage */
+/** @var JobExecutionTicker $ticker */
 /** @var ClockInterface $clock */
 
 JobWithChildJobs::withAnonymousChildren(
@@ -36,7 +38,7 @@ JobWithChildJobs::withAnonymousChildren(
                 ),
                 headers: ['sku', 'price'],
             ),
-            $jobExecutionStorage,
+            $ticker,
         ),
         // move the file from the local filesystem, to "outbox/products-{id}.csv" on the remote filesystem
         'upload' => new MoveFilesJob(
@@ -54,4 +56,5 @@ JobWithChildJobs::withAnonymousChildren(
     ],
     $jobExecutionStorage,
     $clock,
+    ticker: $ticker,
 );

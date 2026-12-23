@@ -60,7 +60,7 @@ final class ItemJobSkipInWriterTest extends JobTestCase
                 [[fn(array $order) => $order['amount'] > 0, $paidOrders]],
                 new NullWriter(),
             )),
-            $executionStorage,
+            self::ticker($executionStorage),
         );
     }
 
