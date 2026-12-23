@@ -109,6 +109,10 @@ final class JobExecution
      */
     private readonly JobExecutionLoggerInterface $logger;
 
+    /**
+     * @param list<Failure> $failures
+     * @param list<Warning> $warnings
+     */
     private function __construct(
         JobExecution|null $parentExecution,
         string $id,
@@ -118,6 +122,8 @@ final class JobExecution
         Summary|null $summary,
         JobExecutionLoggerInterface $logger,
         WarningPolicyInterface $warningPolicy,
+        array $failures,
+        array $warnings,
     ) {
         $this->parentExecution = $parentExecution;
         $this->id = $id;
@@ -127,11 +133,18 @@ final class JobExecution
         $this->summary = $summary ?: new Summary();
         $this->logger = $logger;
         $this->warningPolicy = $warningPolicy;
+        $this->failures = \array_values($failures);
+        $this->warnings = \array_values($warnings);
     }
 
     /**
      * Create a root execution of a job (ie : that has no parent).
      * The warning policy defaults to {@see TieredWarningPolicy::default()}.
+     *
+     * @param list<Failure> $failures Failures of an execution read from a storage, put back as they are, and not logged.
+     * @param list<Warning> $warnings Warnings of an execution read from a storage, put back as they were kept:
+     *                                not counted (the number of warnings is restored with the summary), not changed
+     *                                by the warning policy, and not logged.
      */
     public static function createRoot(
         string $id,
@@ -141,6 +154,8 @@ final class JobExecution
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
         WarningPolicyInterface|null $warningPolicy = null,
+        array $failures = [],
+        array $warnings = [],
     ): self {
         return new self(
             null,
@@ -151,12 +166,19 @@ final class JobExecution
             $summary,
             $logger,
             $warningPolicy ?? TieredWarningPolicy::default(),
+            $failures,
+            $warnings,
         );
     }
 
     /**
      * Create a child execution of a job (ie : that has a parent).
      * The child execution uses the logger and the warning policy of its parent.
+     *
+     * @param list<Failure> $failures Failures of an execution read from a storage, put back as they are, and not logged.
+     * @param list<Warning> $warnings Warnings of an execution read from a storage, put back as they were kept:
+     *                                not counted (the number of warnings is restored with the summary), not changed
+     *                                by the warning policy, and not logged.
      */
     public static function createChild(
         JobExecution $parent,
@@ -164,6 +186,8 @@ final class JobExecution
         BatchStatus|null $status = null,
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
+        array $failures = [],
+        array $warnings = [],
     ): self {
         return new self(
             $parent,
@@ -174,6 +198,8 @@ final class JobExecution
             $summary,
             $parent->getLogger(),
             $parent->getWarningPolicy(),
+            $failures,
+            $warnings,
         );
     }
 
@@ -343,13 +369,12 @@ final class JobExecution
 
     /**
      * Add a failure to the execution.
+     * Only the message of the failure is logged, the failure itself is kept in the execution.
      */
-    public function addFailure(Failure $failure, bool $log = true): void
+    public function addFailure(Failure $failure): void
     {
         $this->failures[] = $failure;
-        if ($log) {
-            $this->logger->error((string)$failure);
-        }
+        $this->logger->error((string)$failure);
     }
 
     /**
@@ -357,9 +382,9 @@ final class JobExecution
      *
      * @param array<string, string> $parameters
      */
-    public function addFailureException(Throwable $exception, array $parameters = [], bool $log = true): void
+    public function addFailureException(Throwable $exception, array $parameters = []): void
     {
-        $this->addFailure(Failure::fromException($exception, $parameters), $log);
+        $this->addFailure(Failure::fromException($exception, $parameters));
     }
 
     /**
@@ -396,8 +421,11 @@ final class JobExecution
      * from the rank of the warning, how much of it is kept (see {@see Detail}).
      * Whatever the detail, no object nor resource of the context is kept: each is replaced by its representation.
      * The warning kept is always a copy of the warning given.
+     *
+     * The warning is logged as a short mention: its message, and the index of its item when it is about one
+     * ("An error occurred on item 120."). Its context is never logged, it is kept in the execution.
      */
-    public function addWarning(Warning $warning, bool $log = true): void
+    public function addWarning(Warning $warning): void
     {
         $rank = $this->countWarnings() + 1;
         $this->summary->set('warnings', $rank);
@@ -411,23 +439,7 @@ final class JobExecution
             $this->warnings[] = $kept;
         }
 
-        if ($log) {
-            // A warning that is only counted is logged with the index of its item, without the rest of its context
-            $index = $warning->getItemIndex();
-            $this->logger->warning(
-                (string)$warning,
-                $kept?->getContext() ?? ($index !== null ? ['itemIndex' => $index] : []),
-            );
-        }
-    }
-
-    /**
-     * Put back a warning, as it was kept, when the execution is restored from a storage.
-     * Unlike {@see JobExecution::addWarning()}, the warning is not counted, not changed, and not logged.
-     */
-    public function restoreWarning(Warning $warning): void
-    {
-        $this->warnings[] = $warning;
+        $this->logger->warning(self::mentionWarning($warning));
     }
 
     /**
@@ -487,6 +499,27 @@ final class JobExecution
         }
 
         return ['itemIndex' => $index, 'item' => $this->warningPolicy->describeItem($item)];
+    }
+
+    /**
+     * The message of the warning, followed by the index of its item when it is about one:
+     * "An error occurred." about the item 120 is mentioned as "An error occurred on item 120.".
+     * The message is left as is when the index is unknown or empty.
+     */
+    private static function mentionWarning(Warning $warning): string
+    {
+        $message = (string)$warning;
+        $index = $warning->getItemIndex();
+        if ($index === null || $index === '') {
+            return $message;
+        }
+
+        $message = \rtrim($message);
+        if (\str_ends_with($message, '.')) {
+            $message = \substr($message, 0, -1);
+        }
+
+        return \sprintf('%s on item %s.', $message, $index);
     }
 
     public function getWarningPolicy(): WarningPolicyInterface

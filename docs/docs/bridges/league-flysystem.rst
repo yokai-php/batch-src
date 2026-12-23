@@ -48,6 +48,19 @@ Delete files job
    | :doc:`How do I access parameters of a job? </core-concepts/job-parameter-accessor>`
 
 
+When a file cannot be copied, moved or deleted
+------------------------------------------------------------
+
+| The job adds a failure to the job execution, and goes on with the next file.
+| The message of the failure names the file, followed by the message of the Flysystem exception:
+  ``Unable to read file "inbox/orders.csv" from filesystem. Unable to read file from location: inbox/orders.csv.``.
+  When the copy or the move fails as a whole, it names the source and the destination.
+| This message is the only line the job logs about this file (see
+  :ref:`what is in the logs of a job execution <job-execution-logs>`).
+  The files are also kept in the parameters of the failure (``{file}``, or ``{source}`` and ``{destination}``),
+  next to the class and the trace of the exception.
+
+
 List files parameter accessor
 ------------------------------------------------------------
 
@@ -69,6 +82,9 @@ File found scheduler
 
 .. literalinclude:: ../core-concepts/scheduling/file-found-scheduler.php
    :language: php
+
+| When the filesystem cannot tell whether the file exists, no job is launched, and a failure naming the location
+  is added to the job execution of the trigger, as for the jobs above.
 
 .. seealso::
    | :doc:`How do I launch jobs on a schedule or on a condition? </core-concepts/scheduling>`
