@@ -470,6 +470,22 @@ final class JobExecution
         return $count;
     }
 
+    /**
+     * Context of a warning about a skipped item, that is about to be added:
+     * the index of the item ("itemIndex"), and its representation ("item"),
+     * built by the reporting policy only when the warning is to be kept.
+     *
+     * @return array{itemIndex: int|string, item?: string|int|float|bool|null}
+     */
+    public function describeSkippedItem(int|string $index, mixed $item): array
+    {
+        if ($this->reportingPolicy->warningDetail($this->countWarnings() + 1) === Detail::None) {
+            return ['itemIndex' => $index];
+        }
+
+        return ['itemIndex' => $index, 'item' => $this->reportingPolicy->describeItem($item)];
+    }
+
     public function getReportingPolicy(): ReportingPolicyInterface
     {
         return $this->reportingPolicy;

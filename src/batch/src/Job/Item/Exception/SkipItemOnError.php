@@ -25,9 +25,7 @@ final readonly class SkipItemOnError implements SkipItemCauseInterface
             new Warning(
                 'An error occurred.',
                 [],
-                [
-                    'itemIndex' => $index,
-                    'item' => $item,
+                $execution->describeSkippedItem($index, $item) + [
                     'class' => $this->error::class,
                     'message' => $this->error->getMessage(),
                     'code' => $this->error->getCode(),

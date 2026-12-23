@@ -101,6 +101,27 @@ final class ItemJobTest extends TestCase
         $debugWriter->assertWasTerminatedWith(BatchStatus::Completed);
     }
 
+    public function testRepresentingAnItemNeverFailsTheJob(): void
+    {
+        $job = new ItemJob(
+            10,
+            new StaticIterableReader([new InvalidProduct(), new InvalidProduct()]),
+            new CallbackProcessor(fn(InvalidProduct $item) => throw SkipItemException::withWarning(
+                $item,
+                'Name is blank'
+            )),
+            new InMemoryWriter(),
+            new NullJobExecutionStorage(),
+        );
+        $job->execute($execution = self::execution());
+
+        self::assertSame(2, $execution->getSummary()->get('skipped'));
+        self::assertSame(
+            ['itemIndex' => 0, 'item' => InvalidProduct::class],
+            $execution->getWarnings()[0]->getContext(),
+        );
+    }
+
     public function testExecuteWithoutItems(): void
     {
         $job = new ItemJob(
@@ -466,5 +487,18 @@ final class ItemJobTest extends TestCase
                 return new ExpandProcessedItem($generator());
             },
         ];
+    }
+}
+
+/**
+ * An invalid entity, whose name is null: casting it to string throws.
+ */
+final class InvalidProduct implements \Stringable
+{
+    public string|null $name = null;
+
+    public function __toString(): string
+    {
+        return $this->name;
     }
 }

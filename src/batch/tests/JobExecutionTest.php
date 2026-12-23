@@ -331,6 +331,58 @@ final class JobExecutionTest extends TestCase
         self::assertStringContainsString('WARNING: Warning 7 {"itemIndex":"SKU-007"}', $logs);
     }
 
+    public function testMemoryUsedByWarningsIsBounded(): void
+    {
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
+        $item = new \ArrayObject(\array_fill(0, 100, \str_repeat('x', 100)));
+        for ($index = 0; $index < 5000; $index++) {
+            $jobExecution->addWarning(
+                new Warning(
+                    'Invalid item.',
+                    [],
+                    $jobExecution->describeSkippedItem($index, $item) + ['row' => \array_fill(0, 100, 'value')],
+                ),
+            );
+        }
+
+        self::assertSame(5000, $jobExecution->countWarnings());
+        // The default reporting policy keeps 1,000 warnings, with scalar values only
+        self::assertCount(1000, $jobExecution->getWarnings());
+        foreach ($jobExecution->getWarnings() as $warning) {
+            foreach ($warning->getContext() as $value) {
+                self::assertTrue($value === null || \is_scalar($value));
+            }
+        }
+        // Less than 2 KB per warning kept, whatever the size of the item
+        self::assertLessThan(1000 * 2048, \strlen(\serialize($jobExecution->getWarnings())));
+    }
+
+    public function testWarningsDoNotKeepTheItemAlive(): void
+    {
+        foreach ([TieredReportingPolicy::unbounded(), TieredReportingPolicy::default()] as $policy) {
+            $jobExecution = JobExecution::createRoot(
+                '123456789',
+                'export',
+                new InMemoryJobExecutionLogger(new SystemClock()),
+                reportingPolicy: $policy,
+            );
+            $item = new \ArrayObject(['sku' => 'SKU-001']);
+            $reference = \WeakReference::create($item);
+            $jobExecution->addWarning(
+                new Warning(
+                    'Invalid item.',
+                    [],
+                    $jobExecution->describeSkippedItem(1, $item) + ['entity' => $item, 'nested' => [$item]],
+                ),
+            );
+
+            unset($item);
+            \gc_collect_cycles();
+            self::assertNull($reference->get(), 'The item is not kept alive by the job execution');
+            self::assertCount(1, $jobExecution->getWarnings());
+        }
+    }
+
     public function testRestoreWarning(): void
     {
         $jobExecution = JobExecution::createRoot(
@@ -348,6 +400,29 @@ final class JobExecutionTest extends TestCase
 
         // Without a count in the summary (execution stored before 1.0), the warnings kept are counted
         self::assertSame(1, $jobExecution->countWarnings());
+    }
+
+    public function testDescribeSkippedItem(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new NullJobExecutionLogger(),
+            reportingPolicy: new TieredReportingPolicy([1 => Detail::Full, 2 => Detail::Reduced], [], []),
+        );
+
+        self::assertSame(
+            ['itemIndex' => 0, 'item' => '{"sku":"SKU-001"}'],
+            $jobExecution->describeSkippedItem(0, ['sku' => 'SKU-001']),
+        );
+        $jobExecution->addWarning(new Warning('First'));
+        self::assertSame(
+            ['itemIndex' => 'SKU-002', 'item' => 'ArrayObject'],
+            $jobExecution->describeSkippedItem('SKU-002', new \ArrayObject()),
+        );
+        $jobExecution->addWarning(new Warning('Second'));
+        // The next warning is only counted: the item is not described
+        self::assertSame(['itemIndex' => 3], $jobExecution->describeSkippedItem(3, ['sku' => 'SKU-003']));
     }
 
     public function testComputesDuration(): void
