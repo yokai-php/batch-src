@@ -14,6 +14,8 @@ use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\LogicException;
 use Symfony\Component\DependencyInjection\Exception\ServiceNotFoundException;
 use Symfony\Component\DependencyInjection\Reference;
+use Twig\Environment;
+use Twig\Loader\ArrayLoader;
 use Yokai\Batch\Bridge\Doctrine\DBAL\DoctrineDBALJobExecutionStorage;
 use Yokai\Batch\Bridge\Monolog\StreamJobExecutionLoggerFactory;
 use Yokai\Batch\Bridge\Symfony\Console\RunCommandJobLauncher;
@@ -24,6 +26,7 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Form\JobFilterType;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
+use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\TwigExtension;
 use Yokai\Batch\Bridge\Symfony\Framework\YokaiBatchBundle;
 use Yokai\Batch\Bridge\Symfony\Messenger\DispatchMessageJobLauncher;
 use Yokai\Batch\Bridge\Symfony\Uid\Factory\RandomBasedUuidJobExecutionIdGenerator;
@@ -39,9 +42,11 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParamete
 use Yokai\Batch\Factory\JobExecutionParametersBuilderInterface;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
 use Yokai\Batch\Job\JobInterface;
+use Yokai\Batch\JobExecution;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Launcher\RoutingJobLauncher;
 use Yokai\Batch\Launcher\SimpleJobLauncher;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
@@ -667,6 +672,31 @@ final class YokaiBatchExtensionTest extends TestCase
         if ($assert !== null) {
             $assert($container->findDefinition(JobExecutionLoggerFactoryInterface::class));
         }
+    }
+
+    #[DataProvider('logDownloads')]
+    public function testLogDownloads(string $loggingType, string $expected): void
+    {
+        $container = $this->createContainer(
+            ['ui' => ['enabled' => true], 'logging' => ['type' => $loggingType]],
+            static fn(ContainerBuilder $container) => $container->setAlias('test.twig', TwigExtension::class)
+                ->setPublic(true),
+        );
+        $extension = $container->get('test.twig');
+        self::assertInstanceOf(TwigExtension::class, $extension);
+        $twig = new Environment(new ArrayLoader([
+            'download' => '{% if yokai_batch_grant_logs(execution) %}Download logs{% endif %}',
+        ]));
+        $twig->addExtension($extension);
+        $execution = JobExecution::createRoot('logs', 'export', new NullJobExecutionLogger());
+
+        self::assertSame($expected, $twig->render('download', ['execution' => $execution]));
+    }
+
+    public static function logDownloads(): \Generator
+    {
+        yield 'Disabled logging' => ['null', ''];
+        yield 'In memory logging' => ['memory', 'Download logs'];
     }
 
     public static function logging(): \Generator

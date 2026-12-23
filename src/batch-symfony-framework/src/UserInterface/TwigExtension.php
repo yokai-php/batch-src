@@ -17,6 +17,7 @@ final class TwigExtension extends AbstractExtension
 {
     public function __construct(
         private readonly JobSecurity $security,
+        private readonly bool $loggingEnabled = true,
     ) {
     }
 
@@ -53,7 +54,7 @@ final class TwigExtension extends AbstractExtension
             ),
             new TwigFunction(
                 'yokai_batch_grant_logs',
-                fn(JobExecution|JobExecutionOverview $execution) => $isGranted(
+                fn(JobExecution|JobExecutionOverview $execution) => $this->loggingEnabled && $isGranted(
                     fn() => $this->security->denyAccessUnlessGrantedLogs($execution),
                 ),
             ),
