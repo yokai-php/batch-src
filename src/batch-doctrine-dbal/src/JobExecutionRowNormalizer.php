@@ -130,7 +130,7 @@ final readonly class JobExecutionRowNormalizer
         }
 
         foreach ($failures as $failureData) {
-            $jobExecution->addFailure($this->failureFromArray($failureData), false);
+            $jobExecution->restoreFailure($this->failureFromArray($failureData));
         }
         foreach ($warnings as $warningData) {
             $jobExecution->restoreWarning($this->warningFromArray($warningData));

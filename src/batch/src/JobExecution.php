@@ -342,14 +342,35 @@ final class JobExecution
     }
 
     /**
-     * Add a failure to the execution.
+     * Add a failure to the execution, and count it (see {@see JobExecution::countFailures()}).
      */
     public function addFailure(Failure $failure, bool $log = true): void
     {
+        $this->summary->increment('failures');
         $this->failures[] = $failure;
         if ($log) {
             $this->logger->error((string)$failure);
         }
+    }
+
+    /**
+     * Put back a failure, as it was kept, when the execution is restored from a storage.
+     * Unlike {@see JobExecution::addFailure()}, the failure is not counted, not changed, and not logged.
+     */
+    public function restoreFailure(Failure $failure): void
+    {
+        $this->failures[] = $failure;
+    }
+
+    /**
+     * Number of failures added to this execution.
+     * This number is kept in the summary, under the "failures" key.
+     */
+    public function countFailures(): int
+    {
+        $count = $this->summary->get('failures');
+
+        return \max(\count($this->failures), \is_int($count) ? $count : 0);
     }
 
     /**
@@ -377,6 +398,19 @@ final class JobExecution
         }
 
         return $all;
+    }
+
+    /**
+     * Number of failures added to this execution and its children (recursively).
+     */
+    public function countAllFailures(): int
+    {
+        $count = $this->countFailures();
+        foreach ($this->getChildExecutions() as $child) {
+            $count += $child->countAllFailures();
+        }
+
+        return $count;
     }
 
     /**

@@ -227,6 +227,30 @@ final class JobExecutionTest extends TestCase
         self::assertStringContainsString('ERROR: Job Failure', $logs);
         self::assertStringContainsString('ERROR: Prepare Job Failure', $logs);
         self::assertStringContainsString('ERROR: Export Job Failure', $logs);
+
+        self::assertSame(1, $jobExecution->countFailures());
+        self::assertSame(3, $jobExecution->countAllFailures());
+        self::assertSame(1, $jobExecution->getSummary()->get('failures'));
+        self::assertSame(1, $prepareJobExecution->getSummary()->get('failures'));
+    }
+
+    public function testRestoreFailure(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+            reportingPolicy: new TieredReportingPolicy([], [], []),
+        );
+        $jobExecution->restoreFailure($failure = new Failure('Exception', 'Restored', 0));
+
+        // Not counted (the count is restored with the summary), not changed, not logged
+        self::assertSame([$failure], $jobExecution->getFailures());
+        self::assertFalse($jobExecution->getSummary()->has('failures'));
+        self::assertSame('', $jobExecution->getLogger()->getLogsContent());
+
+        // Without a count in the summary (execution stored before 1.0), the failures kept are counted
+        self::assertSame(1, $jobExecution->countFailures());
     }
 
     public function testManipulatesWarnings(): void

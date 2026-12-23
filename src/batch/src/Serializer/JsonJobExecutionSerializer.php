@@ -144,7 +144,7 @@ final class JsonJobExecutionSerializer implements JobExecutionSerializerInterfac
         $jobExecution->setLaunchedAt($this->stringToDate($jobExecutionData['launchedAt']));
 
         foreach ($jobExecutionData['failures'] as $failureData) {
-            $jobExecution->addFailure($this->failureFromArray($failureData), false);
+            $jobExecution->restoreFailure($this->failureFromArray($failureData));
         }
         foreach ($jobExecutionData['warnings'] as $warningData) {
             $jobExecution->restoreWarning($this->warningFromArray($warningData));
