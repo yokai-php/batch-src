@@ -22,6 +22,8 @@ use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Registry\JobRegistry;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 use Yokai\Batch\Warning;
 
@@ -101,6 +103,32 @@ final class RunJobCommandTest extends TestCase
         }
     }
 
+    public function testRunWithErrorsThatWereOnlyCounted(): void
+    {
+        $this->job->expects($this->once())
+            ->method('execute')
+            ->willReturnCallback(function (JobExecution $jobExecution): never {
+                $jobExecution->setReportingPolicy(new TieredReportingPolicy([], [1 => Detail::Full], []));
+                $jobExecution->addFailureException(new \RuntimeException('1st exception', 100));
+                $jobExecution->addFailureException(new \LogicException('2nd exception', 200));
+                $jobExecution->addFailureException(new \LogicException('3rd exception', 300));
+
+                throw new \Exception('The exception that failed the job', 400);
+            });
+
+        [$code, $display] = $this->execute();
+
+        self::assertSame(RunJobCommand::EXIT_ERROR_CODE, $code);
+        self::assertStringContainsString('Error #100 of class RuntimeException: 1st exception', $display);
+        self::assertStringNotContainsString('2nd exception', $display);
+        self::assertStringNotContainsString('3rd exception', $display);
+        self::assertStringContainsString(
+            'Error #400 of class Exception: The exception that failed the job',
+            $display,
+        );
+        self::assertStringContainsString('2 more errors were counted, without detail.', $display);
+    }
+
     #[DataProvider('verbosity')]
     public function testRunWithWarnings(int $verbosity): void
     {
@@ -127,6 +155,27 @@ final class RunJobCommandTest extends TestCase
                 self::assertStringNotContainsString('2nd warning', $display);
             }
         }
+    }
+
+    public function testRunWithWarningsThatWereOnlyCounted(): void
+    {
+        $this->job->expects($this->once())
+            ->method('execute')
+            ->willReturnCallback(function (JobExecution $jobExecution) {
+                $jobExecution->setReportingPolicy(new TieredReportingPolicy([1 => Detail::Full], [], []));
+                $jobExecution->addChildExecution($child = $jobExecution->createChildExecution('child'));
+                $jobExecution->addWarning(new Warning('1st warning'));
+                $jobExecution->addWarning(new Warning('2nd warning'));
+                $child->addWarning(new Warning('3rd warning'));
+            });
+
+        [$code, $display] = $this->execute(null, OutputInterface::VERBOSITY_VERBOSE);
+
+        self::assertSame(RunJobCommand::EXIT_WARNING_CODE, $code);
+        self::assertStringContainsString('testing has been executed with 3 warnings.', $display);
+        self::assertStringContainsString('1st warning', $display);
+        self::assertStringNotContainsString('2nd warning', $display);
+        self::assertStringContainsString('3rd warning', $display);
     }
 
     #[DataProvider('verbosity')]
