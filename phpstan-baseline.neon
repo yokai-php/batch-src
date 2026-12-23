@@ -169,7 +169,7 @@ parameters:
 			path: src/batch-openspout/src/Reader/FlatFileReader.php
 
 		-
-			message: '#^Parameter \#1 \$headers of method Yokai\\Batch\\Bridge\\OpenSpout\\Reader\\HeaderStrategy\:\:setHeaders\(\) expects list\<string\>, array\<bool\|DateInterval\|DateTimeInterface\|float\|int\|string\|null\> given\.$#'
+			message: '#^Parameter \#1 \$headers of method Yokai\\Batch\\Bridge\\OpenSpout\\Reader\\HeaderStrategy\:\:setHeaders\(\) expects list\<string\>, array\<int, array\<OpenSpout\\Common\\Entity\\Comment\\TextRun\>\|bool\|DateInterval\|DateTimeInterface\|float\|int\|string\|null\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/batch-openspout/src/Reader/FlatFileReader.php
@@ -193,7 +193,7 @@ parameters:
 			path: src/batch-openspout/src/Reader/FlatFileReader.php
 
 		-
-			message: '#^Parameter \#1 \$row of method Yokai\\Batch\\Bridge\\OpenSpout\\Reader\\HeaderStrategy\:\:getItem\(\) expects array\<int, string\>, array\<bool\|DateInterval\|DateTimeInterface\|float\|int\|string\|null\> given\.$#'
+			message: '#^Parameter \#1 \$row of method Yokai\\Batch\\Bridge\\OpenSpout\\Reader\\HeaderStrategy\:\:getItem\(\) expects array\<int, string\>, array\<int, array\<OpenSpout\\Common\\Entity\\Comment\\TextRun\>\|bool\|DateInterval\|DateTimeInterface\|float\|int\|string\|null\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/batch-openspout/src/Reader/FlatFileReader.php
@@ -217,7 +217,7 @@ parameters:
 			path: src/batch-openspout/src/Reader/SheetFilter.php
 
 		-
-			message: '#^Parameter \#1 \$cellValues of static method OpenSpout\\Common\\Entity\\Row\:\:fromValues\(\) expects list\<bool\|DateInterval\|DateTimeInterface\|float\|int\|string\|null\>, array\<mixed, mixed\> given\.$#'
+			message: '#^Parameter \#1 \$cellValues of static method OpenSpout\\Common\\Entity\\Row\:\:fromValues\(\) expects array\<array\<OpenSpout\\Common\\Entity\\Comment\\TextRun\>\|bool\|DateInterval\|DateTimeInterface\|float\|int\|string\|null\>, array\<mixed, mixed\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/batch-openspout/src/Writer/FlatFileWriter.php
@@ -241,7 +241,7 @@ parameters:
 			path: src/batch-openspout/src/Writer/FlatFileWriter.php
 
 		-
-			message: '#^Parameter \#1 \$cellValues of static method OpenSpout\\Common\\Entity\\Row\:\:fromValues\(\) expects list\<bool\|DateInterval\|DateTimeInterface\|float\|int\|string\|null\>, array\<int, bool\|DateInterval\|DateTimeInterface\|float\|int\|string\> given\.$#'
+			message: '#^Parameter \#1 \$cells of class OpenSpout\\Common\\Entity\\Row constructor expects array\<int\<0, max\>, OpenSpout\\Common\\Entity\\Cell\>, array\<int, OpenSpout\\Common\\Entity\\Cell\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/batch-openspout/src/Writer/WriteToSheetItem.php
