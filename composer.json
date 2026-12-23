@@ -110,6 +110,13 @@
       "Yokai\\Batch\\Tests\\Bridge\\Monolog\\": "src/batch-monolog/tests/"
     }
   },
+  "config": {
+    "audit": {
+      "ignore": {
+        "GHSA-84qc-g7hh-cwgg": "No fixed version runs on PHP 8.2 and 8.3 (5.16.1 requires PHP 8.4): without this, Composer refuses to install the dependencies."
+      }
+    }
+  },
   "extra": {
     "branch-alias": {
       "dev-1.x": "1.x-dev"
