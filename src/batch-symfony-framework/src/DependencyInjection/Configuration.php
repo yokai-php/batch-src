@@ -9,6 +9,7 @@ use Symfony\Component\Config\Definition\Builder\NodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
+use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 
 /**
@@ -21,6 +22,20 @@ use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
  *      id: string,
  *      ui: UserInterfaceConfig,
  *      logging: LoggingConfig,
+ *      reporting: ReportingConfig,
+ *  }
+ * @phpstan-type ReportingPolicyConfig array{
+ *      warnings: array<int, 'full'|'reduced'|'none'>|null,
+ *      failures: array<int, 'full'|'reduced'|'none'>|null,
+ *      traces: array<int, 'full'|'reduced'|'none'>|null,
+ *      service: string|null,
+ *  }
+ * @phpstan-type ReportingConfig array{
+ *      warnings: array<int, 'full'|'reduced'|'none'>|null,
+ *      failures: array<int, 'full'|'reduced'|'none'>|null,
+ *      traces: array<int, 'full'|'reduced'|'none'>|null,
+ *      service: string|null,
+ *      jobs: array<string, ReportingPolicyConfig>,
  *  }
  * @phpstan-type LoggingConfig array{
  *      type: 'memory'|'null'|'stream'|'service',
@@ -93,6 +108,7 @@ final class Configuration implements ConfigurationInterface
                 ->append($this->id())
                 ->append($this->ui())
                 ->append($this->logging())
+                ->append($this->reporting())
             ->end()
         ;
 
@@ -402,5 +418,97 @@ final class Configuration implements ConfigurationInterface
         ;
 
         return $node;
+    }
+
+    private function reporting(): ArrayNodeDefinition
+    {
+        /** @var ArrayNodeDefinition $node */
+        $node = (new TreeBuilder('reporting'))->getRootNode();
+
+        $node
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->append($this->reportingThresholds('warnings'))
+                ->append($this->reportingThresholds('failures'))
+                ->append($this->reportingThresholds('traces'))
+                ->scalarNode('service')
+                    ->defaultNull()
+                ->end()
+                ->arrayNode('jobs')
+                    ->normalizeKeys(false)
+                    ->useAttributeAsKey('name')
+                    ->arrayPrototype()
+                        ->children()
+                            ->append($this->reportingThresholds('warnings'))
+                            ->append($this->reportingThresholds('failures'))
+                            ->append($this->reportingThresholds('traces'))
+                            ->scalarNode('service')
+                                ->defaultNull()
+                            ->end()
+                        ->end()
+                        ->validate()
+                            ->ifTrue($this->reportingPolicyIsAmbiguous(...))
+                                ->thenInvalid('Configure either a "service", or "warnings", "failures" and "traces".')
+                        ->end()
+                    ->end()
+                ->end()
+            ->end()
+            ->validate()
+                ->ifTrue($this->reportingPolicyIsAmbiguous(...))
+                    ->thenInvalid('Configure either a "service", or "warnings", "failures" and "traces".')
+            ->end()
+        ;
+
+        return $node;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function reportingPolicyIsAmbiguous(array $config): bool
+    {
+        return isset($config['service'])
+            && (isset($config['warnings']) || isset($config['failures']) || isset($config['traces']));
+    }
+
+    /**
+     * Upper rank (included) of each threshold => detail kept up to this rank, for instance {100: full, 1000: reduced}.
+     */
+    private function reportingThresholds(string $name): NodeDefinition
+    {
+        $details = \array_map(fn(Detail $detail) => $detail->value, Detail::cases());
+
+        return (new TreeBuilder($name, 'variable'))->getRootNode()
+            ->defaultNull()
+            ->validate()
+                ->always(function (mixed $thresholds) use ($details): array|null {
+                    if ($thresholds === null) {
+                        return null;
+                    }
+                    if (!\is_array($thresholds)) {
+                        throw new \InvalidArgumentException('Should be a map of rank => detail.');
+                    }
+
+                    $normalized = [];
+                    foreach ($thresholds as $rank => $detail) {
+                        if (!\is_int($rank) || $rank < 1) {
+                            throw new \InvalidArgumentException(
+                                \sprintf('The rank of a threshold must be a positive integer, got "%s".', $rank),
+                            );
+                        }
+                        if (!\in_array($detail, $details, true)) {
+                            throw new \InvalidArgumentException(\sprintf(
+                                'The detail of a threshold must be one of "%s", got %s.',
+                                \implode('", "', $details),
+                                \json_encode($detail),
+                            ));
+                        }
+                        $normalized[$rank] = $detail;
+                    }
+
+                    return $normalized;
+                })
+            ->end()
+        ;
     }
 }
