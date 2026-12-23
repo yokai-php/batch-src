@@ -21,7 +21,7 @@ abstract class BaseService
     }
 }
 
-class AuditedWriter extends BaseService implements
+final class AuditedWriter extends BaseService implements
     ItemWriterInterface,
     InitializableInterface,
     TerminableInterface,

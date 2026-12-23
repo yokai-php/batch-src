@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Yokai\Batch\Job\Item\ExpandProcessedItem;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 
-class OrderLinesProcessor implements ItemProcessorInterface
+final class OrderLinesProcessor implements ItemProcessorInterface
 {
     public function process(mixed $item): mixed
     {

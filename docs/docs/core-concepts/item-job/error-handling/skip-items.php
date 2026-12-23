@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 
-class SkipInvalidRowProcessor implements ItemProcessorInterface
+final class SkipInvalidRowProcessor implements ItemProcessorInterface
 {
     public function process(mixed $item): mixed
     {

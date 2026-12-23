@@ -8,7 +8,7 @@ use Yokai\Batch\Test\Clock\FrozenClock;
 use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Launcher\BufferingJobLauncher;
 
-class ReportScheduler
+final class ReportScheduler
 {
     public function __construct(
         private JobLauncherInterface $launcher,
@@ -21,7 +21,7 @@ class ReportScheduler
     }
 }
 
-class ReportSchedulerTest extends TestCase
+final class ReportSchedulerTest extends TestCase
 {
     public function testMonthlyReportIsLaunched(): void
     {

@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use Yokai\Batch\JobExecution;
 use Yokai\Batch\Job\Item\Exception\SkipItemCauseInterface;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
+use Yokai\Batch\JobExecution;
 use Yokai\Batch\Warning;
 
-class SkipItemOnUnknownCountry implements SkipItemCauseInterface
+final class SkipItemOnUnknownCountry implements SkipItemCauseInterface
 {
     public function __construct(
         private string $country,
@@ -24,7 +24,7 @@ class SkipItemOnUnknownCountry implements SkipItemCauseInterface
     }
 }
 
-class CountryProcessor implements ItemProcessorInterface
+final class CountryProcessor implements ItemProcessorInterface
 {
     public function process(mixed $item): mixed
     {

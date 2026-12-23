@@ -21,7 +21,6 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /** @var ItemProcessorInterface $productProcessor */
 /** @var JobExecutionStorageInterface $jobExecutionStorage */
 /** @var ClockInterface $clock */
-
 JobWithChildJobs::withAnonymousChildren(
     [
         // write products to "{id}/products.csv" on the local filesystem, it can use any file writer
@@ -46,7 +45,7 @@ JobWithChildJobs::withAnonymousChildren(
             ),
             source: $local,
             destination: $remote,
-            transformLocation: fn(string $path, JobExecution $execution) => \sprintf(
+            transformLocation: fn(string $path, JobExecution $execution) => sprintf(
                 'outbox/products-%s.csv',
                 $execution->getId(),
             ),

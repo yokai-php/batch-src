@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Yokai\Batch\JobExecution;
 use Yokai\Batch\Job\JobInterface;
+use Yokai\Batch\JobExecution;
 
-class DoStuffJob implements JobInterface
+final class DoStuffJob implements JobInterface
 {
     public function execute(JobExecution $jobExecution): void
     {

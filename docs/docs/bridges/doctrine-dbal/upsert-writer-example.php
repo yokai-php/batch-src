@@ -13,13 +13,14 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 /** @var ConnectionRegistry $connectionRegistry */
 /** @var ItemReaderInterface $reader */
 /** @var JobExecutionStorageInterface $executionStorage */
-
 new ItemJob(
     batchSize: 500,
     reader: $reader,
     processor: new CallbackProcessor(
-        /** @param array<string, mixed> $data */
-        fn (array $data) => new DoctrineDBALUpsert(
+        /**
+         * @param array<string, mixed> $data
+         */
+        fn(array $data) => new DoctrineDBALUpsert(
             table: 'user',
             data: $data,
             identity: isset($data['id']) ? ['id' => $data['id']] : [],

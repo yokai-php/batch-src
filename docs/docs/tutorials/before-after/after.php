@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Command;
 
 use App\Entity\Family;
@@ -17,8 +19,8 @@ use Yokai\Batch\Job\Item\Processor\ChainProcessor;
 use Yokai\Batch\Job\Item\Reader\Filesystem\JsonLinesReader;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
-use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Storage\NullJobExecutionStorage;
 
 #[AsCommand(name: 'app:import')]
 final class ImportCommand extends Command

@@ -34,14 +34,14 @@ final class ProductProcessor implements ItemProcessorInterface
 
         // A price that is not positive is suspicious: skip the product and leave a warning.
         if ((float)$item['price'] <= 0) {
-            throw SkipItemException::withWarning($item, \sprintf('Product %s has an invalid price.', $item['sku']));
+            throw SkipItemException::withWarning($item, sprintf('Product %s has an invalid price.', $item['sku']));
         }
 
         // An impossible date is an error: skip the product and keep the details of the exception.
         try {
             $releasedOn = new DateTimeImmutable($item['released_on'], new DateTimeZone('UTC'));
             if ($releasedOn->format('Y-m-d') !== $item['released_on']) {
-                throw new UnexpectedValueException(\sprintf('"%s" is not a real date.', $item['released_on']));
+                throw new UnexpectedValueException(sprintf('"%s" is not a real date.', $item['released_on']));
             }
         } catch (Exception $exception) {
             throw SkipItemException::onError($item, $exception);
@@ -49,14 +49,14 @@ final class ProductProcessor implements ItemProcessorInterface
 
         return [
             'sku' => $item['sku'],
-            'name' => \trim($item['name']),
-            'price_in_cents' => (int)\round((float)$item['price'] * 100),
+            'name' => trim($item['name']),
+            'price_in_cents' => (int)round((float)$item['price'] * 100),
             'released_on' => $releasedOn->format('Y-m-d'),
         ];
     }
 }
 
-$directory = \sys_get_temp_dir() . '/yokai-batch-first-job';
+$directory = sys_get_temp_dir() . '/yokai-batch-first-job';
 $clock = new SystemClock();
 $loggerFactory = new InMemoryJobExecutionLoggerFactory($clock);
 
@@ -111,4 +111,4 @@ $stored = $executionStorage->retrieve('import-products', $execution->getId());
 
 echo 'Stored execution: ', $stored->getStatus()->name, ', ', $stored->getSummary()->get('write'), ' items written', PHP_EOL;
 
-echo \file_get_contents($directory . '/products-imported.jsonl');
+echo file_get_contents($directory . '/products-imported.jsonl');

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
@@ -18,18 +20,20 @@ class Planet
 
     #[ORM\Column(type: 'string', unique: true)]
     #[Assert\NotNull]
-    public ?string $name;
+    public string|null $name;
 
     #[ORM\Column(type: 'integer', nullable: true)]
-    public ?int $rotationPeriod;
+    public int|null $rotationPeriod;
 
     #[ORM\Column(type: 'integer', nullable: true)]
-    public ?int $orbitalPeriod;
+    public int|null $orbitalPeriod;
 
     #[ORM\Column(type: 'integer', nullable: true)]
-    public ?int $population;
+    public int|null $population;
 
-    /** @var array<int, string> */
+    /**
+     * @var array<int, string>
+     */
     #[ORM\Column(type: 'json')]
     #[Assert\NotNull]
     public array $terrain;
