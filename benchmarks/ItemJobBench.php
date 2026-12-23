@@ -12,6 +12,8 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFact
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Writer\NullWriter;
+use Yokai\Batch\Reporting\ReportingPolicyInterface;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Sources\Benchmarks\Support\Doctrine;
 use Yokai\Batch\Sources\Benchmarks\Support\ProductRows;
@@ -23,11 +25,15 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
 /**
  * An import job that skips one item in ten, run as the Symfony bundle runs it by default:
- * logs kept in memory, job execution stored after each batch.
+ * logs kept in memory, warnings bounded by the default policy, job execution stored after each batch.
  *
- * mem_peak: what the job execution accumulates (warnings, logs) and its serialized copy.
+ * mem_peak: what the job execution accumulates (logs, warnings up to the thresholds of the policy)
+ * and its serialized copy.
  * mem_final: what is still referenced once the job is over, as in a Messenger worker.
  * time: the cost of storing the whole job execution after each batch, which grows with it.
+ *
+ * Both sizes skip more items than the default policy keeps warnings (1,000): from one to the other,
+ * only the "unbounded" case keeps more warnings.
  */
 #[Bench\Groups(['item-job'])]
 #[Bench\Revs(1)]
@@ -40,13 +46,14 @@ final class ItemJobBench
     private string $workspace;
     private JobExecutionLoggerFactoryInterface $loggerFactory;
     private JobExecutionStorageInterface $storage;
+    private ReportingPolicyInterface $reportingPolicy;
     /**
      * Kept after the job, as services are kept in a long-running process.
      */
     private ItemJob $job;
 
     /**
-     * @return iterable<string, array{skip: string|null, logs: string, storage: string}>
+     * @return iterable<string, array{skip: string|null, logs: string, storage: string, warnings?: string}>
      */
     public function provideCases(): iterable
     {
@@ -55,6 +62,12 @@ final class ItemJobBench
         yield 'errors' => ['skip' => ProductValidator::ON_ERROR, 'logs' => 'memory', 'storage' => 'filesystem'];
         yield 'errors, stream logs' => ['skip' => ProductValidator::ON_ERROR, 'logs' => 'stream', 'storage' => 'filesystem'];
         yield 'errors, dbal storage' => ['skip' => ProductValidator::ON_ERROR, 'logs' => 'memory', 'storage' => 'dbal'];
+        yield 'errors, unbounded' => [
+            'skip' => ProductValidator::ON_ERROR,
+            'logs' => 'memory',
+            'storage' => 'filesystem',
+            'warnings' => 'unbounded',
+        ];
     }
 
     /**
@@ -69,7 +82,7 @@ final class ItemJobBench
     }
 
     /**
-     * @param array{skip: string|null, logs: string, storage: string, items: int} $params
+     * @param array{skip: string|null, logs: string, storage: string, warnings?: string, items: int} $params
      */
     public function setUp(array $params): void
     {
@@ -96,6 +109,11 @@ final class ItemJobBench
             );
         }
 
+        $this->reportingPolicy = match ($params['warnings'] ?? 'default') {
+            'unbounded' => TieredReportingPolicy::unbounded(),
+            default => TieredReportingPolicy::default(),
+        };
+
         $this->job = new ItemJob(
             100,
             new ProductRows($params['items'], $params['skip'] === null ? 0 : 10),
@@ -113,6 +131,6 @@ final class ItemJobBench
     #[Bench\ParamProviders(['provideCases', 'provideItems'])]
     public function benchImport(): void
     {
-        Run::job($this->job, $this->storage, $this->loggerFactory);
+        Run::job($this->job, $this->storage, $this->loggerFactory, $this->reportingPolicy);
     }
 }

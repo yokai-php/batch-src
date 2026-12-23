@@ -50,7 +50,8 @@ Then, depending on the constructor used, the item job leaves more information on
 ``withWarning()``
    A `Warning <https://github.com/yokai-php/batch/blob/1.x/src/Warning.php>`__
    with your message.
-   Its context contains ``itemIndex`` (the index the item had in the reader) and ``item``.
+   Its context contains ``itemIndex`` (the index the item had in the reader) and ``item``,
+   a scalar representation of the item: never the item itself.
 
 ``onError()``
    The ``errored`` counter of the summary is incremented, and a warning ``An error occurred.`` is added.
@@ -59,6 +60,11 @@ Then, depending on the constructor used, the item job leaves more information on
 
 Warnings are also sent to the job execution logger, and do not change the status of the job execution:
 a job that skipped items is still ``Completed``.
+
+Every warning is counted, but the job execution does not keep every warning in full:
+by default, the first 1,000 warnings are kept with a reduced context, the following ones are only counted,
+and only the first 10 errors keep the whole trace of their exception.
+See :doc:`what is kept, and how to change it </core-concepts/reporting-policy>`.
 
 .. note::
    The index is the key your item reader provided for the item.
@@ -89,10 +95,20 @@ of its job execution:
    When the item processor returns an :ref:`ExpandProcessedItem <expand-processed-item>`,
    every produced item counts.
 
+``warnings``
+   Number of warnings added to the job execution, including those that were only counted
+   (see the :doc:`reporting policy </core-concepts/reporting-policy>`).
+   It is maintained by the job execution, whatever the job.
+
+``failures``
+   Number of failures added to the job execution, maintained in the same way.
+
 A counter is created when it is incremented for the first time:
 ``skipped`` is absent from the summary of a job that skipped nothing.
 Two other counters are incremented by the cause of the skip: ``errored`` by ``onError()``,
 and ``invalid`` by the :doc:`Symfony Validator bridge </bridges/symfony-validator>`.
+
+.. _custom-skip-cause:
 
 How do I report a custom cause?
 ------------------------------------------------------------
@@ -103,6 +119,8 @@ For anything else, create your own
 The item job calls its ``report()`` method when the item is skipped, with the job execution,
 the index of the item and the item itself.
 You are free to leave anything you want on the job execution: summary values, warnings...
+To leave a warning about the item, build its context with ``JobExecution::describeSkippedItem()``:
+the index of the item, and its representation when the warning is to be kept.
 
 Then throw a ``SkipItemException`` yourself, with your cause as the second argument.
 

@@ -86,6 +86,10 @@
                 <source>job.field.failure.trace</source>
                 <target>Trace</target>
             </trans-unit>
+            <trans-unit id="job.field.failure.not_detailed">
+                <source>job.field.failure.not_detailed</source>
+                <target>One more error was counted, without detail.|%count% more errors were counted, without detail.</target>
+            </trans-unit>
             <trans-unit id="job.field.warning.message">
                 <source>job.field.warning.message</source>
                 <target>Message</target>
@@ -93,6 +97,10 @@
             <trans-unit id="job.field.warning.context">
                 <source>job.field.warning.context</source>
                 <target>Context</target>
+            </trans-unit>
+            <trans-unit id="job.field.warning.not_detailed">
+                <source>job.field.warning.not_detailed</source>
+                <target>One more warning was counted, without detail.|%count% more warnings were counted, without detail.</target>
             </trans-unit>
             <trans-unit id="job.status.pending">
                 <source>job.status.pending</source>

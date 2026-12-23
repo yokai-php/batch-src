@@ -32,7 +32,7 @@ class NotifyWhenImportIsOver
             $execution->getId(),
             $execution->getStatus()->name,
             $execution->getDuration()?->format('%Hh %Im %Ss'),
-            \count($execution->getAllWarnings()),
+            $execution->countAllWarnings(),
         ));
     }
 }

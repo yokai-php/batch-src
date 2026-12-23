@@ -287,7 +287,8 @@ final class FlatFileReaderTest extends TestCase
             $jobExecution->getWarnings()[0]->getMessage(),
         );
         self::assertSame(
-            ['headers' => ['firstName', 'lastName'], 'row' => ['Jane', 'Doe', 'too much data']],
+            // The default reporting policy reduces the context: arrays are encoded in JSON
+            ['headers' => '["firstName","lastName"]', 'row' => '["Jane","Doe","too much data"]'],
             $jobExecution->getWarnings()[0]->getContext(),
         );
     }

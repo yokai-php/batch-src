@@ -19,7 +19,11 @@ class SkipItemOnUnknownCountry implements SkipItemCauseInterface
     {
         $execution->getSummary()->increment('unknown_country');
         $execution->addWarning(
-            new Warning('Unknown country "%country%".', ['%country%' => $this->country], ['itemIndex' => $index]),
+            new Warning(
+                'Unknown country "%country%".',
+                ['%country%' => $this->country],
+                $execution->describeSkippedItem($index, $item),
+            ),
         );
     }
 }

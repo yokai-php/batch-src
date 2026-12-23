@@ -64,7 +64,7 @@ memory, the cost is not linear.
 
 | Benchmark | Scenario |
 |---|---|
-| `ItemJobBench` | An import job, one item in ten being skipped, run as the Symfony bundle runs it by default: logs in memory, job execution stored after each batch. Variants: items skipped without a warning, skipped on error, logs in files (`stream`), DBAL storage. |
+| `ItemJobBench` | An import job, one item in ten being skipped, run as the Symfony bundle runs it by default: logs in memory, warnings bounded by the default policy, job execution stored after each batch. Variants: items skipped without a warning, skipped on error, logs in files (`stream`), DBAL storage, every warning kept (`unbounded`). |
 | `FilterUniqueProcessorBench` | Deduplicating items on a unique key, every key being different. |
 | `DoctrineDBALBench` | Reading a table with an offset or with a cursor, inserting rows, listing stored job executions as the user interface does. |
 | `DoctrineORMBench` | Reading every entity of a table, updating every entity found with the `ObjectRegistry`. |

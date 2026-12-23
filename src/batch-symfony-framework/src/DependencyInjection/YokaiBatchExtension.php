@@ -27,6 +27,7 @@ use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\PaginationConfiguration;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\ConfigurableTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\TemplatingInterface;
+use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
@@ -35,6 +36,8 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\PerJobJobExecutionParamete
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\StaticJobExecutionParametersBuilder;
 use Yokai\Batch\Launcher\JobLauncherInterface;
 use Yokai\Batch\Logger\YokaiBatchLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionStorageInterface;
 
@@ -47,6 +50,8 @@ use Yokai\Batch\Storage\JobExecutionStorageInterface;
  * @phpstan-import-type ParametersConfig from Configuration
  * @phpstan-import-type UserInterfaceConfig from Configuration
  * @phpstan-import-type LoggingConfig from Configuration
+ * @phpstan-import-type ReportingConfig from Configuration
+ * @phpstan-import-type ReportingPolicyConfig from Configuration
  */
 final class YokaiBatchExtension extends Extension
 {
@@ -102,6 +107,7 @@ final class YokaiBatchExtension extends Extension
         $this->configureParameters($container, $config['parameters']);
         $this->configureUserInterface($container, $loader, $config['ui']);
         $this->configureLogging($container, $config['logging']);
+        $this->configureReporting($container, $config['reporting']);
 
         $jobExecutionIdGeneratorDefinition = JobExecutionIdGeneratorDefinitionFactory::fromType($config['id']);
         $container->setDefinition(JobExecutionIdGeneratorInterface::class, $jobExecutionIdGeneratorDefinition);
@@ -321,5 +327,73 @@ final class YokaiBatchExtension extends Extension
 
         $container->register(JobExecutionLoggerFactoryInterface::class, InMemoryJobExecutionLoggerFactory::class)
             ->setArguments([new Reference(ConfigureClockPass::CLOCK)]);
+    }
+
+    /**
+     * @param ReportingConfig $config
+     */
+    private function configureReporting(ContainerBuilder $container, array $config): void
+    {
+        $default = $this->reportingPolicy($config);
+        $reportingPolicies = [];
+        foreach ($config['jobs'] as $jobName => $jobConfig) {
+            $thresholds = [$jobConfig['warnings'], $jobConfig['failures'], $jobConfig['traces']];
+            $configured = \array_filter($thresholds, fn(array|null $value) => $value !== null);
+
+            if ($jobConfig['service'] === null && $configured === []) {
+                // A job that configures nothing uses the global configuration
+                $reportingPolicies[$jobName] = $default;
+
+                continue;
+            }
+
+            if (
+                $config['service'] !== null
+                && $jobConfig['service'] === null
+                && \count($configured) < \count($thresholds)
+            ) {
+                throw new LogicException(\sprintf(
+                    'Cannot configure the reporting of job "%s": with a global "service", '
+                    . 'configure a "service", or all of "warnings", "failures" and "traces" for this job.',
+                    $jobName,
+                ));
+            }
+
+            // What a job does not configure comes from the global configuration
+            $jobConfig['warnings'] ??= $config['warnings'];
+            $jobConfig['failures'] ??= $config['failures'];
+            $jobConfig['traces'] ??= $config['traces'];
+            $reportingPolicies[$jobName] = $this->reportingPolicy($jobConfig);
+        }
+
+        $container->getDefinition(JobExecutionFactory::class)
+            ->setArgument('$reportingPolicy', $default)
+            ->setArgument('$reportingPolicies', $reportingPolicies);
+    }
+
+    /**
+     * @param ReportingPolicyConfig|ReportingConfig $config
+     */
+    private function reportingPolicy(array $config): Reference|Definition
+    {
+        if ($config['service'] !== null) {
+            return new Reference($config['service']);
+        }
+
+        return new Definition(TieredReportingPolicy::class, [
+            $this->details($config['warnings']) ?? TieredReportingPolicy::DEFAULT_WARNINGS,
+            $this->details($config['failures']) ?? TieredReportingPolicy::DEFAULT_FAILURES,
+            $this->details($config['traces']) ?? TieredReportingPolicy::DEFAULT_TRACES,
+        ]);
+    }
+
+    /**
+     * @param array<int, 'full'|'reduced'|'none'>|null $thresholds
+     *
+     * @return array<int, Detail>|null
+     */
+    private function details(array|null $thresholds): array|null
+    {
+        return $thresholds !== null ? \array_map(Detail::from(...), $thresholds) : null;
     }
 }

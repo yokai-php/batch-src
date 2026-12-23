@@ -244,6 +244,58 @@ If none of the built-in types fit your needs, you can point to your own service:
         type: service
         service: App\Batch\MyJobExecutionLoggerFactory
 
+.. _symfony-reporting:
+
+Configure the warnings and failures kept
+------------------------------------------------------------
+
+A job execution counts every warning and every failure, but only keeps some of them,
+as its :doc:`reporting policy </core-concepts/reporting-policy>` decides.
+Configure the thresholds of this policy with the ``reporting`` key, for all jobs, and for some jobs:
+
+.. code-block:: yaml
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      reporting:
+        # rank of the last warning kept with each detail (full, reduced, none), defaults to { 1000: reduced }
+        warnings: { 100: full, 1000: reduced }
+        # the same for failures, defaults to { 10: full, 100: reduced }
+        failures: { 20: full, 200: reduced }
+        # the same for the traces of the items skipped on error, defaults to { 10: full, 1000: reduced }
+        traces: { 10: full, 1000: reduced }
+        jobs:
+          import_products:
+            # failures and traces come from the global configuration above
+            warnings: { 10000: reduced }
+          export_orders:
+            service: App\Batch\ExportReportingPolicy
+
+Beyond the last threshold, warnings and failures are only counted, and traces are not kept:
+``warnings: {}`` keeps no warning.
+A job that is not listed under ``jobs``, or listed without any key, uses the global configuration.
+What a job does not configure among ``warnings``, ``failures`` and ``traces`` comes from the global configuration;
+when the global configuration is a ``service``, such a job must configure all three, or a ``service`` of its own.
+
+Instead of thresholds, ``service`` points to a service of yours, implementing ``ReportingPolicyInterface``.
+For instance, to keep every warning and every failure in full (objects of the context are still replaced by their representation):
+
+.. code-block:: yaml
+
+    # config/services.yaml
+    services:
+      app.unbounded_reporting_policy:
+        class: Yokai\Batch\Reporting\TieredReportingPolicy
+        factory: ['Yokai\Batch\Reporting\TieredReportingPolicy', 'unbounded']
+
+    # config/packages/yokai_batch.yaml
+    yokai_batch:
+      reporting:
+        service: app.unbounded_reporting_policy
+
+The user interface shows the number of warnings and failures of a job execution,
+and below those that were kept, how many were only counted.
+
 
 User interface to visualize ``JobExecution``
 ------------------------------------------------------------

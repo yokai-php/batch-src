@@ -101,6 +101,74 @@ final class ItemJobTest extends TestCase
         $debugWriter->assertWasTerminatedWith(BatchStatus::Completed);
     }
 
+    public function testBoundsTheWarningsOfSkippedItems(): void
+    {
+        $job = new ItemJob(
+            100,
+            new StaticIterableReader((function () {
+                for ($index = 0; $index < 10000; $index++) {
+                    yield $index => new \ArrayObject(['sku' => \sprintf('SKU-%05d', $index)]);
+                }
+            })()),
+            new CallbackProcessor(
+                fn(\ArrayObject $item) => throw SkipItemException::onError(
+                    $item,
+                    new RuntimeException('Invalid email')
+                ),
+            ),
+            new InMemoryWriter(),
+            new NullJobExecutionStorage(),
+        );
+        $job->execute($execution = self::execution());
+
+        // Every skipped item is counted
+        self::assertSame(10000, $execution->getSummary()->get('read'));
+        self::assertSame(10000, $execution->getSummary()->get('skipped'));
+        self::assertSame(10000, $execution->getSummary()->get('errored'));
+        self::assertSame(10000, $execution->getSummary()->get('warnings'));
+        self::assertSame(10000, $execution->countWarnings());
+
+        // The default reporting policy keeps 1,000 reduced warnings, the first 10 with the whole trace
+        $warnings = $execution->getWarnings();
+        self::assertCount(1000, $warnings);
+        foreach ($warnings as $rank => $warning) {
+            self::assertSame($rank, $warning->getItemIndex());
+            $context = $warning->getContext();
+            self::assertSame(\ArrayObject::class, $context['item']);
+            foreach ($context as $value) {
+                self::assertTrue($value === null || \is_scalar($value), 'The context of a warning keeps no object');
+            }
+            self::assertIsString($context['trace']);
+            if ($rank < 10) {
+                self::assertStringNotContainsString('…', $context['trace']);
+            } else {
+                self::assertLessThanOrEqual(11, \substr_count($context['trace'], "\n") + 1);
+            }
+        }
+        self::assertStringEndsWith("\n…", $warnings[10]->getContext()['trace']);
+    }
+
+    public function testRepresentingAnItemNeverFailsTheJob(): void
+    {
+        $job = new ItemJob(
+            10,
+            new StaticIterableReader([new InvalidProduct(), new InvalidProduct()]),
+            new CallbackProcessor(fn(InvalidProduct $item) => throw SkipItemException::withWarning(
+                $item,
+                'Name is blank'
+            )),
+            new InMemoryWriter(),
+            new NullJobExecutionStorage(),
+        );
+        $job->execute($execution = self::execution());
+
+        self::assertSame(2, $execution->getSummary()->get('skipped'));
+        self::assertSame(
+            ['itemIndex' => 0, 'item' => InvalidProduct::class],
+            $execution->getWarnings()[0]->getContext(),
+        );
+    }
+
     public function testExecuteWithoutItems(): void
     {
         $job = new ItemJob(
@@ -466,5 +534,18 @@ final class ItemJobTest extends TestCase
                 return new ExpandProcessedItem($generator());
             },
         ];
+    }
+}
+
+/**
+ * An invalid entity, whose name is null: casting it to string throws.
+ */
+final class InvalidProduct implements \Stringable
+{
+    public string|null $name = null;
+
+    public function __toString(): string
+    {
+        return $this->name;
     }
 }

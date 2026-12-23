@@ -11,6 +11,8 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFact
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Test\Clock\FrozenClock;
 
 final class JobExecutionFactoryTest extends TestCase
@@ -50,6 +52,39 @@ final class JobExecutionFactoryTest extends TestCase
             \iterator_to_array($executionWithConfig->getParameters()),
         );
         $this->assertExecutionIsEmpty($executionWithConfig);
+    }
+
+    public function testReportingPolicy(): void
+    {
+        $clock = new FrozenClock(new DateTimeImmutable('2026-12-12 13:14:15'));
+        $factory = new JobExecutionFactory(
+            new UniqidJobExecutionIdGenerator(),
+            new NullJobExecutionParametersBuilder(),
+            new InMemoryJobExecutionLoggerFactory($clock),
+            $clock,
+        );
+        self::assertEquals(TieredReportingPolicy::default(), $factory->getReportingPolicy('import'));
+        self::assertEquals(TieredReportingPolicy::default(), $factory->create('import')->getReportingPolicy());
+
+        $factory = new JobExecutionFactory(
+            new UniqidJobExecutionIdGenerator(),
+            new NullJobExecutionParametersBuilder(),
+            new InMemoryJobExecutionLoggerFactory($clock),
+            $clock,
+            $default = new TieredReportingPolicy([10 => Detail::Full], [], []),
+            ['import' => $import = TieredReportingPolicy::unbounded()],
+        );
+        self::assertSame($default, $factory->getReportingPolicy('export'));
+        self::assertSame($import, $factory->getReportingPolicy('import'));
+
+        $export = $factory->create('export');
+        self::assertSame($default, $export->getReportingPolicy());
+        $import = $factory->create('import');
+        self::assertSame(
+            $import->getReportingPolicy(),
+            $import->createChildExecution('download')->getReportingPolicy()
+        );
+        self::assertSame($factory->getReportingPolicy('import'), $import->getReportingPolicy());
     }
 
     private function assertExecutionIsEmpty(JobExecution $jobExecution): void

@@ -51,6 +51,8 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
 use Yokai\Batch\Storage\JobExecutionOverview;
@@ -319,6 +321,59 @@ final class JobControllerTest extends TestCase
                     $security,
                     $templating,
                     $status === Response::HTTP_OK ? Response::HTTP_NOT_FOUND : $status,
+                ];
+                yield [
+                    function () {
+                        $importExecution = JobExecution::createRoot(
+                            '64edbe399b58f',
+                            'import',
+                            new NullJobExecutionLogger(),
+                            BatchStatus::Completed,
+                            reportingPolicy: new TieredReportingPolicy([1 => Detail::Full], [1 => Detail::Full], []),
+                        );
+                        $importExecution->addWarning(new Warning('Skipped invalid record', [], ['itemIndex' => 7]));
+                        $importExecution->addWarning(new Warning('Skipped invalid record', [], ['itemIndex' => 8]));
+                        $importExecution->addWarning(new Warning('Skipped invalid record', [], ['itemIndex' => 9]));
+                        $importExecution->addFailure(new Failure('RuntimeException', 'Missing file 1', 0));
+                        $importExecution->addFailure(new Failure('RuntimeException', 'Missing file 2', 0));
+                        self::$storage->store($importExecution);
+                    },
+                    'import',
+                    '64edbe399b58f',
+                    null,
+                    $security,
+                    $templating,
+                    $status,
+                    [
+                        'Skipped invalid record',
+                        '"itemIndex": 7',
+                        '2 more warnings were counted, without detail.',
+                        'Missing file 1',
+                        'One more error was counted, without detail.',
+                    ],
+                ];
+                yield [
+                    function () {
+                        $importExecution = JobExecution::createRoot(
+                            '64edbe399b590',
+                            'import',
+                            new NullJobExecutionLogger(),
+                            BatchStatus::Completed,
+                            reportingPolicy: new TieredReportingPolicy([], [], []),
+                        );
+                        $importExecution->addWarning(new Warning('Skipped invalid record', [], ['itemIndex' => 7]));
+                        self::$storage->store($importExecution);
+                    },
+                    'import',
+                    '64edbe399b590',
+                    null,
+                    $security,
+                    $templating,
+                    $status,
+                    [
+                        '"warnings": 1',
+                        'One more warning was counted, without detail.',
+                    ],
                 ];
                 yield [
                     fn() => null,

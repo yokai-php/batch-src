@@ -12,6 +12,7 @@ use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParameters
 use Yokai\Batch\Job\JobExecutionAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
@@ -39,5 +40,28 @@ final class JobExecutionAccessorTest extends TestCase
         self::assertSame($new, $storage->retrieve('test', '123'));
 
         self::assertSame($new, $accessor->get('test', ['_id' => '123']));
+    }
+
+    public function testStoredExecutionUsesTheReportingPolicyOfItsJob(): void
+    {
+        $accessor = new JobExecutionAccessor(
+            new JobExecutionFactory(
+                new SequenceJobExecutionIdGenerator(['123']),
+                new NullJobExecutionParametersBuilder(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
+                $default = new TieredReportingPolicy([], [], []),
+                ['import' => $import = TieredReportingPolicy::unbounded()],
+            ),
+            new InMemoryJobExecutionStorage(
+                // Stored by an asynchronous launcher, restored with the default reporting policy of the library
+                JobExecution::createRoot('abc', 'import', new NullJobExecutionLogger()),
+                JobExecution::createRoot('def', 'export', new NullJobExecutionLogger()),
+            ),
+        );
+
+        self::assertSame($import, $accessor->get('import', ['_id' => 'abc'])->getReportingPolicy());
+        self::assertSame($default, $accessor->get('export', ['_id' => 'def'])->getReportingPolicy());
+        self::assertSame($import, $accessor->get('import', [])->getReportingPolicy());
     }
 }

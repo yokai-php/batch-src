@@ -3,27 +3,33 @@
 {# @var execution \Yokai\Batch\JobExecution #}
 {# @var failure \Yokai\Batch\Failure #}
 {% set canSeeTraces = yokai_batch_grant_traces(execution) %}
-<table class="table table-striped">
-    <thead>
-    <tr>
-        <th>{{ 'job.field.failure.message'|trans }}</th>
-        <th>{{ 'job.field.failure.class'|trans }}</th>
-        {% if canSeeTraces %}
-            <th>{{ 'job.field.failure.trace'|trans }}</th>
-        {% endif %}
-    </tr>
-    <tbody>
-    {% for failure in failures %}
+{% if failures|length > 0 %}
+    <table class="table table-striped">
+        <thead>
         <tr>
-            <td>{{ failure }}</td>
-            <td>{{ failure.class }}</td>
+            <th>{{ 'job.field.failure.message'|trans }}</th>
+            <th>{{ 'job.field.failure.class'|trans }}</th>
             {% if canSeeTraces %}
-                <td>
-                    {% if failure.trace %}
-                        {% include '@YokaiBatch/bootstrap5/_traces.html.twig' with {value: failure.trace} only %}
-                    {% endif %}
-                </td>
+                <th>{{ 'job.field.failure.trace'|trans }}</th>
             {% endif %}
         </tr>
-    {% endfor %}
-</table>
+        <tbody>
+        {% for failure in failures %}
+            <tr>
+                <td>{{ failure }}</td>
+                <td>{{ failure.class }}</td>
+                {% if canSeeTraces %}
+                    <td>
+                        {% if failure.trace %}
+                            {% include '@YokaiBatch/bootstrap5/_traces.html.twig' with {value: failure.trace} only %}
+                        {% endif %}
+                    </td>
+                {% endif %}
+            </tr>
+        {% endfor %}
+    </table>
+{% endif %}
+{% set notDetailedCount = execution.countFailures - failures|length %}
+{% if notDetailedCount > 0 %}
+    <p class="text-muted">{{ 'job.field.failure.not_detailed'|trans({'%count%': notDetailedCount}) }}</p>
+{% endif %}

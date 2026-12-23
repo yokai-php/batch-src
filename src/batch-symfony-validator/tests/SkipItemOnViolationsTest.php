@@ -12,6 +12,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
 use Yokai\Batch\Bridge\Symfony\Validator\SkipItemOnViolations;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Tests\Bridge\Symfony\Validator\Fixtures\EmptyClass;
 use Yokai\Batch\Tests\Bridge\Symfony\Validator\Fixtures\StringableClass;
 
@@ -28,8 +30,52 @@ final class SkipItemOnViolationsTest extends TestCase
         self::assertCount(1, $execution->getWarnings());
         self::assertSame('Violations were detected by validator.', $execution->getWarnings()[0]->getMessage());
         self::assertSame([], $execution->getWarnings()[0]->getParameters());
+        // The default reporting policy reduces the context: the violations are encoded in JSON
+        self::assertSame(
+            [
+                'itemIndex' => 'itemIndex',
+                'item' => 'item',
+                'violations' => \json_encode($expectedViolations, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES),
+            ],
+            $execution->getWarnings()[0]->getContext(),
+        );
+
+        $execution = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger(),
+            reportingPolicy: TieredReportingPolicy::unbounded(),
+        );
+        $cause->report($execution, 'itemIndex', 'item');
         self::assertSame(
             ['itemIndex' => 'itemIndex', 'item' => 'item', 'violations' => $expectedViolations],
+            $execution->getWarnings()[0]->getContext(),
+        );
+    }
+
+    public function testItemIsNotKept(): void
+    {
+        $execution = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger(),
+            reportingPolicy: new TieredReportingPolicy([1 => Detail::Full], [], []),
+        );
+        $cause = new SkipItemOnViolations(
+            new ConstraintViolationList([new ConstraintViolation('Invalid.', null, [], null, 'path', 'value')]),
+        );
+        $cause->report($execution, 1, new EmptyClass());
+        $cause->report($execution, 2, new EmptyClass());
+
+        self::assertSame(2, $execution->getSummary()->get('invalid'));
+        self::assertSame(2, $execution->countWarnings());
+        self::assertCount(1, $execution->getWarnings());
+        self::assertSame(
+            [
+                'itemIndex' => 1,
+                'item' => EmptyClass::class,
+                'violations' => ['path: Invalid. (invalid value: value)'],
+            ],
             $execution->getWarnings()[0]->getContext(),
         );
     }
