@@ -41,7 +41,52 @@ final class FlatFileReaderTest extends TestCase
         /** @var \Iterator $got */
         $got = $reader->read();
         self::assertInstanceOf(\Iterator::class, $got);
-        self::assertSame($expected, \iterator_to_array($got));
+        self::assertSame($expected, \iterator_to_array($got, false));
+    }
+
+    /**
+     * @param list<int> $expected
+     */
+    #[DataProvider('indexes')]
+    public function testIndexIsTheRankOfTheRow(
+        string $file,
+        SheetFilter $sheetFilter,
+        HeaderStrategy $headers,
+        array $expected,
+    ): void {
+        $reader = new FlatFileReader(new StaticValueParameterAccessor($file), null, $sheetFilter, $headers);
+        $reader->setJobExecution(JobExecution::createRoot('123456789', 'parent', new NullJobExecutionLogger()));
+
+        $indexes = [];
+        foreach ($reader->read() as $index => $item) {
+            $indexes[] = $index;
+        }
+
+        self::assertSame($expected, $indexes);
+    }
+
+    public static function indexes(): Generator
+    {
+        foreach (['csv', 'ods', 'xlsx'] as $type) {
+            $file = __DIR__ . '/fixtures/sample.' . $type;
+            yield $type . ' without header' => [$file, SheetFilter::all(), HeaderStrategy::none(), [1, 2, 3, 4]];
+            yield $type . ' with header' => [$file, SheetFilter::all(), HeaderStrategy::combine(), [2, 3, 4]];
+        }
+        // OpenSpout skips empty rows: the index is the rank among non-empty rows, not the line number (5 for Jack)
+        yield 'csv with empty rows' => [
+            __DIR__ . '/fixtures/empty-rows.csv',
+            SheetFilter::all(),
+            HeaderStrategy::combine(),
+            [2, 3],
+        ];
+        foreach (['ods', 'xlsx'] as $type) {
+            yield $type . ' with many sheets' => [
+                __DIR__ . '/fixtures/multi-tabs.' . $type,
+                SheetFilter::all(),
+                HeaderStrategy::combine(),
+                [2, 3, 4, 2, 3, 4],
+            ];
+        }
     }
 
     #[DataProvider('files')]
@@ -228,10 +273,11 @@ final class FlatFileReaderTest extends TestCase
         /** @var \Iterator $result */
         $result = $reader->read();
         self::assertInstanceOf(\Iterator::class, $result);
+        // The index of an item is its row number, as in the warning
         self::assertSame(
             [
-                ['firstName' => 'John', 'lastName' => 'Doe'],
-                ['firstName' => 'Jack', 'lastName' => 'Doe'],
+                2 => ['firstName' => 'John', 'lastName' => 'Doe'],
+                4 => ['firstName' => 'Jack', 'lastName' => 'Doe'],
             ],
             \iterator_to_array($result),
         );

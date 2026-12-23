@@ -6,6 +6,31 @@ The item writer is used by the item job to load every processed item.
 It can be any class implementing
 `ItemWriterInterface <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/ItemWriterInterface.php>`__.
 
+What does an item writer receive?
+------------------------------------------------------------
+
+The item job calls ``write()`` once per batch of items, with an ``iterable``
+that you can iterate over as many times as you need.
+
+The key of each item is the index the item had in the :doc:`item reader </core-concepts/item-job/item-reader>`,
+not its position in the batch.
+This index depends on the keys your reader yields: with batches of 100 items and a reader that yields
+incremental integers from 0, the first item of the third batch has the index ``200``.
+But a reader may yield other keys: ``IndexWithReader``, for instance, yields a value extracted from the item.
+This is the index used to report the items skipped by the item processor
+(see :doc:`how an item job handles errors </core-concepts/item-job/error-handling>`).
+
+Unlike the keys of an array, an index may appear several times in a batch:
+the items of an :ref:`ExpandProcessedItem <expand-processed-item>` all have the index of the item read,
+and a reader may yield the same index twice.
+So when you need a list of the items, do not call ``iterator_to_array($items)``,
+that would keep only the last item of each index: call ``iterator_to_array($items, false)``.
+
+.. note::
+   The decorating writers (``TransformingWriter``, ``RoutingWriter``, ``ConditionalWriter``...) keep the index
+   of every item they give to the writers they decorate. Do the same in your own decorating writers:
+   otherwise, a skipped item is reported with a wrong index.
+
 What types of item writers exist?
 ------------------------------------------------------------
 

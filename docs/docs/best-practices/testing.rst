@@ -19,6 +19,7 @@ and replace the ones that touch the outside world:
   is an item writer that keeps what it received.
   ``getItems()`` returns all written items, ``getBatchItems()`` returns them grouped by call to ``write()``,
   so you can also check the batch size.
+  ``getBatchIndexes()`` returns the index of these items in the reader, grouped the same way.
 * `InMemoryJobExecutionStorage <https://github.com/yokai-php/batch/blob/1.x/src/Test/Storage/InMemoryJobExecutionStorage.php>`__
   is a job execution storage that keeps all stored executions.
   ``getExecutions()`` returns them.
