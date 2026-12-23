@@ -118,7 +118,7 @@ final class JobExecutionStopperTest extends TestCase
 
         $this->stopper->stop($this->execution(BatchStatus::Pending));
 
-        // The worker stores it as running, over the stopped execution, then reads the request: the job is not executed
+        // The worker stores it as running: the storage refuses, it has ended, and the job is not executed
         $job = $this->createMock(JobInterface::class);
         $job->expects($this->never())->method('execute');
         (new JobExecutor(JobRegistry::fromJobArray(['export' => $job]), $this->storage, null, $this->clock))

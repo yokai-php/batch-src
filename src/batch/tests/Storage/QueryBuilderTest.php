@@ -29,6 +29,8 @@ final class QueryBuilderTest extends TestCase
         self::assertSame($expected->startTime()?->getTo(), $actual->startTime()?->getTo());
         self::assertSame($expected->endTime()?->getFrom(), $actual->endTime()?->getFrom());
         self::assertSame($expected->endTime()?->getTo(), $actual->endTime()?->getTo());
+        self::assertSame($expected->heartbeat()?->getFrom(), $actual->heartbeat()?->getFrom());
+        self::assertSame($expected->heartbeat()?->getTo(), $actual->heartbeat()?->getTo());
         self::assertSame($expected->sort(), $actual->sort());
         self::assertSame($expected->limit(), $actual->limit());
         self::assertSame($expected->offset(), $actual->offset());
@@ -138,6 +140,34 @@ final class QueryBuilderTest extends TestCase
         ];
         yield 'Query with end time boundary reset' => [
             fn() => (new QueryBuilder())->endTime($endTimeFrom, $endTimeTo)->endTime(null, null),
+            new Query(
+                jobs: $jobNames,
+                ids: $ids,
+                statuses: $statuses,
+                startTime: null,
+                endTime: null,
+                sort: $sortBy,
+                limit: $limit,
+                offset: $offset,
+            ),
+        ];
+        $silentSince = new \DateTimeImmutable('2023-07-07 15:18');
+        yield 'Query with heartbeat boundary' => [
+            fn() => (new QueryBuilder())->heartbeat(null, $silentSince),
+            new Query(
+                jobs: $jobNames,
+                ids: $ids,
+                statuses: $statuses,
+                startTime: null,
+                endTime: null,
+                sort: $sortBy,
+                limit: $limit,
+                offset: $offset,
+                heartbeat: new TimeFilter(null, $silentSince),
+            ),
+        ];
+        yield 'Query with heartbeat boundary reset' => [
+            fn() => (new QueryBuilder())->heartbeat($silentSince, null)->heartbeat(null, null),
             new Query(
                 jobs: $jobNames,
                 ids: $ids,

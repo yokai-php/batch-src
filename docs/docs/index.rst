@@ -68,6 +68,7 @@ Explore some of the things that could be built with **Yokai Batch**:
    core-concepts/item-job
    core-concepts/job-execution
    core-concepts/stopping-a-job
+   core-concepts/dead-process
    core-concepts/warning-policy
    core-concepts/job-execution-storage
    core-concepts/job-execution-logger

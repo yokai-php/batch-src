@@ -73,6 +73,15 @@ enum BatchStatus: int
     }
 
     /**
+     * Ended: neither pending nor running. A job execution that has ended never runs again,
+     * and the storages of the library never store it back as pending or running.
+     */
+    public function isFinished(): bool
+    {
+        return $this !== self::Pending && $this !== self::Running;
+    }
+
+    /**
      * The rank of this status when a job execution changes status: a status never replaces one of higher precedence
      * (see {@see JobExecution::setStatus()}).
      * Unlike the value, which never changes as it is stored, a job execution that was stopped is not completed,

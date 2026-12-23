@@ -58,6 +58,27 @@ Usage:
    | :doc:`What is a job execution storage? </core-concepts/job-execution-storage>`
 
 
+Fail stale job executions command
+------------------------------------------------------------
+
+The `FailStaleJobExecutionsCommand <https://github.com/yokai-php/batch-symfony-console/blob/1.x/src/FailStaleJobExecutionsCommand.php>`__
+marks as failed the job executions left running by a process that died:
+those that are still running, and whose process has sent no sign of life for longer than the threshold of their job.
+It executes the ``FailStaleJobExecutionsJob``, registered under the ``yokai_batch.fail_stale_job_executions`` name,
+and tells how many job executions it checked, and how many it marked as failed.
+
+Usage, every few minutes, from a crontab for instance:
+
+.. code-block:: console
+
+    bin/console yokai:batch:fail-stale
+
+It is not registered when the job execution storage cannot be queried.
+
+.. seealso::
+   | :doc:`What happens when the process running a job dies? </core-concepts/dead-process>`
+
+
 Stop job command
 ------------------------------------------------------------
 

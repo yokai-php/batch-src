@@ -210,6 +210,20 @@ final class JobExecutionTest extends TestCase
         $jobExecution->setStopRequestedAt(new \DateTimeImmutable());
     }
 
+    public function testHeartbeatChangesWhileTheJobRuns(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
+        self::assertNull($jobExecution->getHeartbeatAt());
+        $jobExecution->setHeartbeatAt($first = new \DateTimeImmutable('2026-12-12 10:00:00'));
+        self::assertSame($first, $jobExecution->getHeartbeatAt());
+        $jobExecution->setHeartbeatAt($second = new \DateTimeImmutable('2026-12-12 10:00:05'));
+        self::assertSame($second, $jobExecution->getHeartbeatAt());
+    }
+
     public function testChangeStatus(): void
     {
         $jobExecution = JobExecution::createRoot(

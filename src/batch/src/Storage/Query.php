@@ -31,6 +31,7 @@ final readonly class Query
         private SortDirection|null $sort,
         private int $limit,
         private int $offset,
+        private TimeFilter|null $heartbeat = null,
     ) {
     }
 
@@ -66,6 +67,15 @@ final readonly class Query
     public function endTime(): TimeFilter|null
     {
         return $this->endTime;
+    }
+
+    /**
+     * Filter on the last sign of life of the executions:
+     * their {@see JobExecution::getHeartbeatAt()}, or their start time when they have none.
+     */
+    public function heartbeat(): TimeFilter|null
+    {
+        return $this->heartbeat;
     }
 
     public function sort(): SortDirection|null

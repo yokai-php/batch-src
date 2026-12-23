@@ -17,6 +17,14 @@ final class BatchStatusTest extends TestCase
         self::assertSame($unsuccessful, $status->isUnsuccessful());
     }
 
+    public function testFinished(): void
+    {
+        self::assertSame(
+            [BatchStatus::Stopped, BatchStatus::Completed, BatchStatus::Abandoned, BatchStatus::Failed],
+            \array_values(\array_filter(BatchStatus::cases(), fn(BatchStatus $status) => $status->isFinished())),
+        );
+    }
+
     public function testPrecedence(): void
     {
         $statuses = BatchStatus::cases();

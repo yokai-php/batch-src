@@ -9,6 +9,8 @@ use Symfony\Component\Config\Definition\Builder\NodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 use Yokai\Batch\Bridge\Symfony\Framework\UserInterface\Templating\SonataAdminTemplating;
+use Yokai\Batch\Exception\InvalidArgumentException;
+use Yokai\Batch\Job\FailStaleJobExecutionsJob;
 use Yokai\Batch\Job\JobExecutionTicker;
 use Yokai\Batch\Reporting\Detail;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
@@ -25,6 +27,11 @@ use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
  *      logging: LoggingConfig,
  *      warnings: WarningsConfig,
  *      progress: ProgressConfig,
+ *      stale_executions: StaleExecutionsConfig,
+ *  }
+ * @phpstan-type StaleExecutionsConfig array{
+ *      default_threshold: string,
+ *      jobs: array<string, string>,
  *  }
  * @phpstan-type ProgressConfig array{
  *      interval: int|float,
@@ -115,6 +122,7 @@ final class Configuration implements ConfigurationInterface
                 ->append($this->logging())
                 ->append($this->warnings())
                 ->append($this->progress())
+                ->append($this->staleExecutions())
             ->end()
         ;
 
@@ -502,6 +510,56 @@ final class Configuration implements ConfigurationInterface
         ;
 
         return $node;
+    }
+
+    private function staleExecutions(): ArrayNodeDefinition
+    {
+        /** @var ArrayNodeDefinition $node */
+        $node = (new TreeBuilder('stale_executions'))->getRootNode();
+
+        $node
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->scalarNode('default_threshold')
+                    ->info(
+                        'How long a running job can be silent before its process is considered dead, like "2 hours".',
+                    )
+                    ->defaultValue(FailStaleJobExecutionsJob::DEFAULT_THRESHOLD)
+                    ->validate()
+                        ->ifTrue($this->isNotThreshold(...))
+                        ->thenInvalid('The threshold must be a positive relative duration, like "2 hours", got %s.')
+                    ->end()
+                ->end()
+                ->arrayNode('jobs')
+                    ->info('The threshold of some jobs, by job name.')
+                    ->normalizeKeys(false)
+                    ->useAttributeAsKey('name')
+                    ->scalarPrototype()
+                        ->validate()
+                            ->ifTrue($this->isNotThreshold(...))
+                            ->thenInvalid('The threshold must be a positive relative duration, like "2 hours", got %s.')
+                        ->end()
+                    ->end()
+                ->end()
+            ->end()
+        ;
+
+        return $node;
+    }
+
+    private function isNotThreshold(mixed $threshold): bool
+    {
+        if (!\is_string($threshold)) {
+            return true;
+        }
+
+        try {
+            FailStaleJobExecutionsJob::threshold($threshold);
+        } catch (InvalidArgumentException) {
+            return true;
+        }
+
+        return false;
     }
 
     private function isNotFinite(int|float $interval): bool

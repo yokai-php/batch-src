@@ -11,6 +11,7 @@ return [
     'endTime' => null,
     'launchedAt' => null,
     'stopRequestedAt' => null,
+    'heartbeatAt' => null,
     'summary' => [],
     'failures' => [],
     'warnings' => [],
