@@ -302,11 +302,13 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
             '123',
             'export',
             new NullJobExecutionLogger(),
-            reportingPolicy: new TieredReportingPolicy([1 => Detail::Full], [], []),
+            reportingPolicy: new TieredReportingPolicy([1 => Detail::Full], [1 => Detail::Full], []),
         );
         $export->addChildExecution($extract = JobExecution::createChild($export, 'extract'));
         $extract->addWarning(new Warning('Kept', [], ['itemIndex' => 'SKU-001', 'row' => ['a', 'b']]));
         $extract->addWarning(new Warning('Counted'));
+        $extract->addFailureException(new RuntimeException('Kept'));
+        $extract->addFailureException(new RuntimeException('Counted'));
         $storage->store($export);
 
         $retrievedExtract = $storage->retrieve('export', '123')->getChildExecution('extract');
@@ -314,6 +316,8 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertSame(2, $retrievedExtract->countWarnings());
         self::assertEquals($extract->getWarnings(), $retrievedExtract->getWarnings());
         self::assertSame('SKU-001', $retrievedExtract->getWarnings()[0]->getItemIndex());
+        self::assertSame(2, $retrievedExtract->countFailures());
+        self::assertEquals($extract->getFailures(), $retrievedExtract->getFailures());
     }
 
     public function testStoreDatesOfAClockInAnotherTimezone(): void

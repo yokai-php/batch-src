@@ -253,6 +253,54 @@ final class JobExecutionTest extends TestCase
         self::assertSame(1, $jobExecution->countFailures());
     }
 
+    public function testFailuresAreKeptAsThePolicyDecides(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+            reportingPolicy: new TieredReportingPolicy(
+                [],
+                [1 => Detail::Full, 3 => Detail::Reduced],
+                [],
+                reducedTraceLines: 1,
+            ),
+        );
+        $trace = "#0 one\n#1 two";
+        $jobExecution->addFailure($full = new Failure('Exception', \str_repeat('1', 2000), 10, [], $trace));
+        $jobExecution->addFailure(new Failure('Exception', \str_repeat('2', 2000), 20, [], $trace));
+        $jobExecution->addFailure(new Failure('Exception', 'Failure 3', 30));
+        $jobExecution->addFailure(new Failure('Exception', 'Failure 4', 40, [], $trace));
+
+        self::assertSame(4, $jobExecution->countFailures());
+        self::assertSame(4, $jobExecution->getSummary()->get('failures'));
+        self::assertEquals(
+            [
+                $full,
+                new Failure('Exception', \str_repeat('2', 1021) . '…', 20, [], "#0 one\n…"),
+                new Failure('Exception', 'Failure 3', 30),
+            ],
+            $jobExecution->getFailures(),
+        );
+        // The message of a failure that is only counted is logged
+        self::assertStringContainsString('ERROR: Failure 4', $jobExecution->getLogger()->getLogsContent());
+    }
+
+    public function testMemoryUsedByFailuresIsBounded(): void
+    {
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
+        $failure = new Failure('Exception', \str_repeat('x', 5000), 0, [], \str_repeat("#0 frame\n", 1000));
+        for ($index = 0; $index < 5000; $index++) {
+            $jobExecution->addFailure($failure);
+        }
+
+        self::assertSame(5000, $jobExecution->countFailures());
+        // The default reporting policy keeps 100 failures, the first 10 in full
+        self::assertCount(100, $jobExecution->getFailures());
+        self::assertSame($failure, $jobExecution->getFailures()[9]);
+        self::assertLessThan(2048, \strlen(\serialize($jobExecution->getFailures()[10])));
+    }
+
     public function testManipulatesWarnings(): void
     {
         $warningMessage = fn(Warning $warning): string => $warning->getMessage();

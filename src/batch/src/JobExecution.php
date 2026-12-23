@@ -59,7 +59,8 @@ final class JobExecution
     private DateTimeInterface|null $launchedAt = null;
 
     /**
-     * List of failures that occurred in the execution.
+     * List of failures that occurred in the execution, and kept by {@see JobExecution::$reportingPolicy}.
+     * The number of failures is in the summary, see {@see JobExecution::countFailures()}.
      * @var list<Failure>
      */
     private array $failures = [];
@@ -72,7 +73,8 @@ final class JobExecution
     private array $warnings = [];
 
     /**
-     * Decides how much of each warning is kept, see {@see JobExecution::addWarning()}.
+     * Decides how much of each warning and failure is kept,
+     * see {@see JobExecution::addWarning()} and {@see JobExecution::addFailure()}.
      */
     private ReportingPolicyInterface $reportingPolicy;
 
@@ -334,6 +336,9 @@ final class JobExecution
     }
 
     /**
+     * The failures kept by the reporting policy:
+     * fewer than {@see JobExecution::countFailures()} when some were only counted.
+     *
      * @return list<Failure>
      */
     public function getFailures(): array
@@ -342,12 +347,27 @@ final class JobExecution
     }
 
     /**
-     * Add a failure to the execution, and count it (see {@see JobExecution::countFailures()}).
+     * Add a failure to the execution.
+     *
+     * The failure is counted (see {@see JobExecution::countFailures()}), then the reporting policy decides,
+     * from the rank of the failure, how much of it is kept (see {@see Detail}).
+     * The message of every failure is logged, whatever the detail kept.
      */
     public function addFailure(Failure $failure, bool $log = true): void
     {
         $this->summary->increment('failures');
-        $this->failures[] = $failure;
+
+        $kept = match ($this->reportingPolicy->failureDetail($this->countFailures())) {
+            Detail::Full => $failure,
+            Detail::Reduced => $failure->reduced(
+                $failure->getTrace() !== null ? $this->reportingPolicy->reduceTrace($failure->getTrace()) : null,
+            ),
+            Detail::None => null,
+        };
+        if ($kept !== null) {
+            $this->failures[] = $kept;
+        }
+
         if ($log) {
             $this->logger->error((string)$failure);
         }
@@ -363,7 +383,7 @@ final class JobExecution
     }
 
     /**
-     * Number of failures added to this execution.
+     * Number of failures added to this execution, including those that were only counted.
      * This number is kept in the summary, under the "failures" key.
      */
     public function countFailures(): int
@@ -385,6 +405,7 @@ final class JobExecution
 
     /**
      * Get failures from this execution and its children (recursively).
+     * Like {@see JobExecution::getFailures()}, only the failures that were kept.
      *
      * @return Failure[]
      */
@@ -401,7 +422,8 @@ final class JobExecution
     }
 
     /**
-     * Number of failures added to this execution and its children (recursively).
+     * Number of failures added to this execution and its children (recursively),
+     * including those that were only counted.
      */
     public function countAllFailures(): int
     {
@@ -527,7 +549,7 @@ final class JobExecution
 
     /**
      * Change the reporting policy of this execution, and of its children.
-     * Warnings already added are left as they are.
+     * Warnings and failures already added are left as they are.
      */
     public function setReportingPolicy(ReportingPolicyInterface $reportingPolicy): void
     {

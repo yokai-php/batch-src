@@ -35,6 +35,25 @@ final class FailureTest extends TestCase
         self::assertSame($string, (string)$failure);
     }
 
+    public function testReduced(): void
+    {
+        $failure = new Failure(
+            LogicException::class,
+            \str_repeat('x', 2000) . '{var}',
+            12,
+            ['{var}' => \str_repeat('é', 1000)],
+            'The whole trace',
+        );
+
+        $reduced = $failure->reduced('The reduced trace');
+        self::assertSame(LogicException::class, $reduced->getClass());
+        self::assertSame(\str_repeat('x', 1021) . '…', $reduced->getMessage());
+        self::assertSame(12, $reduced->getCode());
+        self::assertSame(['{var}' => \str_repeat('é', 510) . '…'], $reduced->getParameters());
+        self::assertSame('The reduced trace', $reduced->getTrace());
+        self::assertNull($failure->reduced(null)->getTrace());
+    }
+
     public static function failures(): Generator
     {
         yield [

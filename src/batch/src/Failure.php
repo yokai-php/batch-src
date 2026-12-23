@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Yokai\Batch;
 
 use Throwable;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\ScalarRepresentation;
 
 /**
  * This class represent an exception that occurred during a {@see JobExecution}.
@@ -12,6 +14,12 @@ use Throwable;
  */
 final readonly class Failure implements \Stringable
 {
+    /**
+     * Maximum length, in bytes, of the message and of each parameter of a reduced failure
+     * (see {@see Failure::reduced()}).
+     */
+    public const REDUCED_STRING_LENGTH = 1024;
+
     public function __construct(
         /**
          * The exception class
@@ -84,6 +92,25 @@ final readonly class Failure implements \Stringable
     public function getTrace(): string|null
     {
         return $this->trace;
+    }
+
+    /**
+     * A copy of this failure, as kept with {@see Detail::Reduced}:
+     * the message and the parameters are truncated to {@see Failure::REDUCED_STRING_LENGTH} bytes.
+     *
+     * @param string|null $trace The trace to keep, already shortened as the reporting policy decides
+     */
+    public function reduced(string|null $trace): self
+    {
+        $string = fn(string $value) => ScalarRepresentation::string($value, self::REDUCED_STRING_LENGTH);
+
+        return new self(
+            $this->class,
+            $string($this->message),
+            $this->code,
+            \array_map($string, $this->parameters),
+            $trace,
+        );
     }
 
     private static function buildTrace(Throwable $exception, bool $deep = false): string
