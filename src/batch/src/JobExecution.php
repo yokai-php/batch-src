@@ -356,14 +356,33 @@ final class JobExecution
     }
 
     /**
-     * Add a warning to the execution.
+     * Add a warning to the execution, and count it (see {@see JobExecution::countWarnings()}).
      */
-    public function addWarning(Warning $warning, bool $log = true): void
+    public function addWarning(Warning $warning): void
+    {
+        $this->summary->increment('warnings');
+        $this->warnings[] = $warning;
+        $this->logger->warning((string)$warning, $warning->getContext());
+    }
+
+    /**
+     * Put back a warning, as it was kept, when the execution is restored from a storage.
+     * Unlike {@see JobExecution::addWarning()}, the warning is not counted, not changed, and not logged.
+     */
+    public function restoreWarning(Warning $warning): void
     {
         $this->warnings[] = $warning;
-        if ($log) {
-            $this->logger->warning((string)$warning, $warning->getContext());
-        }
+    }
+
+    /**
+     * Number of warnings added to this execution.
+     * This number is kept in the summary, under the "warnings" key.
+     */
+    public function countWarnings(): int
+    {
+        $count = $this->summary->get('warnings');
+
+        return \max(\count($this->warnings), \is_int($count) ? $count : 0);
     }
 
     /**
@@ -381,6 +400,19 @@ final class JobExecution
         }
 
         return $all;
+    }
+
+    /**
+     * Number of warnings added to this execution and its children (recursively).
+     */
+    public function countAllWarnings(): int
+    {
+        $count = $this->countWarnings();
+        foreach ($this->getChildExecutions() as $child) {
+            $count += $child->countAllWarnings();
+        }
+
+        return $count;
     }
 
     public function getLogger(): JobExecutionLoggerInterface

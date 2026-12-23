@@ -262,6 +262,29 @@ final class JobExecutionTest extends TestCase
         self::assertStringContainsString('WARNING: Job Warning {"foo":"FOO"}', $logs);
         self::assertStringContainsString('WARNING: Prepare Job Warning', $logs);
         self::assertStringContainsString('WARNING: Export Job Warning {"bar":"BAR"}', $logs);
+
+        self::assertSame(1, $jobExecution->countWarnings());
+        self::assertSame(3, $jobExecution->countAllWarnings());
+        self::assertSame(1, $jobExecution->getSummary()->get('warnings'));
+        self::assertSame(1, $prepareChildExecution->getSummary()->get('warnings'));
+    }
+
+    public function testRestoreWarning(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+        );
+        $jobExecution->restoreWarning($warning = new Warning('Restored', [], ['row' => ['a', 'b']]));
+
+        // Not counted (the count is restored with the summary), not changed, not logged
+        self::assertSame([$warning], $jobExecution->getWarnings());
+        self::assertFalse($jobExecution->getSummary()->has('warnings'));
+        self::assertSame('', $jobExecution->getLogger()->getLogsContent());
+
+        // Without a count in the summary (execution stored before 1.0), the warnings kept are counted
+        self::assertSame(1, $jobExecution->countWarnings());
     }
 
     public function testComputesDuration(): void

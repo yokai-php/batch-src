@@ -279,6 +279,8 @@ final class DoctrineDBALJobExecutionStorageTest extends DoctrineDBALTestCase
         self::assertNull($retrievedExtract->getEndTime());
         self::assertCount(1, $retrievedExtract->getWarnings());
         self::assertSame('Test warning', $retrievedExtract->getWarnings()[0]->getMessage());
+        self::assertSame(1, $retrievedExtract->countWarnings());
+        self::assertSame(1, $retrievedExport->countAllWarnings());
         self::assertCount(0, $retrievedExtract->getFailures());
         $retrievedUpload = $retrievedExport->getChildExecution('upload');
         self::assertNotNull($retrievedUpload);
