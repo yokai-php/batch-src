@@ -73,7 +73,8 @@ class ImportEmailsJobTest extends TestCase
         $warnings = $execution->getWarnings();
         self::assertCount(1, $warnings);
         self::assertSame('The row has no email.', $warnings[0]->getMessage());
-        self::assertSame(['itemIndex' => 1, 'item' => ['name' => 'Jane']], $warnings[0]->getContext());
+        // The item is kept as a representation: an array is encoded in JSON
+        self::assertSame(['itemIndex' => 1, 'item' => '{"name":"Jane"}'], $warnings[0]->getContext());
 
         // The execution was stored
         self::assertSame([$execution], $storage->getExecutions());

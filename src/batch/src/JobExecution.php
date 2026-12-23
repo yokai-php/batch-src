@@ -13,6 +13,9 @@ use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\Logger\JobExecutionLoggerInterface;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\ReportingPolicyInterface;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 
 /**
  * This object contains all information related to a job execution.
@@ -62,10 +65,16 @@ final class JobExecution
     private array $failures = [];
 
     /**
-     * List of warnings that where registered during the execution.
+     * List of warnings that where registered during the execution, and kept by {@see JobExecution::$reportingPolicy}.
+     * The number of warnings registered is in the summary, see {@see JobExecution::countWarnings()}.
      * @var list<Warning>
      */
     private array $warnings = [];
+
+    /**
+     * Decides how much of each warning is kept, see {@see JobExecution::addWarning()}.
+     */
+    private ReportingPolicyInterface $reportingPolicy;
 
     /**
      * The summary information collected during execution.
@@ -108,6 +117,7 @@ final class JobExecution
         JobParameters|null $parameters,
         Summary|null $summary,
         JobExecutionLoggerInterface $logger,
+        ReportingPolicyInterface $reportingPolicy,
     ) {
         $this->parentExecution = $parentExecution;
         $this->id = $id;
@@ -116,10 +126,12 @@ final class JobExecution
         $this->parameters = $parameters ?: new JobParameters();
         $this->summary = $summary ?: new Summary();
         $this->logger = $logger;
+        $this->reportingPolicy = $reportingPolicy;
     }
 
     /**
      * Create a root execution of a job (ie : that has no parent).
+     * The reporting policy defaults to {@see TieredReportingPolicy::default()}.
      */
     public static function createRoot(
         string $id,
@@ -128,12 +140,23 @@ final class JobExecution
         BatchStatus|null $status = null,
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
+        ReportingPolicyInterface|null $reportingPolicy = null,
     ): self {
-        return new self(null, $id, $jobName, $status, $parameters, $summary, $logger);
+        return new self(
+            null,
+            $id,
+            $jobName,
+            $status,
+            $parameters,
+            $summary,
+            $logger,
+            $reportingPolicy ?? TieredReportingPolicy::default(),
+        );
     }
 
     /**
      * Create a child execution of a job (ie : that has a parent).
+     * The child execution uses the logger and the reporting policy of its parent.
      */
     public static function createChild(
         JobExecution $parent,
@@ -142,7 +165,16 @@ final class JobExecution
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
     ): self {
-        return new self($parent, $parent->getId(), $jobName, $status, $parameters, $summary, $parent->getLogger());
+        return new self(
+            $parent,
+            $parent->getId(),
+            $jobName,
+            $status,
+            $parameters,
+            $summary,
+            $parent->getLogger(),
+            $parent->getReportingPolicy(),
+        );
     }
 
     public function getId(): string
@@ -348,6 +380,8 @@ final class JobExecution
     }
 
     /**
+     * The warnings kept by the reporting policy: fewer than {@see JobExecution::countWarnings()} when some were only counted.
+     *
      * @return list<Warning>
      */
     public function getWarnings(): array
@@ -356,13 +390,32 @@ final class JobExecution
     }
 
     /**
-     * Add a warning to the execution, and count it (see {@see JobExecution::countWarnings()}).
+     * Add a warning to the execution.
+     *
+     * The warning is counted (see {@see JobExecution::countWarnings()}), then the reporting policy decides,
+     * from the rank of the warning, how much of it is kept (see {@see Detail}).
+     * Whatever the detail, no object nor resource of the context is kept: each is replaced by its representation.
+     * The warning kept is always a copy of the warning given.
      */
     public function addWarning(Warning $warning): void
     {
         $this->summary->increment('warnings');
-        $this->warnings[] = $warning;
-        $this->logger->warning((string)$warning, $warning->getContext());
+
+        $kept = match ($this->reportingPolicy->warningDetail($this->countWarnings())) {
+            Detail::Full => $warning->sanitized(),
+            Detail::Reduced => $warning->reduced(),
+            Detail::None => null,
+        };
+        if ($kept !== null) {
+            $this->warnings[] = $kept;
+        }
+
+        // A warning that is only counted is logged with the index of its item, without the rest of its context
+        $index = $warning->getItemIndex();
+        $this->logger->warning(
+            (string)$warning,
+            $kept?->getContext() ?? ($index !== null ? ['itemIndex' => $index] : []),
+        );
     }
 
     /**
@@ -375,7 +428,7 @@ final class JobExecution
     }
 
     /**
-     * Number of warnings added to this execution.
+     * Number of warnings added to this execution, including those that were only counted.
      * This number is kept in the summary, under the "warnings" key.
      */
     public function countWarnings(): int
@@ -387,6 +440,7 @@ final class JobExecution
 
     /**
      * Get warnings from this execution and its children (recursively).
+     * Like {@see JobExecution::getWarnings()}, only the warnings that were kept.
      *
      * @return Warning[]
      */
@@ -403,7 +457,8 @@ final class JobExecution
     }
 
     /**
-     * Number of warnings added to this execution and its children (recursively).
+     * Number of warnings added to this execution and its children (recursively),
+     * including those that were only counted.
      */
     public function countAllWarnings(): int
     {
@@ -413,6 +468,23 @@ final class JobExecution
         }
 
         return $count;
+    }
+
+    public function getReportingPolicy(): ReportingPolicyInterface
+    {
+        return $this->reportingPolicy;
+    }
+
+    /**
+     * Change the reporting policy of this execution, and of its children.
+     * Warnings already added are left as they are.
+     */
+    public function setReportingPolicy(ReportingPolicyInterface $reportingPolicy): void
+    {
+        $this->reportingPolicy = $reportingPolicy;
+        foreach ($this->childExecutions as $child) {
+            $child->setReportingPolicy($reportingPolicy);
+        }
     }
 
     public function getLogger(): JobExecutionLoggerInterface

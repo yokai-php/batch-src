@@ -14,6 +14,8 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Reporting\Detail;
+use Yokai\Batch\Reporting\TieredReportingPolicy;
 use Yokai\Batch\Summary;
 use Yokai\Batch\Warning;
 
@@ -269,12 +271,73 @@ final class JobExecutionTest extends TestCase
         self::assertSame(1, $prepareChildExecution->getSummary()->get('warnings'));
     }
 
+    public function testReportingPolicy(): void
+    {
+        $root = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
+        self::assertEquals(TieredReportingPolicy::default(), $root->getReportingPolicy());
+
+        $policy = TieredReportingPolicy::unbounded();
+        $root = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger(), reportingPolicy: $policy);
+        $root->addChildExecution($child = $root->createChildExecution('prepare'));
+        $child->addChildExecution($grandChild = $child->createChildExecution('download'));
+        self::assertSame($policy, $root->getReportingPolicy());
+        self::assertSame($policy, $child->getReportingPolicy());
+        self::assertSame($policy, $grandChild->getReportingPolicy());
+
+        $root->setReportingPolicy($otherPolicy = new TieredReportingPolicy([], [], []));
+        self::assertSame($otherPolicy, $root->getReportingPolicy());
+        self::assertSame($otherPolicy, $child->getReportingPolicy());
+        self::assertSame($otherPolicy, $grandChild->getReportingPolicy());
+        self::assertSame($otherPolicy, $root->createChildExecution('export')->getReportingPolicy());
+    }
+
+    public function testWarningsAreKeptAsThePolicyDecides(): void
+    {
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+            reportingPolicy: new TieredReportingPolicy([2 => Detail::Full, 4 => Detail::Reduced], [], []),
+        );
+        for ($rank = 1; $rank <= 6; $rank++) {
+            $context = ['rank' => $rank, 'row' => ['a', 'b'], 'object' => new \ArrayObject()];
+            $jobExecution->addWarning(new Warning("Warning $rank", [], $context));
+        }
+        $jobExecution->addWarning(new Warning('Warning 7', [], ['itemIndex' => 'SKU-007', 'row' => ['a', 'b']]));
+
+        self::assertSame(7, $jobExecution->countWarnings());
+        self::assertSame(7, $jobExecution->countAllWarnings());
+        self::assertSame(7, $jobExecution->getSummary()->get('warnings'));
+        self::assertSame(
+            ['Warning 1', 'Warning 2', 'Warning 3', 'Warning 4'],
+            \array_map(fn(Warning $warning) => $warning->getMessage(), $jobExecution->getWarnings()),
+        );
+        $full = ['row' => ['a', 'b'], 'object' => 'ArrayObject'];
+        $reduced = ['row' => '["a","b"]', 'object' => 'ArrayObject'];
+        self::assertSame(['rank' => 1] + $full, $jobExecution->getWarnings()[0]->getContext());
+        self::assertSame(['rank' => 2] + $full, $jobExecution->getWarnings()[1]->getContext());
+        self::assertSame(['rank' => 3] + $reduced, $jobExecution->getWarnings()[2]->getContext());
+        self::assertSame(['rank' => 4] + $reduced, $jobExecution->getWarnings()[3]->getContext());
+
+        // Warnings are logged with the context that was kept, without context when they are only counted
+        $logs = $jobExecution->getLogger()->getLogsContent();
+        self::assertStringContainsString('WARNING: Warning 1 {"rank":1,"row":["a","b"],"object":"ArrayObject"}', $logs);
+        self::assertStringContainsString(
+            'WARNING: Warning 3 {"rank":3,"row":"[\"a\",\"b\"]","object":"ArrayObject"}',
+            $logs
+        );
+        self::assertStringContainsString('WARNING: Warning 5 []', $logs);
+        self::assertStringContainsString('WARNING: Warning 6 []', $logs);
+        self::assertStringContainsString('WARNING: Warning 7 {"itemIndex":"SKU-007"}', $logs);
+    }
+
     public function testRestoreWarning(): void
     {
         $jobExecution = JobExecution::createRoot(
             '123456789',
             'export',
             new InMemoryJobExecutionLogger(new SystemClock()),
+            reportingPolicy: new TieredReportingPolicy([], [], []),
         );
         $jobExecution->restoreWarning($warning = new Warning('Restored', [], ['row' => ['a', 'b']]));
 
