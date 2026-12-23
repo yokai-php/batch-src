@@ -89,7 +89,7 @@ How do I sort and paginate the result?
 ``sort()`` accepts one of the cases of the
 `SortDirection <https://github.com/yokai-php/batch/tree/1.x/src/Storage/SortDirection.php>`__ enum:
 ``StartAsc``, ``StartDesc``, ``EndAsc`` or ``EndDesc``.
-Without it, the order of the result is not defined.
+Without it, the order depends on the storage: the Doctrine DBAL storage sorts by id.
 
 ``limit(int $limit, int $offset)`` selects a page of the result.
 The limit must be at least 1, and the offset at least 0.

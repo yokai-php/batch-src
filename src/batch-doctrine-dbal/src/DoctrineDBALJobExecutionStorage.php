@@ -441,7 +441,7 @@ final class DoctrineDBALJobExecutionStorage implements
             SortDirection::StartDesc => $qb->orderBy('start_time', 'desc'),
             SortDirection::EndAsc    => $qb->orderBy('end_time', 'asc'),
             SortDirection::EndDesc   => $qb->orderBy('end_time', 'desc'),
-            default => null,
+            default => $qb->orderBy('id', 'asc'),
         };
 
         $qb->setMaxResults($query->limit());
