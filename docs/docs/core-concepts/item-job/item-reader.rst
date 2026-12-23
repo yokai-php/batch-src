@@ -16,7 +16,7 @@ What types of item readers exist?
 * `JsonLinesReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/Filesystem/JsonLinesReader.php>`__:
   read a file line by line, and decode each line as JSON.
 * `AddMetadataReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/AddMetadataReader.php>`__:
-  decorates another reader by adding static information to each read item.
+  adds static information to each item and preserves the index from the decorated reader.
 * `IndexWithReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/IndexWithReader.php>`__:
   decorates another reader by changing index of each item.
 * `ParameterAccessorReader <https://github.com/yokai-php/batch/blob/1.x/src/Job/Item/Reader/ParameterAccessorReader.php>`__:

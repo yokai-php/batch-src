@@ -30,12 +30,12 @@ final class AddMetadataReader extends AbstractElementDecorator implements ItemRe
      */
     public function read(): Generator
     {
-        foreach ($this->reader->read() as $item) {
+        foreach ($this->reader->read() as $index => $item) {
             if (!\is_array($item)) {
                 throw UnexpectedValueException::type('array', $item);
             }
 
-            yield $this->metadata + $item;
+            yield $index => $this->metadata + $item;
         }
     }
 
