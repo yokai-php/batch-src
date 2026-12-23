@@ -27,6 +27,10 @@ runs:
         php-version: ${{ inputs.php-version }}
     - name: "Install dependencies with composer"
       shell: bash
+      env:
+        # The CI checks the compatibility with every supported version, even those with a known vulnerability:
+        # a project chooses the versions it installs, a library does not.
+        COMPOSER_NO_BLOCKING: '1'
       run: |
         composer require --quiet --no-update "symfony/console:${{ inputs.symfony-version }}"
         composer require --quiet --no-update "symfony/framework-bundle:${{ inputs.symfony-version }}"
